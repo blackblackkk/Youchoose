@@ -1,0 +1,36 @@
+import { fresh } from './dist/core.js'
+export async function storage(client) {
+  await client.query(
+    'CREATE TABLE IF NOT EXISTS platform(id integer PRIMARY KEY,data jsonb NOT NULL)',
+  )
+  await client.query(
+    'CREATE TABLE IF NOT EXISTS recordings(id text PRIMARY KEY,video text NOT NULL)',
+  )
+  await client.query(
+    'INSERT INTO platform VALUES(1,$1) ON CONFLICT DO NOTHING',
+    [JSON.stringify(fresh())],
+  )
+  let tail = Promise.resolve()
+  return (fn) => {
+    const task = tail.then(async () => {
+      await client.query('BEGIN')
+      try {
+        const s = (
+          await client.query('SELECT data FROM platform WHERE id=1 FOR UPDATE')
+        ).rows[0].data
+        const previous = JSON.stringify(s)
+        const result = await fn(s, client)
+        const next = JSON.stringify(s)
+        if (previous !== next)
+          await client.query('UPDATE platform SET data=$1 WHERE id=1', [next])
+        await client.query('COMMIT')
+        return result
+      } catch (e) {
+        await client.query('ROLLBACK')
+        throw e
+      }
+    })
+    tail = task.catch(() => {})
+    return task
+  }
+}

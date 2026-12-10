@@ -1,207 +1,1837 @@
-const $=s=>document.querySelector(s),d=$('dialog'),tg=window.Telegram?.WebApp,live=!!document.querySelector('#telegram'),esc=x=>String(x??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';')
-const paths={chat:'M21 11.5a9 9 0 0 1-13 8L3 21l1.5-5A9 9 0 1 1 21 11.5Z',heart:'M20.7 5.9a5.5 5.5 0 0 0-7.8 0L12 7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 22l8.7-8.3a5.5 5.5 0 0 0 0-7.8Z',grid:'M4 3h5v7H3V4zM15 3h6v7h-6zM3 15h6v6H3zM15 15h6v6h-6z',pair:'M16 21v-2a6 6 0 0 0-6-6H8a6 6 0 0 0-6 6v2M13 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0M17 4q6 3 0 7m1 3q4 1 4 7',pin:'M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0M15 10a3 3 0 1 1-6 0 3 3 0 1 1 6 0',filter:'M3 7h4m4 0h10M3 17h10m4 0h4M11 7a2 2 0 1 1-4 0 2 2 0 1 1 4 0M17 17a2 2 0 1 1-4 0 2 2 0 1 1 4 0',down:'m6 9 6 6 6-6',x:'m6 6 12 12M18 6 6 18'}
-const ic=k=>'<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="'+paths[k]+'"/></svg>'
-const badge='<svg viewBox="0 0 24 24" aria-label="Анкета проверена"><path fill="#409eff" d="M12 0l3 2 4 .6 1.5 3.6L23 9l-.6 3.5.6 3.1-3 2.8-1.3 3.1-3.8.6L12 24l-3-1.9-3.8-.6L4 18.4 1 15.6l.6-3.1L1 9l2.5-2.8L5 2.6 9 2Z"/><path d="m7 12 3.3 3.3 6.7-7" fill="none" stroke="white" stroke-width="2.4" stroke-linejoin="round"/></svg>'
-const logo='<img src="/youchoose.jpg" alt="YouChoose">'
-const goals=['Разовые встречи','Содержание'],tabs=['Знакомства','Симпатии','Пары','Чаты'],cities=['Санкт-Петербург','Москва','Казань','Сочи']
-const people=[3,4,8,11,18,13,12,15,5,7,1,2].map((id,i)=>({id:String(id),photo:'/img/'+id+'.jpg',name:'Алиса Максим София Артём Даниил Ева Михаил Анна Майя Илья Ника Роман'.split(' ')[i],age:[25,29,24,31,27,26,32,28,25,30,27,33][i],city:cities[[0,1,0,2,1,3,0,1,2,1,0,3][i]],sex:'wmwmmwmwwmwm'[i],goals:i%3===0?[...goals]:[goals[i%3-1]],bio:['Люблю маленькие кофейни, плёночные камеры и долгие прогулки у воды.','По выходным играю в теннис и ищу новые маршруты для поездок.','Давай обменяемся любимыми треками и сходим на концерт?','Готовлю пасту, много читаю. Буду рад компании для прогулок.'][i%4],liked:false,incoming:i===0||i===3}))
-let state={admin:true,me:{...people[1],id:'me',name:'Алексей',photo:'/img/14.jpg',status:'approved'},people,queue:[{...people[0],id:'demo',name:'Вера',photo:'/img/9.jpg',proof:'/img/9.jpg',code:'пример'}]},page=0,f={},draft={},busy=false
-const web=location.pathname!='/mini'&&(!live||!!document.querySelector('meta#telegram'))
-let demoPaid=true
-const ok=()=>state.me?.status==='approved'&&(live?state.access:state.me.sex==='w'||demoPaid),match=p=>p.liked&&p.incoming
-function toast(t){let o=$('output');(d.open?d:document.body).append(o);o.hidden=false;o.textContent=t;clearTimeout(window.timer);window.timer=setTimeout(()=>o.hidden=true,3200)}
-function closeBox(){room=null;d.classList.remove('chat');if(d.contains($('output')))document.body.append($('output'));d.close();d.innerHTML=''}
-function modal(html){closeBox();d.innerHTML='<button class="close" aria-label="Закрыть" onclick="closeBox()">'+ic('x')+'</button>'+html;d.showModal();d.scrollTop=0}
-d.oncancel=e=>{e.preventDefault();closeBox()}
-const btn=(t,fn,c='')=>'<button class="'+c+'" onclick="'+fn+'">'+t+'</button>'
-function go(i){if(live)refresh();page=i;closeBox();render();scrollTo(0,0)}
-function candidates(){
- if(!ok())return []
- const sex=state.me.sex==='w'?'m':state.me.sex==='m'?'w':null
- return state.people.filter(p=>sex&&p.sex===sex)
+import {
+  fresh,
+  person,
+  run,
+  snapshot,
+  formats,
+  roles,
+  day,
+  order,
+  settle,
+  check,
+} from './core.js'
+const mode = document.documentElement.dataset.mode,
+  demo = mode === 'demo',
+  web = mode !== 'mini',
+  tg = window.Telegram?.WebApp,
+  $ = (q) => document.querySelector(q),
+  D = $('dialog'),
+  M = $('main'),
+  H = $('header')
+tg?.ready()
+tg?.expand()
+const e = (x) =>
+    String(x ?? '').replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';'),
+  date = (t) => (t ? new Date(t).toLocaleDateString('ru-RU') : '—'),
+  time = (t) =>
+    new Date(t).toLocaleString('ru-RU', {
+      dateStyle: 'short',
+      timeStyle: 'short',
+    }),
+  money = (n) => Number(n).toLocaleString('ru-RU')
+const icons = {
+  feed: 'M3 4h18v6H3zM3 14h18v6H3z',
+  save: 'M6 3h12v18l-6-4-6 4z',
+  add: 'M12 4v16M4 12h16',
+  chat: 'M21 11a9 9 0 0 1-13 8L3 21l1.5-5A9 9 0 1 1 21 11Z',
+  me: 'M16 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0M4 21a8 8 0 0 1 16 0',
+  pin: 'M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0M15 10a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
+  filter:
+    'M3 7h4m4 0h10M3 17h10m4 0h4M11 7a2 2 0 1 1-4 0 2 2 0 1 1 4 0M17 17a2 2 0 1 1-4 0 2 2 0 1 1 4 0',
+  x: 'M6 6l12 12M6 18 18 6',
+  arrow: 'M4 12h16m-6-6 6 6-6 6',
+  clock: 'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 7v5l3 2',
 }
-function render(){
- let m=state.me
- $('header').innerHTML='<div>'+btn(logo,'go(0)','brand')+(ok()?'<nav>'+tabs.map((t,i)=>btn(ic(['grid','heart','pair','chat'][i])+t+(i===3?countBadge():''),'go('+i+')',page===i?'on':'')).join('')+'</nav>':'')+btn((live?'':'Демо')+(m?.photo?'<img class="avatar" alt="" src="'+m.photo+'">':' Профиль')+ic('down'),'menu()','account')+'</div>'
- if(!ok())return gate()
- if(page===3)return showInbox()
- let list=candidates().filter(p=>page===2?match(p):page===1?p.liked:(!f.city||p.city.toLowerCase().includes(f.city.toLowerCase()))&&(!f.goals?.length||f.goals.some(g=>formats(p).includes(g)))&&p.age>=(+f.min||18)&&p.age<=(+f.max||110))
- const title='<h1>'+tabs[page]+'</h1>'
- $('main').innerHTML=(page===0?'<div class="bar">'+title+btn(ic('filter')+'<span>Фильтры</span>'+(Object.values(f).some(v=>v?.length)?' •':''),'filters()','filter')+'</div>':title+'<p class="muted">'+(page===1?'Анкеты, которым вы поставили сердечко.':'Здесь появляются взаимные симпатии.')+'</p>')+(list.length?'<div class="grid">'+list.map(p=>'<article class="card"><button class="open" onclick="detail(\''+p.id+'\')"><img class="cover" alt="" src="'+p.photo+'"><span class="shade"></span><span class="caption"><span class="name"><span>'+esc(p.name)+', '+p.age+'</span>'+badge+'</span><span class="city">'+ic('pin')+esc(p.city)+'</span>'+tags(p)+'</span></button><button aria-label="Симпатия" aria-pressed="'+p.liked+'" class="like '+(p.liked?'liked':'')+'" onclick="like(\''+p.id+'\')">'+ic('heart')+'</button></article>').join('')+'</div>':'<div class="empty">'+['Подходящих анкет пока нет','Вы пока никому не поставили сердечко','Взаимных симпатий пока нет'][page]+'<p>'+btn(page?'К знакомствам':'Сбросить фильтры','f={};go(0)','soft')+'</p></div>')
-}
-function detail(id){let p=candidates().find(x=>x.id===id);if(!p)return
- modal('<img class="hero" src="'+p.photo+'"><div class="name">'+esc(p.name)+', '+p.age+badge+'</div><p>'+esc(p.city)+'</p>'+tags(p)+'<p>'+esc(p.bio)+'</p><div class="stack">'+(match(p)?'<strong>У вас взаимная симпатия!</strong>'+btn(ic('chat')+'Открыть чат',"openChat('"+id+"')",'primary')+(live&&p.username?'<a class="soft" href="https://t.me/'+p.username+'" target="_blank" rel="noopener">Написать в Telegram</a>':'<small>Контакт пока недоступен.</small>'):'')+btn(ic('heart')+(p.liked?'Убрать симпатию':'Нравится'),"like('"+id+"',true)",p.liked?'soft':'primary')+'</div>')}
-async function like(id,inside){let p=candidates().find(x=>x.id===id);if(!p)return
- if(live){if(!await call('like',{id,value:!p.liked}))return}else p.liked=!p.liked
- render();if(match(candidates().find(x=>x.id===id)||{}))openChat(id);else if(inside)detail(id)}
-const input=(label,key,v='',attrs='')=>'<label>'+label+'<input name="'+key+'" value="'+esc(v)+'" '+attrs+'></label>'
-const select=(label,key,opts,v)=>'<label>'+label+'<select name="'+key+'">'+opts.map(o=>'<option value="'+esc(o[0])+'" '+(o[0]===v?'selected':'')+'>'+o[1]+'</option>').join('')+'</select></label>'
-function formats(p){return goals.filter(g=>Array.isArray(p?.goals)&&p.goals.includes(g))}
-function tags(p){return '<span class="formats">'+formats(p).map(g=>'<span class="tag">'+g+'</span>').join('')+'</span>'}
-function choices(p,filter=false){
- const selected=formats(p)
- return '<fieldset class="choices"><legend>Формат знакомства</legend><small>'+(filter?'Подойдёт любой из отмеченных вариантов. Без выбора показываются все анкеты.':'Выберите один или оба варианта.')+'</small>'+goals.map(g=>'<label><input type="checkbox" name="goals" value="'+g+'" '+(selected.includes(g)?'checked':'')+'>'+g+'</label>').join('')+'</fieldset>'
-}
-function filters(){modal('<h2>Фильтры</h2><form class="stack" onsubmit="event.preventDefault();let v=Object.fromEntries(new FormData(this));if(+v.min>(+v.max||110))return toast(\'Проверьте возраст\');v.goals=new FormData(this).getAll(&quot;goals&quot;);f=v;go(0)">'+input('Город','city',f.city,'placeholder="Любой"')+'<div class="pair">'+input('Возраст от','min',f.min,'type="number" min="18" max="110" placeholder="18"')+input('До','max',f.max,'type="number" min="18" max="110" placeholder="110"')+'</div>'+choices(f,true)+'<button class="primary">Применить</button></form><div class="stack">'+btn('Сбросить','f={};go(0)')+'</div>')}
-async function menu(){if(live&&!await call('read'))return;render();let m=state.me;modal('<h2>'+(live?'Мой профиль':'Демо YouChoose')+'</h2><div class="stack">'+(ok()?'<div class="row"><img class="avatar" src="'+m.photo+'">'+esc(m.name)+', '+m.age+badge+'</div><small>'+esc(m.city)+'</small>'+tags(m)+'<p>'+esc(m.bio)+'</p>'+btn('Изменить анкету','edit()','soft'):'')+(state.admin?btn('Модерация · '+state.queue.length,'review()','soft'):'')+(!live?'<small>Вымышленные анкеты. Изменения действуют до перезагрузки. Для теста используйте примеры фото.</small>'+'<a class="soft" href="/?as=woman">Демо от лица женщины</a><a class="soft" href="/">Демо от лица мужчины</a>'+btn('Вход для мужчины · сайт','demoEntry()','primary')+btn('Пройти регистрацию','state.me=null;demoPaid=false;go(0)','soft')+btn('Начать демо заново','location.reload()'):'')+(web&&live?btn('Выйти','signOut()'):'')+(m?btn('Удалить анкету','removeMe()','danger'):'')+'</div>')}
-async function removeMe(){if(!confirm('Удалить анкету, фотографии и все симпатии?'))return;if(live){if(!await call('delete'))return}else{state.me=null;state.queue=state.queue.filter(p=>p.id!=='me')}go(0)}
-function demoEntry(){state.me={...people[1],id:'me',status:'approved'};demoPaid=false;go(0)}
-function signIn(){
- closeBox();state={}
- $('header').innerHTML='<div><span class="brand">'+logo+'</span></div>'
- $('main').innerHTML='<section class="panel stack"><span class="tag">YouChoose · 18+</span><h2>Знакомства с проверкой анкет</h2><p>Войдите с тем же аккаунтом Telegram. Анкета, симпатии и пары доступны на всех устройствах.</p><a class="primary" href="/login">Войти через Telegram</a><small>Для женщин участие бесплатно. Для мужчин действует разовый взнос после одобрения анкеты.</small></section>'
-}
-async function signOut(){await fetch('/web/api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'logout'})});location.replace('/')}
-async function invoice(){if(!live){demoPaid=true;go(0);toast('Демо · Доступ открыт без списания');return}
- if(await call('invoice'))render()}
-function accessGate(){
- let b=state.billing||{},payButton=!live?btn('Имитировать оплату','invoice()','primary'):b.status==='hold'?'<p>Платёж требует проверки. Не переводите средства повторно.</p>':b.url?'<a class="primary" href="'+esc(b.url)+'">Открыть счёт в USDT</a>':b.price?btn('Создать счёт в USDT','invoice()','primary'):'<small>Приём платежей пока не настроен.</small>'
- $('main').innerHTML='<section class="panel stack"><span class="tag">✓ Анкета одобрена</span><h2>'+(web?'Доступ к YouChoose':'Доступ пока не активирован')+'</h2>'+(web?'<p>Разовый взнос открывает каталог и публикует вашу анкету. С сайта и в Telegram можно войти с одним аккаунтом.</p><h2>'+(live?(b.price?esc(b.price)+' USDT':''):'Демо · 50 USDT')+'</h2><small>Без подписки и повторных списаний. '+(live?'Доступ откроется после подтверждения перевода.':'Цена для примера. Деньги не списываются.')+'</small>'+payButton:'<p>После активации доступа анкета появится в каталоге. Повторная проверка не потребуется.</p>')+(state.delayed?'<small>Статус временно недоступен. Повторите проверку позже.</small>':'')+btn('Обновить статус','refresh()','soft')+'</section>'
-}
-function gate(){if(state.me?.status==='approved')return accessGate();let m=state.me,p=m?.status==='pending',r=m?.status==='rejected'
- $('main').innerHTML='<section class="panel stack"><span class="tag">YouChoose · 18+</span><h2>'+(p?'Анкета на проверке':r?'Нужно исправить заявку':'Знакомства с проверкой анкет')+'</h2><p>'+(p?'Модератор сравнит ваше селфи с фотографией анкеты. После одобрения анкета появится в каталоге.':r?esc(m.reason):'Заполните анкету и сделайте селфи с кодом. Доступ к знакомствам откроется после ручной проверки.')+'</p>'+btn(p?'Обновить статус':r?'Исправить анкету':'Создать анкету',p?'refresh()':'edit()','primary')+(state.admin?btn('Открыть модерацию','review()','soft'):'')+'</section>'}
-function edit(){let m=state.me||{};draft={photo:m.photo,code:state.code||'4821'}
- modal('<h2>Ваша анкета</h2><form class="stack" onsubmit="step(event)"><small>Шаг 1 из 2 · После изменения анкета снова пройдёт проверку.'+(web?' Для женщин вход бесплатный. Для мужчин — разовый взнос после одобрения.':'')+'</small>'+input('Имя','name',m.name,'required maxlength="32"')+input('Возраст','age',m.age,'type="number" required min="18" max="110"')+select('Пол','sex',[['w','Женщина'],['m','Мужчина']],m.sex)+input('Город','city',m.city,'required maxlength="50"')+choices(m)+'<label>О себе<textarea name="bio" required maxlength="500">'+esc(m.bio)+'</textarea></label><label>Фото для анкеты<input type="file" accept="image/*" name="pic" '+(live&&!m.photo?'required':'')+'></label><small>'+(m.photo?'Без нового файла сохранится текущее фото.':live?'Выберите портрет с хорошо видимым лицом.':'Можно оставить пустым для примера.')+'</small><button class="primary">Далее</button></form>')}
-async function photo(file,fallback){if(!file?.size)return fallback
- if(file.size>20000000)throw Error('Фото должно быть меньше 20 МБ')
- let img=await createImageBitmap(file),c=document.createElement('canvas'),s=Math.min(1,900/Math.max(img.width,img.height));c.width=img.width*s;c.height=img.height*s;c.getContext('2d').drawImage(img,0,0,c.width,c.height);img.close();return c.toDataURL('image/jpeg',.78)}
-async function step(e){e.preventDefault();try{let data=new FormData(e.target),{pic,...v}=Object.fromEntries(data);v.goals=data.getAll('goals');if(!v.goals.length)return toast('Выберите хотя бы один формат знакомства');Object.assign(draft,v,{age:+v.age,photo:await photo(pic,draft.photo||'/img/14.jpg')})
- modal('<h2>Подтвердите фото</h2><small>Шаг 2 из 2 · Ручная проверка</small><p>Напишите этот код на бумаге и сделайте селфи с листком рядом с лицом.</p><h1>'+draft.code+'</h1><form class="stack" onsubmit="submitProfile(event)"><label>Селфи с кодом<input name="pic" type="file" accept="image/*" capture="user" '+(live?'required':'')+'></label><small>Селфи доступно модератору и удаляется из заявки после решения. В каталоге его не видно. '+(live?'Для связи нужен публичный @username Telegram.':'В демо можно пропустить фото.')+'</small><label class="row"><input type="checkbox" required>Мне есть 18 лет. Согласен на проверку фото, публикацию анкеты среди участников и показ моего @username при взаимной симпатии.</label><button class="primary">Отправить на проверку</button></form>')}catch(err){toast(err.message)}}
-async function submitProfile(e){e.preventDefault();try{draft.proof=await photo(e.target.pic.files[0],draft.photo);if(live){if(!await call('submit',{...draft,consent:true}))return}else{state.me={...draft,id:'me',status:'pending'};state.queue.unshift(state.me)}draft={};go(0)}catch(err){toast(err.message)}}
-function review(){let p=state.queue[0];modal('<h2>Модерация · '+state.queue.length+'</h2>'+(p?'<p>'+esc(p.name)+', '+p.age+' · '+esc(p.city)+' · '+(p.sex==='w'?'Женщина':'Мужчина')+'</p>'+tags(p)+'<p>'+esc(p.bio)+'</p><div class="pair"><div>Анкета<img src="'+p.photo+'"></div><div>Селфи<img src="'+p.proof+'"></div></div><p>Сверьте лицо и код <b>'+esc(p.code)+'</b>. '+(!live?'Демо использует условные фото.':'')+'</p><div class="stack">'+btn('Одобрить и опубликовать','decide(true)','primary')+input('Причина отказа','reason','','maxlength="250"')+btn('Отклонить','decide(false)','danger')+'</div>':'<p>Новых заявок нет.</p>'))}
-async function decide(accept){let p=state.queue[0],reason=$('[name=reason]').value.trim();if(!accept&&!reason)return toast('Укажите причину')
- if(live){if(!await call('review',{id:p.id,revision:p.revision,accept,reason}))return}else{state.queue.shift();if(p.id==='me')Object.assign(state.me,{status:accept?'approved':'rejected',reason,proof:null});else if(accept)state.people.push({...p,liked:false})}render();review()}
-async function call(action,data={}){if(busy)return false;busy=true;try{let r=await fetch(web?'/web/api':'/api',{method:'POST',headers:{'Content-Type':'application/json','Authorization':tg?.initData||''},body:JSON.stringify({action,...data})}),v=await r.json();if(web&&r.status===401){signIn();return false}if(!r.ok)throw Error(v.error);state=v;return true}catch(e){toast(e.message);return false}finally{busy=false}}
-async function refresh(){if(live&&!await call('read')){if(!state.loaded&&!web)$('main').textContent='Откройте YouChoose через кнопку приложения в Telegram.';return}render()}
-const examples=new Map()
-let room=null,checking=false
-function chatRows(){
- if(live)return state.chats||[]
- return candidates().filter(match).map(p=>{
-  const last=examples.get(p.id)?.at(-1)
-  return {id:p.id,preview:last?.body,sent:last?.sent,mine:last?.mine,unread:0}
- }).sort((a,b)=>(b.sent||0)-(a.sent||0))
-}
-function countBadge(){
- const n=chatRows().reduce((s,c)=>s+c.unread,0)
- return '<span id="unread">'+(n?'<b class="counter">'+n+'</b>':'')+'</span>'
-}
-function clock(ms){
- const date=new Date(ms)
- return date.toDateString()===new Date().toDateString()?date.toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'}):date.toLocaleDateString('ru-RU',{day:'numeric',month:'short'})+' '+date.toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'})
-}
-function showInbox(){
- const peopleById=new Map(candidates().filter(match).map(p=>[p.id,p]))
- const rows=chatRows().map(c=>{
-  const p=peopleById.get(c.id)
-  if(!p)return ''
-  return '<button class="conversation" onclick="openChat(\''+p.id+'\')"><img class="avatar" alt="" src="'+p.photo+'"><span class="summary"><strong>'+esc(p.name)+' '+badge+'</strong><span>'+(c.preview?(c.mine?'Вы · ':'')+esc(c.preview):'Взаимная симпатия · Напишите первым')+'</span></span><span class="stamp">'+(c.sent?clock(c.sent):'')+(c.unread?'<b class="counter">'+c.unread+'</b>':'')+'</span></button>'
- }).join('')
- $('main').innerHTML='<section class="inbox"><h1>Чаты</h1>'+(rows||'<div class="empty">После взаимной симпатии здесь появится ваш чат.<p>'+btn('К знакомствам','go(0)','soft')+'</p></div>')+'</section>'
-}
-async function chatRequest(action,data={}){
- const res=await fetch(web?'/web/api':'/api',{method:'POST',headers:{'Content-Type':'application/json',Authorization:tg?.initData||''},body:JSON.stringify({action,...data}),signal:AbortSignal.timeout(12000)})
- const result=await res.json()
- if(!res.ok)throw Object.assign(Error(result.error),{status:res.status})
- return result
-}
-async function syncInbox(){
- if(!live||!ok()||checking||busy||document.hidden)return
- checking=true
- try{
-  const owner=state.me.id
-  const {chats}=await chatRequest('inbox')
-  if(owner!==state.me?.id||busy)return
-  const ids=a=>a.map(c=>c.id).sort().join(',')
-  if(ids(chats)!==ids(candidates().filter(match))){
-   if(room&&!chats.some(c=>c.id===room.id))closeBox()
-   await refresh()
-   return
+const ic = (k) =>
+  '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="' +
+  icons[k] +
+  '"/></svg>'
+const b = (label, action, id = '', cls = '') =>
+    '<button type="button" class="' +
+    cls +
+    '" data-act="' +
+    action +
+    '" data-id="' +
+    e(id) +
+    '">' +
+    label +
+    '</button>',
+  tag = (x, c = '') => '<span class="tag ' + c + '">' + e(x) + '</span>',
+  empty = (x) => '<div class="empty"><p>' + x + '</p></div>',
+  wrap = (x) => '<div class="wrap">' + x + '</div>',
+  panel = (x) => '<section class="panel stack">' + x + '</section>',
+  pair = (a, b) => '<div class="pair">' + a + b + '</div>'
+const inp = (k, l, v = '', type = 'text', attrs = 'required') =>
+    '<label>' +
+    l +
+    '<input name="' +
+    k +
+    '" type="' +
+    type +
+    '" value="' +
+    e(v) +
+    '" ' +
+    attrs +
+    '></label>',
+  area = (k, l, v = '', n = 1000) =>
+    '<label>' +
+    l +
+    '<textarea name="' +
+    k +
+    '" required maxlength="' +
+    n +
+    '">' +
+    e(v) +
+    '</textarea></label>',
+  sel = (k, l, opts, v) =>
+    '<label>' +
+    l +
+    '<select name="' +
+    k +
+    '">' +
+    Object.entries(opts)
+      .map(
+        ([a, t]) =>
+          '<option value="' +
+          e(a) +
+          '" ' +
+          (a === v ? 'selected' : '') +
+          '>' +
+          e(t) +
+          '</option>',
+      )
+      .join('') +
+    '</select></label>',
+  tick = (k, l, v = false, value = '1', req = '') =>
+    '<label class="choice"><input type="checkbox" name="' +
+    k +
+    '" value="' +
+    e(value) +
+    '" ' +
+    (v ? 'checked' : '') +
+    ' ' +
+    req +
+    '>' +
+    l +
+    '</label>',
+  form = (op, body, label, id = '') =>
+    '<form class="stack" data-op="' +
+    op +
+    '" data-id="' +
+    e(id) +
+    '">' +
+    body +
+    '<button class="dark">' +
+    label +
+    '</button></form>'
+const sexes = { w: 'Женщина', m: 'Мужчина' },
+  plans = { base: 'Основной', premium: 'Premium' },
+  statuses = {
+    new: 'Новая',
+    approved: 'Одобрено',
+    pending: 'На проверке',
+    rejected: 'Отклонено',
+    archived: 'В архиве',
+    removed: 'Снято',
+    paid: 'Оплачено',
+    closed: 'Закрыто',
+    hold: 'Нужна сверка',
+    refunded: 'Возврат',
   }
-  if(JSON.stringify(chats)===JSON.stringify(state.chats))return
-  state.chats=chats
-  if($('#unread'))$('#unread').outerHTML=countBadge()
-  if(page===3)showInbox()
- }catch(e){if(e.status===401){closeBox();if(web)signIn();else location.reload()}else if(e.status===403){closeBox();await refresh()}}
- finally{checking=false}
+const currencies = Object.fromEntries(
+  ['USD', 'EUR', 'RUB', 'AED', ...Intl.supportedValuesOf('currency')].map(
+    (c) => [c, c],
+  ),
+)
+function avatar(p) {
+  const female = p?.sex === 'w',
+    tone = ['#dfcdb9', '#c9d4d0', '#d3cde0', '#dfc8c0', '#cbd4df'][
+      (p?.name?.charCodeAt(0) || 0) % 5
+    ]
+  return (
+    '<svg class="avatar" viewBox="0 0 80 80" aria-label="Аватар"><rect width="80" height="80" fill="' +
+    tone +
+    '"/>' +
+    (female
+      ? '<path fill="#292321" d="M12 70Q17 58 16 36C16 1 62 0 63 35Q62 55 69 70Z"/>'
+      : '') +
+    '<path fill="#dda784" d="M32 44h16v16l10 5-18 13-18-13 10-5z"/><ellipse cx="40" cy="35" rx="16" ry="20" fill="#efbf9e"/><path fill="#292321" d="' +
+    (female
+      ? 'M22 40Q15 10 40 11Q64 12 57 42Q52 24 46 21Q37 33 22 40'
+      : 'M23 39Q14 13 32 14Q46 3 57 16Q63 22 56 39L52 26Q40 30 28 25Z') +
+    '"/><path d="M31 36h3m12 0h3m-12 9q3 2 6 0" fill="none" stroke="#483129" stroke-width="1.6" stroke-linecap="round"/><path fill="#252525" d="M8 80Q10 63 31 59L40 66 49 59Q70 63 72 80Z"/></svg>'
+  )
 }
-function openChat(id){
- const p=candidates().find(x=>x.id===id&&match(x))
- if(!p)return
- modal('<div class="chatHead"><button onclick="detail(\''+id+'\')"><img class="avatar" src="'+p.photo+'" alt=""><span>'+esc(p.name)+', '+p.age+'</span>'+badge+'</button></div><div class="history" role="log" aria-label="Переписка"></div><form class="compose" onsubmit="sendText(event)"><textarea rows="1" name="message" maxlength="2000" aria-label="Сообщение" placeholder="Сообщение…" required></textarea><button class="primary" aria-label="Отправить" type="submit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20V4m-7 7 7-7 7 7"/></svg></button></form>')
- d.classList.add('chat')
- room={id,items:[],older:false,read:0,pending:false,retry:null}
- const box=$('.compose textarea')
- box.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing&&!matchMedia('(pointer:coarse)').matches){e.preventDefault();box.form.requestSubmit()}}
- box.oninput=()=>{box.style.height='auto';box.style.height=box.scrollHeight+'px'}
- if(live){$('.compose button').disabled=true;$('.history').textContent='Загружаем переписку…';updateThread()}
- else {room.items=examples.get(id)||[];drawMessages(true)}
-}
-function drawMessages(bottom=false,prepend=false){
- const el=$('.history'),oldHeight=el.scrollHeight,oldTop=el.scrollTop
- const intro='<div class="hello">'+ic('heart')+'<strong>У вас взаимная симпатия!</strong><small>'+(live?'Начните разговор':'Демо · Первый ответ автоматический. При обновлении страницы переписка сбросится.')+'</small></div>'
- el.innerHTML=(room.older?btn('Ранее','updateThread(true)','earlier'):intro)+room.items.map(m=>'<div class="bubble '+(m.mine?'mine':'')+'">'+esc(m.body)+'<time>'+clock(m.sent)+(m.mine&&live?(m.id<=room.read?' · Прочитано':' · Отправлено'):'')+'</time></div>').join('')
- el.scrollTop=bottom?el.scrollHeight:prepend?oldTop+el.scrollHeight-oldHeight:oldTop
-}
-function chatFailure(e){
- if(e.status===401){closeBox();if(web)signIn();else location.reload();return}
- if(e.status===403){closeBox();go(3)}
- toast(e.message||'Не удалось обновить чат')
-}
-async function updateThread(older=false){
- const r=room
- if(!live||!r||r.pending||document.hidden)return
- r.pending=true
- try{
-  const last=r.items.at(-1)?.id||0
-  const result=await chatRequest('thread',{id:r.id,seen:$('.history').scrollHeight-$('.history').scrollTop-$('.history').clientHeight<70?last:0,...(older?{before:r.items[0]?.id}:{after:last})})
-  if(room!==r)return
-  if(!last&&!r.retry)$('.compose button').disabled=false
-  const el=$('.history'),bottom=!last||el.scrollHeight-el.scrollTop-el.clientHeight<70
-  if(!older&&last&&!result.messages.length&&r.read===(result.readThrough||0))return
-  if(older||!last)r.older=result.more
-  mergeMessages(r,result.messages)
-  r.read=Math.max(r.read,result.readThrough||0)
-  drawMessages(!older&&bottom,older)
- }catch(e){if(room===r)chatFailure(e)}
- finally{r.pending=false}
-}
-async function sendText(e){
- e.preventDefault()
- const r=room,box=e.target.elements.message,button=e.target.querySelector('button'),text=box.value.trim()
- if(!r||!text||button.disabled)return
- const nonce=r.retry?.text===text?r.retry.nonce:crypto.randomUUID()
- r.retry={text,nonce};button.disabled=true
- try{
-  if(live){
-   const result=await chatRequest('send',{id:r.id,text,nonce,after:r.items.at(-1)?.id||0})
-   if(room!==r)return
-   mergeMessages(r,result.messages)
-   r.read=Math.max(r.read,result.readThrough||0)
-  }else{
-   r.items.push({mine:true,body:text,sent:Date.now()})
-   if(r.items.length===1)r.items.push({mine:false,body:state.me.sex==='w'?'Привет! Рад знакомству 😊':'Привет! Рада знакомству 😊',sent:Date.now()})
-   examples.set(r.id,r.items)
+const params = new URLSearchParams(location.search)
+let S,
+  U,
+  V,
+  page =
+    location.pathname === '/admin' || params.has('admin') ? 'admin' : 'feed',
+  section = 'Обзор',
+  filter = {},
+  goal = '',
+  thread = '',
+  stream,
+  clip,
+  challenge,
+  notice,
+  lookup = '',
+  period = 30,
+  adminFilter = {},
+  sending = false
+function seed() {
+  S = fresh()
+  U = person(S, '100')
+  Object.assign(U, {
+    role: 'owner',
+    name: 'Алексей',
+    age: 31,
+    sex: 'm',
+    country: 'Россия',
+    city: 'Москва',
+    bio: 'Люблю путешествия и архитектуру.',
+    status: 'approved',
+    base: Date.now() + 30 * day,
+    alerts: true,
+    promo: true,
+  })
+  const cities = [
+    ['Москва', 'Россия'],
+    ['Дубай', 'ОАЭ'],
+    ['Санкт-Петербург', 'Россия'],
+    ['Париж', 'Франция'],
+    ['Стамбул', 'Турция'],
+    ['Милан', 'Италия'],
+  ]
+  const titles = [
+    'Вечер в хорошей компании',
+    'Знакомство для долгих отношений',
+    'Выставка и ужин в Петербурге',
+    'Встретимся в Париже',
+    'Выходные у Босфора',
+    'Ищу близкого по духу человека',
+  ]
+  const bios = [
+    'Хочу познакомиться за ужином в центре. Ценю чувство юмора, лёгкость и уважение к личному времени.',
+    'Живу между Дубаем и Москвой. Люблю море, путешествия и людей, с которыми можно говорить обо всём.',
+    'Предлагаю сходить в галерею, а после прогуляться по набережной. Открыта к новым знакомствам.',
+    'Буду в городе до конца месяца. Хочется вместе открывать маленькие рестораны и слушать джаз.',
+    'Ищу компанию для прогулок по старому городу и завтраков с видом на воду.',
+    'Интересуют регулярные встречи. Ценю искренность, тактичность и чувство стиля.',
+  ]
+  for (let i = 0; i < 12; i++) {
+    const j = i % 6,
+      p = person(S, String(200 + i)),
+      [city, country] = cities[j]
+    Object.assign(p, {
+      name: 'Алиса София Ева Анна Майя Ника Максим Артём Михаил Илья Роман Даниил'.split(
+        ' ',
+      )[i],
+      age: 24 + ((i * 3) % 14),
+      sex: i < 6 ? 'w' : 'm',
+      city,
+      country,
+      bio: 'Люблю искусство, новые города и интересных собеседников.',
+      status: 'approved',
+      base: Date.now() + 20 * day,
+      premium: j === 1 || j === 4 ? Date.now() + day * 10 : 0,
+      promo: true,
+      last: Date.now() - j * 3600000,
+    })
+    run(S, p, {
+      op: 'post',
+      title: titles[j],
+      body: bios[j].replace('Открыта', i < 6 ? 'Открыта' : 'Открыт'),
+      city,
+      country,
+      amount: [30000, 3000, 25000, 1800, 500, 2000][j],
+      currency: ['RUB', 'USD', 'RUB', 'EUR', 'USD', 'EUR'][j],
+      goals: j === 2 ? formats : [formats[j % 2]],
+    })
+    Object.assign(S.ads.at(-1), {
+      status: 'approved',
+      bump: Date.now() - [4, 18, 42, 63, 180, 290][j] * 60000,
+    })
   }
-  r.retry=null
-  if(box.value.trim()===text){box.value='';box.style.height='auto'}
-  drawMessages(true);if(page===3)showInbox();syncInbox()
- }catch(err){if(room===r)chatFailure(err)}
- finally{button.disabled=false}
+  const p = person(S, '555')
+  Object.assign(p, {
+    name: 'Вера',
+    age: 26,
+    sex: 'w',
+    city: 'Казань',
+    country: 'Россия',
+    bio: 'Живу в Казани.',
+    status: 'pending',
+    revision: 'sample',
+    task: 'Демонстрационная заявка',
+  })
+  S.ads.push({
+    ...S.ads[0],
+    id: crypto.randomUUID(),
+    title: 'Прогулка в субботу',
+    status: 'pending',
+  })
+  if (params.has('woman')) U = S.users[1]
 }
-function mergeMessages(r,items){
- r.items=[...new Map([...r.items,...items].map(m=>[m.id,m])).values()].sort((a,b)=>a.id-b.id)
+function toast(text) {
+  const o = $('output')
+  ;(D.open ? D : document.body).append(o)
+  o.textContent = text
+  o.hidden = false
+  clearTimeout(notice)
+  notice = setTimeout(() => (o.hidden = true), 4000)
 }
-if(live){
- setInterval(()=>updateThread(),2500)
- setInterval(syncInbox,6000)
- document.addEventListener('visibilitychange',()=>{if(!document.hidden){syncInbox();updateThread()}})
+function stop() {
+  stream?.getTracks().forEach((t) => t.stop())
+  stream = null
 }
-
-if(!live&&new URLSearchParams(location.search).get('as')==='woman')state.me={...people[0],id:'me',status:'approved'}
-if(!live&&new URLSearchParams(location.search).has('entry'))demoEntry();if(live){state={};tg?.ready();tg?.expand();setInterval(()=>{if(!d.open&&!document.hidden&&(state.me?.status==='pending'||(state.me?.status==='approved'&&!ok())))refresh()},20000)}refresh()
-
-if(!live&&new URLSearchParams(location.search).has('chat')){
- const p=candidates().find(p=>p.incoming)
- if(p){p.liked=true;go(3);openChat(p.id)}
+function close() {
+  stop()
+  thread = ''
+  document.body.append($('output'))
+  D.close()
+  D.innerHTML = ''
 }
+D.oncancel = (ev) => {
+  ev.preventDefault()
+  close()
+}
+function modal(title, body) {
+  close()
+  D.innerHTML =
+    b(ic('x') + '<span class="sr">Закрыть</span>', 'close', '', 'round close') +
+    '<div class="stack"><h2>' +
+    title +
+    '</h2>' +
+    body +
+    '</div>'
+  D.showModal()
+  D.scrollTop = 0
+}
+async function request(x) {
+  if (demo) {
+    if (x.op === 'challenge')
+      return { task: 'Поверните голову вправо и моргните', token: 'demo' }
+    if (x.op === 'invoice') settle(S, order(S, U, x))
+    else run(S, U, x, web)
+    if (x.op === 'delete') {
+      location.reload()
+      return
+    }
+    return snapshot(S, U, web)
+  }
+  const r = await fetch(web ? '/web/api' : '/api', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: tg?.initData || '',
+    },
+    body: JSON.stringify(x),
+  })
+  const v = await r.json()
+  if (r.status === 401) {
+    close()
+    H.innerHTML = ''
+    M.innerHTML =
+      '<div class="narrow">' +
+      panel(
+        '<h1>YouChoose</h1><p>Закрытая лента знакомств · 18+</p>' +
+          (web
+            ? '<a class="dark" href="/login">Войти через Telegram</a>'
+            : 'Откройте приложение заново в Telegram.'),
+      ) +
+      '</div>'
+    V = null
+    throw Error('Требуется вход')
+  }
+  if (r.status === 403) {
+    close()
+    V = null
+    H.innerHTML = ''
+    M.textContent = v.error
+  }
+  if (!r.ok) throw Error(v.error)
+  return v
+}
+let seq = 0
+async function sync(x = { op: 'read' }) {
+  const n = ++seq,
+    v = await request(x)
+  if (v.deleted || x.op === 'logout') {
+    location.replace(web ? '/' : '/mini')
+    return
+  }
+  if (n === seq) {
+    V = v
+    render()
+  }
+}
+const unread = (t) =>
+  t.messages.filter((m) => m.from !== V.me.id && !m.seen).length
+const mine = () => V.ads.filter((a) => a.owner === V.me.id),
+  ad = (id) =>
+    V.ads.find((a) => a.id === id) || V.admin.ads?.find((a) => a.id === id)
+const locationText = (p) => e(p.city) + ', ' + e(p.country)
+function author(p) {
+  return (
+    '<div class="person">' +
+    avatar(p) +
+    '<div><strong>' +
+    e(p.name) +
+    ', ' +
+    p.age +
+    ' <span class="verified">✓</span></strong> ' +
+    (p.premium === true ? tag('Premium', 'gold') : '') +
+    '<small>' +
+    ic('pin') +
+    ' ' +
+    locationText(p) +
+    '</small></div></div>'
+  )
+}
+const price = (a) =>
+  '<div class="price">' +
+  money(a.amount) +
+  ' <small>' +
+  e(a.currency) +
+  '</small></div>'
+const ago = (t) => {
+  let m = Math.max(0, Math.floor((Date.now() - t) / 60000))
+  return m < 1
+    ? 'Сейчас'
+    : m < 60
+      ? m + ' мин назад'
+      : m < 1440
+        ? Math.floor(m / 60) + ' ч назад'
+        : date(t)
+}
+const save = (a) =>
+  b(
+    ic('save') + '<span class="sr">В избранное</span>',
+    'save',
+    a.id,
+    'round ' + (V.me.saved.includes(a.id) ? 'saved' : ''),
+  )
+const existing = (a) =>
+  V.threads.find((t) => t.ad === a.id && t.from === V.me.id)
+const respond = (a) =>
+  existing(a)
+    ? b('Открыть чат', 'chat', existing(a).id, 'dark')
+    : b('Откликнуться ' + ic('arrow'), 'reply', a.id, 'dark')
+function card(a) {
+  return (
+    '<article class="card"><div class="bar">' +
+    b(author(a.author), 'person', a.id, 'plain') +
+    save(a) +
+    '</div>' +
+    wrap(a.goals.map((g) => tag(g)).join('')) +
+    '<div>' +
+    b('<h3>' + e(a.title) + '</h3>', 'ad', a.id, 'plain') +
+    '<p>' +
+    e(a.body) +
+    '</p></div><small>' +
+    ic('clock') +
+    ' ' +
+    ago(a.bump) +
+    (a.city !== a.author.city ? ' · ' + locationText(a) : '') +
+    '</small><div class="bar foot">' +
+    price(a) +
+    respond(a) +
+    '</div></article>'
+  )
+}
+function feed() {
+  let list = V.ads.filter(
+    (a) =>
+      a.owner !== V.me.id &&
+      (page !== 'saved' || V.me.saved.includes(a.id)) &&
+      (!goal || a.goals.includes(goal)) &&
+      ['country', 'city'].every(
+        (k) =>
+          !filter[k] || a[k].toLowerCase().includes(filter[k].toLowerCase()),
+      ) &&
+      (!filter.currency || a.currency === filter.currency) &&
+      a.amount >= (+filter.low || 0) &&
+      a.amount <= (+filter.high || Infinity) &&
+      a.author.age >= (+filter.min || 18) &&
+      a.author.age <= (+filter.max || 110) &&
+      (!filter.online || a.author.online) &&
+      (!filter.days || a.bump > Date.now() - filter.days * day),
+  )
+  return (
+    '<div class="bar"><h1>' +
+    (page === 'saved' ? 'Избранное' : 'Объявления') +
+    '</h1>' +
+    b(
+      ic('filter') +
+        '<span>Фильтры</span>' +
+        (Object.values(filter).some(Boolean) ? ' •' : ''),
+      'filters',
+      '',
+      'outline filter',
+    ) +
+    '</div><div class="wrap tabs">' +
+    ['', ...formats]
+      .map((g) => b(g || 'Все', 'goal', g, g === goal ? 'selected' : ''))
+      .join('') +
+    '</div><div class="grid">' +
+    (list.map(card).join('') || empty('Здесь пока нет объявлений')) +
+    '</div>'
+  )
+}
+function render() {
+  if (!V) return
+  const u = V.me,
+    n = V.threads.reduce((a, t) => a + unread(t), 0)
+  H.innerHTML =
+    '<div>' +
+    b(
+      '<img class="logo" src="/youchoose.jpg" alt="YouChoose">',
+      'go',
+      'feed',
+      'brand',
+    ) +
+    (V.access
+      ? '<nav>' +
+        [
+          ['feed', 'Лента'],
+          ['save', 'Избранное'],
+          ['add', 'Создать'],
+          ['chat', 'Чаты' + (n ? ' · ' + n : '')],
+          ['me', 'Профиль'],
+        ]
+          .map(([k, l], i) => {
+            const dest = ['feed', 'saved', 'post', 'chats', 'me'][i]
+            return b(
+              ic(k) + '<span>' + l + '</span>',
+              i === 2 ? 'post' : 'go',
+              dest,
+              i === 2 ? 'plus' : page === dest ? 'on' : '',
+            )
+          })
+          .join('') +
+        '</nav>'
+      : '') +
+    b(
+      avatar(u) +
+        '<span>' +
+        (demo ? 'Демо' : e(u.name || 'Профиль')) +
+        '</span>',
+      'menu',
+      '',
+      'account',
+    ) +
+    '</div>'
+  if (page === 'admin' && u.role !== 'user') M.innerHTML = admin()
+  else if (page === 'me' || !V.access) M.innerHTML = profile()
+  else if (page === 'chats')
+    M.innerHTML =
+      '<div class="narrow stack"><h1>Чаты</h1>' +
+      (V.threads
+        .map((t) =>
+          panel(
+            '<div class="bar">' +
+              author(t.peer) +
+              (unread(t) ? tag(unread(t) + ' новых', 'gold') : '') +
+              '</div><strong>' +
+              e(t.title) +
+              '</strong><p class="truncate">' +
+              e(t.messages.at(-1).text) +
+              '</p>' +
+              b('Открыть чат', 'chat', t.id),
+          ),
+        )
+        .join('') ||
+        empty('Откликнитесь на объявление, чтобы начать диалог.')) +
+      '</div>'
+  else M.innerHTML = feed()
+}
+function profile() {
+  const u = V.me,
+    L = V.limits
+  return (
+    '<div class="narrow stack"><h1>Мой профиль</h1>' +
+    panel(
+      (u.name
+        ? author(u) + '<p>' + e(u.bio) + '</p>'
+        : '<h2>Добро пожаловать в YouChoose</h2>') +
+        '<p>' +
+        e(
+          {
+            new: 'Для входа заполните анкету и запишите пятисекундный видеокружок. Только для совершеннолетних.',
+            pending: 'Модератор проверяет ваш видеокружок.',
+            rejected: u.reason,
+            approved: V.access
+              ? 'Анкета подтверждена'
+              : 'Анкета подтверждена. Доступ пока не активирован.',
+          }[u.status],
+        ) +
+        '</p>' +
+        (u.status !== 'pending'
+          ? b(
+              u.name ? 'Изменить анкету' : 'Создать анкету',
+              'profile',
+              '',
+              'dark',
+            )
+          : b('Обновить статус', 'refresh')) +
+        (u.status === 'approved'
+          ? '<small>Основной доступ · ' +
+            (u.sex === 'w' ? 'Бесплатно' : date(u.base)) +
+            '<br>Premium · ' +
+            date(u.premium) +
+            '</small>' +
+            (web ? b('Тарифы и оплата', 'billing', '', 'gold') : '')
+          : '') +
+        (u.role !== 'user' ? b('Панель управления', 'go', 'admin') : ''),
+    ) +
+    (V.access
+      ? panel(
+          '<h2>Мои объявления</h2><small>Отклики за сутки · ' +
+            V.used +
+            ' / ' +
+            (L[0] || '∞') +
+            ' · Активных объявлений до ' +
+            L[1] +
+            ' · Публикаций за 30 дней до ' +
+            L[2] +
+            '</small>' +
+            b('Создать объявление', 'post', '', 'dark') +
+            mine()
+              .map(
+                (a) =>
+                  '<div class="stack line"><h3>' +
+                  e(a.title) +
+                  '</h3><small>' +
+                  statuses[a.status] +
+                  (a.hidden ? ' · Скрыто' : '') +
+                  ' · До ' +
+                  date(a.until) +
+                  ' · Просмотры ' +
+                  a.views +
+                  ' · Отклики ' +
+                  a.replies +
+                  '</small>' +
+                  e(a.reason) +
+                  wrap(
+                    b('Изменить', 'post', a.id) +
+                      b(a.hidden ? 'Показать' : 'Скрыть', 'hide', a.id) +
+                      b('Поднять', 'bump', a.id) +
+                      b('В архив', 'archive', a.id),
+                  ) +
+                  '</div>',
+              )
+              .join(''),
+        )
+      : '') +
+    panel(
+      '<strong>Настройки</strong>' +
+        V.blocked
+          .map((p) => b('Разблокировать · ' + e(p.name), 'unblock', p.id))
+          .join('') +
+        (web && !demo ? b('Выйти', 'logout') : '') +
+        (u.role === 'user'
+          ? b('Удалить аккаунт', 'delete', '', 'danger')
+          : '') +
+        '<small>В боте /on включает служебные уведомления, /news — рассылки, /off отключает всё.</small>',
+    ) +
+    '</div>'
+  )
+}
+const geo = (p = {}, optional = false) =>
+  pair(
+    inp('country', 'Страна', p.country, 'text', optional ? '' : 'required'),
+    inp('city', 'Город', p.city, 'text', optional ? '' : 'required'),
+  )
+function post(a = {}) {
+  modal(
+    a.id ? 'Изменить объявление' : 'Новое объявление',
+    form(
+      'post',
+      inp('title', 'Заголовок', a.title, 'text', 'required maxlength="90"') +
+        area('body', 'Описание', a.body, 1200) +
+        geo(a.id ? a : V.me) +
+        '<fieldset><legend>Формат знакомства</legend>' +
+        formats.map((g) => tick('goals', g, a.goals?.includes(g), g)).join('') +
+        '</fieldset>' +
+        pair(
+          inp('amount', 'Бюджет', a.amount, 'number', 'required min="1"'),
+          sel('currency', 'Валюта', currencies, a.currency || 'USD'),
+        ) +
+        '<small>Публикация на ' +
+        V.limits[3] +
+        ' дней после ручной проверки. Изменения тоже проходят проверку.</small>',
+      'Отправить на проверку',
+      a.id,
+    ),
+  )
+}
+function billing() {
+  const z = V.billing,
+    u = V.me
+  modal(
+    'Подписки',
+    '<p>30 дней без автосписания. Premium оплачивается отдельно. Для мужчин требуется действующий основной доступ.</p>' +
+      Object.keys(plans)
+        .filter((k) => (k === 'base' ? u.sex === 'm' : V.access))
+        .map((k) =>
+          panel(
+            '<h3>' +
+              plans[k] +
+              ' · ' +
+              money((z[k] * (100 - z.discount)) / 100) +
+              ' USDT</h3>' +
+              (k === 'premium'
+                ? '<small>До ' +
+                  z.plus[1] +
+                  ' объявлений · Отклики ' +
+                  (z.plus[0] || 'без суточного лимита') +
+                  ' · Действует защита от спама</small>'
+                : '') +
+              form(
+                'quote',
+                inp('code', 'Промокод', '', 'text', ''),
+                'Рассчитать стоимость',
+                k,
+              ),
+          ),
+        )
+        .join('') +
+      z.orders
+        .map(
+          (o) =>
+            '<small>' +
+            date(o.created) +
+            ' · ' +
+            plans[o.plan] +
+            ' · ' +
+            o.amount +
+            ' USDT · ' +
+            statuses[o.status] +
+            '</small>' +
+            (o.url && o.status === 'pending'
+              ? '<a href="' + e(o.url) + '">Перейти к оплате</a>'
+              : ''),
+        )
+        .join('') +
+      b('Проверить оплату', 'refreshBill'),
+  )
+}
+async function record() {
+  stop()
+  clip = null
+  const video = $('video'),
+    button = $('[data-act=record]'),
+    status = $('#camera')
+  button.disabled = true
+  $('#submitProfile').disabled = true
+  try {
+    challenge = await request({ op: 'challenge' })
+    const input = await navigator.mediaDevices.getUserMedia({
+      video: {
+        facingMode: 'user',
+        width: { ideal: 480 },
+        height: { ideal: 480 },
+      },
+      audio: false,
+    })
+    if (!video.isConnected) {
+      input.getTracks().forEach((t) => t.stop())
+      return
+    }
+    stream = input
+    video.srcObject = input
+    video.controls = false
+    await video.play()
+    const recorder = new MediaRecorder(input, { videoBitsPerSecond: 800000 }),
+      chunks = []
+    recorder.ondataavailable = (ev) => chunks.push(ev.data)
+    status.textContent = challenge.task + ' · Приготовьтесь'
+    await new Promise((r) => setTimeout(r, 2200))
+    if (!video.isConnected) return
+    recorder.start()
+    let start = Date.now()
+    const counter = setInterval(
+      () =>
+        (status.textContent =
+          challenge.task +
+          ' · ' +
+          Math.max(1, 5 - Math.floor((Date.now() - start) / 1000)) +
+          ' с'),
+      150,
+    )
+    await new Promise((r) => setTimeout(r, 5000))
+    clearInterval(counter)
+    if (!video.isConnected) return
+    await new Promise((resolve) => {
+      recorder.onstop = resolve
+      recorder.stop()
+    })
+    stop()
+    video.srcObject = null
+    const reader = new FileReader()
+    await new Promise((resolve, reject) => {
+      reader.onload = resolve
+      reader.onerror = reject
+      reader.readAsDataURL(new Blob(chunks, { type: recorder.mimeType }))
+    })
+    if (!video.isConnected) return
+    clip = reader.result
+    video.src = clip
+    video.controls = true
+    video.pause()
+    status.textContent = 'Проверьте запись перед отправкой'
+    $('#submitProfile').disabled = false
+  } catch (err) {
+    stop()
+    status.textContent =
+      'Не удалось записать видео. Проверьте доступ к камере и откройте приложение в поддерживаемом браузере.'
+  } finally {
+    button.disabled = false
+  }
+}
+function edit() {
+  const u = V.me
+  clip = null
+  modal(
+    'Ваша анкета',
+    form(
+      'profile',
+      inp('name', 'Имя или псевдоним', u.name) +
+        pair(
+          inp('age', 'Возраст', u.age, 'number', 'required min="18" max="110"'),
+          sel('sex', 'Пол', u.sex ? { [u.sex]: sexes[u.sex] } : sexes, u.sex),
+        ) +
+        geo(u) +
+        area('bio', 'О себе', u.bio, 500) +
+        '<h3>Видеопроверка · 5 секунд</h3><small>Выполните задание перед камерой. Запись без звука увидит модератор. После решения запись удаляется из рабочей базы. Изменение анкеты требует повторной проверки.</small><video playsinline muted></video><strong id="camera">Смотрите в камеру при хорошем освещении</strong>' +
+        b('Записать видеокружок', 'record') +
+        tick(
+          'consent',
+          'Мне есть 18 лет. Согласен на обработку видео для проверки и показ анкеты через объявления.',
+          false,
+          '1',
+          'required',
+        ) +
+        (demo ? b('Использовать тестовую запись', 'mockVideo') : '') +
+        '<button id="submitProfile" class="dark" disabled>Отправить анкету</button>',
+      '',
+      '',
+    ).replace('<button class="dark"></button>', ''),
+  )
+}
+function bubbles(t) {
+  return t.messages
+    .map(
+      (m) =>
+        '<div class="bubble ' +
+        (m.from === V.me.id ? 'mine' : '') +
+        '">' +
+        e(m.text) +
+        '<small>' +
+        time(m.at) +
+        (m.seen ? ' · Прочитано' : '') +
+        '</small></div>',
+    )
+    .join('')
+}
+function drawChat(t) {
+  modal(
+    e(t.peer.name),
+    '<small>' +
+      e(t.title) +
+      '</small><div class="history">' +
+      bubbles(t) +
+      '</div><div id="composer"></div>' +
+      wrap(
+        b('Пожаловаться', 'reportChat', t.id) +
+          b('Заблокировать', 'blockChat', t.id, 'danger'),
+      ),
+  )
+  thread = t.id
+  updateChat(t, true)
+}
+function updateChat(t, bottom = false) {
+  if (!t) {
+    close()
+    return
+  }
+  const el = $('.history'),
+    was = el.scrollHeight - el.scrollTop - el.clientHeight < 60
+  el.innerHTML = bubbles(t)
+  if (bottom || was) el.scrollTop = el.scrollHeight
+  const can = t.to === V.me.id || t.messages.some((m) => m.from !== V.me.id)
+  if (!can)
+    $('#composer').innerHTML =
+      '<small>Отклик отправлен. Дождитесь ответа автора.</small>' +
+      (demo ? b('Имитировать ответ', 'mockAnswer', t.id) : '')
+  else if (!$('#composer form'))
+    $('#composer').innerHTML = form(
+      'send',
+      area('text', 'Сообщение', '', 2000),
+      'Отправить',
+      t.id,
+    )
+}
+const sections = () =>
+  [
+    ['Обзор', 'manage'],
+    ['Проверки', 'review'],
+    ['Объявления', 'review'],
+    ['Жалобы', 'review'],
+    ['Участники', 'users'],
+    ['Тарифы', 'manage'],
+    ['Промокоды', 'marketing'],
+    ['Рассылки', 'marketing'],
+    ['Финансы', 'finance'],
+    ['Журнал', 'manage'],
+  ]
+    .filter(([, k]) => V.rights[k])
+    .map(([t]) => t)
+const stat = (items) =>
+  '<div class="stats">' +
+  items
+    .map(
+      ([l, n]) =>
+        '<div class="panel"><small>' +
+        l +
+        '</small><strong>' +
+        n +
+        '</strong></div>',
+    )
+    .join('') +
+  '</div>'
+const limitFields = (key, L) =>
+  [
+    'Отклики за сутки (0 = без лимита)',
+    'Активные объявления',
+    'Публикации за 30 дней',
+    'Срок объявления, дней',
+    'Поднятие через, ч',
+  ]
+    .map((l, i) => inp(key + i, l, L[i], 'number', 'required min="0"'))
+    .join('')
+const revenue = (os) =>
+  money(os.filter((o) => o.status === 'paid').reduce((n, o) => n + o.amount, 0))
+function admin() {
+  const A = V.admin,
+    tabs = sections()
+  if (!tabs.includes(section)) section = tabs[0]
+  let body = ''
+  if (section === 'Обзор') {
+    const since = Date.now() - period * day,
+      users = A.users.filter(
+        (p) =>
+          (!adminFilter.sex || adminFilter.sex === p.sex) &&
+          ['city', 'country'].every(
+            (k) =>
+              !adminFilter[k] ||
+              p[k]?.toLowerCase() === adminFilter[k].toLowerCase(),
+          ),
+      ),
+      orders = A.orders.filter(
+        (o) => o.paid >= since && users.some((p) => p.uid === o.uid),
+      )
+    const days = Array.from(
+      { length: period },
+      (_, i) =>
+        users.filter(
+          (p) =>
+            p.created >= since + i * day && p.created < since + (i + 1) * day,
+        ).length,
+    )
+    body =
+      wrap(
+        [1, 7, 30]
+          .map((n) =>
+            b(n + ' дн.', 'period', n, n === period ? 'selected' : ''),
+          )
+          .join('') + b('Фильтры', 'analytics'),
+      ) +
+      stat([
+        ['Участники', users.length],
+        ['Мужчины', users.filter((p) => p.sex === 'm').length],
+        ['Женщины', users.filter((p) => p.sex === 'w').length],
+        [
+          'Онлайн · 5 мин',
+          users.filter((p) => p.last > Date.now() - 300000).length,
+        ],
+        ['Активные за период', users.filter((p) => p.last >= since).length],
+        ['Новые', days.reduce((a, b) => a + b, 0)],
+        [
+          'Основная подписка',
+          users.filter((p) => p.base > Date.now() && p.sex === 'm').length,
+        ],
+        ['Premium', users.filter((p) => p.premium > Date.now()).length],
+        ['Доход · USDT', revenue(orders)],
+        [
+          'На проверке · все',
+          A.profiles.length +
+            A.ads.filter((a) => a.status === 'pending').length,
+        ],
+        ['Жалобы · все', A.reports.filter((r) => r.open).length],
+        ['Объявления', users.reduce((n, p) => n + p.ads, 0)],
+        ['Отклики · все', A.totals.replies],
+        ['Опубликовано · все', A.totals.ads],
+      ]) +
+      panel(
+        '<h3>Регистрации по дням</h3>' +
+          days
+            .map(
+              (n, i) =>
+                '<div class="bar"><small>' +
+                date(since + i * day) +
+                '</small><div class="meter" style="flex:1"><i style="width:' +
+                (100 * n) / Math.max(1, ...days) +
+                '%"></i></div>' +
+                n +
+                '</div>',
+            )
+            .join(''),
+      )
+  }
+  if (section === 'Проверки')
+    body = A.profiles
+      .map((p) =>
+        panel(
+          author(p) +
+            '<p>' +
+            e(p.bio) +
+            '</p>' +
+            b('Проверить видео', 'verify', p.id),
+        ),
+      )
+      .join('')
+  if (section === 'Объявления')
+    body = [...A.ads]
+      .sort(
+        (a, b) =>
+          Number(b.status === 'pending') - Number(a.status === 'pending'),
+      )
+      .map((a) =>
+        panel(
+          author(a.author) +
+            '<strong>' +
+            e(a.title) +
+            '</strong><p>' +
+            e(a.body) +
+            '</p>' +
+            price(a) +
+            locationText(a) +
+            ' · ' +
+            a.goals.map(e).join(', ') +
+            ' · ' +
+            statuses[a.status] +
+            (a.status === 'pending'
+              ? b('Рассмотреть', 'moderate', a.id)
+              : b('Снять публикацию', 'removeAd', a.id)),
+        ),
+      )
+      .join('')
+  if (section === 'Жалобы')
+    body = A.reports
+      .map((r) =>
+        panel(
+          '<strong>' +
+            e(A.ads.find((a) => a.id === r.ad)?.title || 'Объявление удалено') +
+            '</strong><small>На участника ' +
+            e(r.owner) +
+            ' · ' +
+            time(r.at) +
+            '</small><p>' +
+            e(r.reason) +
+            '</p>' +
+            (r.open ? b('Закрыть жалобу', 'resolve', r.id) : 'Закрыто'),
+        ),
+      )
+      .join('')
+  if (section === 'Участники')
+    body =
+      form(
+        'lookup',
+        inp('q', 'Имя, Telegram ID или @username', lookup, 'search', ''),
+        'Найти',
+      ) +
+      A.users
+        .filter((p) =>
+          [p.id, p.name, p.uid, p.username]
+            .join(' ')
+            .toLowerCase()
+            .includes(lookup.toLowerCase().replace(/^@/, '')),
+        )
+        .map((p) =>
+          panel(
+            '<div class="bar"><strong>' +
+              e(p.name || p.uid) +
+              '</strong>' +
+              b('Открыть', 'user', p.id) +
+              '</div><small>' +
+              p.uid +
+              ' · ' +
+              roles[p.role] +
+              ' · ' +
+              (p.banned ? 'Заблокирован' : statuses[p.status]) +
+              ' · ' +
+              (p.last ? time(p.last) : 'Нет активности') +
+              '</small>',
+          ),
+        )
+        .join('')
+  if (section === 'Тарифы') {
+    const z = A.settings
+    body = panel(
+      form(
+        'settings',
+        pair(
+          inp('base', 'Мужчины · 30 дней, $', z.base, 'number'),
+          inp('premium', 'Premium отдельно, $', z.premium, 'number'),
+        ) +
+          inp('discount', 'Общая скидка, %', z.discount, 'number') +
+          ['w', 'm', 'plus']
+            .map(
+              (k, i) =>
+                '<h3>' +
+                ['Женщины', 'Мужчины', 'Premium'][i] +
+                '</h3>' +
+                limitFields(k, z[k]),
+            )
+            .join(''),
+        'Сохранить настройки',
+      ),
+    )
+  }
+  if (section === 'Промокоды')
+    body =
+      b('Создать промокод', 'coupon', '', 'dark') +
+      A.codes
+        .map((c) =>
+          panel(
+            '<strong>' +
+              e(c.code) +
+              '</strong><small>−' +
+              c.percent +
+              '% · −$' +
+              c.fixed +
+              ' · +' +
+              c.days +
+              ' дн. · ' +
+              c.used +
+              '/' +
+              c.max +
+              ' · До ' +
+              date(c.until) +
+              '</small>' +
+              b(c.enabled ? 'Отключить' : 'Включить', 'toggleCode', c.code),
+          ),
+        )
+        .join('')
+  if (section === 'Рассылки')
+    body =
+      b('Создать рассылку', 'campaign', '', 'dark') +
+      A.campaigns
+        .map((c) =>
+          panel(
+            '<strong>' +
+              (c.test ? 'Тест' : sexes[c.sex] || 'Все') +
+              ' · ' +
+              time(c.at) +
+              '</strong><p>' +
+              e(c.text) +
+              '</p><small>Отправлено ' +
+              c.sent +
+              ' из ' +
+              c.total +
+              ' · Ошибок ' +
+              c.failed +
+              '</small>',
+          ),
+        )
+        .join('')
+  if (section === 'Финансы')
+    body =
+      stat([
+        ['Всего USDT', revenue(A.orders)],
+        ...Object.keys(plans).map((k) => [
+          plans[k],
+          revenue(A.orders.filter((o) => o.plan === k)),
+        ]),
+      ]) +
+      b('Экспорт CSV для Excel', 'export') +
+      A.orders
+        .map((o) =>
+          panel(
+            '<strong>' +
+              o.amount +
+              ' USDT · ' +
+              plans[o.plan] +
+              '</strong><small>' +
+              time(o.created) +
+              ' · ' +
+              o.uid +
+              ' · ' +
+              statuses[o.status] +
+              ' · ' +
+              e(o.code) +
+              '</small>',
+          ),
+        )
+        .join('')
+  if (section === 'Журнал')
+    body = A.audit
+      .map((a) =>
+        panel(
+          time(a.at) +
+            ' · ' +
+            e(a.who) +
+            ' · ' +
+            e(a.action) +
+            ' ' +
+            e(a.target),
+        ),
+      )
+      .join('')
+  return (
+    '<div class="stack"><div class="bar"><h1>Управление</h1>' +
+    b('В приложение', 'go', 'feed') +
+    '</div><div class="wrap admin">' +
+    tabs
+      .map((k) => b(k, 'section', k, k === section ? 'selected' : 'outline'))
+      .join('') +
+    '</div>' +
+    (body || empty('Здесь пока пусто')) +
+    '</div>'
+  )
+}
+function userPanel(p) {
+  const R = V.rights,
+    id = p.id
+  modal(
+    e(p.name || p.uid),
+    '<small>Telegram ' +
+      p.uid +
+      ' · @' +
+      e(p.username) +
+      ' · ' +
+      locationText(p) +
+      '<br>Регистрация ' +
+      date(p.created) +
+      ' · Активность ' +
+      (p.last ? time(p.last) : '—') +
+      '<br>Основной до ' +
+      date(p.base) +
+      ' · Premium до ' +
+      date(p.premium) +
+      '<br>Объявления ' +
+      p.ads +
+      ' · Диалоги ' +
+      p.chats +
+      ' · Жалобы ' +
+      p.reports +
+      '</small>' +
+      form(
+        'note',
+        inp('note', 'Внутренняя заметка', p.note, 'text', ''),
+        'Сохранить',
+        id,
+      ) +
+      form(
+        'direct',
+        area('text', 'Личное сообщение через бота'),
+        'Отправить',
+        id,
+      ) +
+      (R.manage
+        ? form(
+            'grant',
+            pair(
+              sel('plan', 'Тариф', plans),
+              inp('days', 'Дней', 30, 'number'),
+            ),
+            'Продлить доступ',
+            id,
+          ) +
+          form(
+            'limits',
+            limitFields(
+              'l',
+              p.limits || V.admin.settings[p.sex] || V.admin.settings.w,
+            ),
+            'Сохранить личные лимиты',
+            id,
+          ) +
+          b('Вернуть общие лимиты', 'resetLimits', id) +
+          wrap(
+            b('Повторная проверка', 'recheck', id) +
+              b(p.banned ? 'Разблокировать' : 'Заморозить', 'ban', id) +
+              b('Удалить', 'erase', id, 'danger'),
+          )
+        : '') +
+      (R.team && p.role !== 'owner'
+        ? form(
+            'role',
+            sel(
+              'role',
+              'Роль',
+              Object.fromEntries(
+                Object.entries(roles).filter(([k]) => k !== 'owner'),
+              ),
+              p.role,
+            ),
+            'Назначить',
+            id,
+          )
+        : '') +
+      (V.admin.orders || [])
+        .filter((o) => o.uid === p.uid)
+        .map(
+          (o) =>
+            '<small>' +
+            date(o.created) +
+            ' · ' +
+            o.amount +
+            ' USDT · ' +
+            statuses[o.status] +
+            '</small>',
+        )
+        .join(''),
+  )
+}
+const allSex = { '': 'Все', m: 'Мужчины', w: 'Женщины' }
+function campaign() {
+  modal(
+    'Рассылка через бота',
+    form(
+      'campaign',
+      '<small>Только подписавшиеся через /news. Для теста включите /on.</small>' +
+        sel('sex', 'Получатели', allSex) +
+        sel('segment', 'Группа', {
+          '': 'Все',
+          plus: 'Premium',
+          free: 'Без подписки',
+          ending: 'Истекает за 3 дня',
+        }) +
+        geo({}, true) +
+        inp('inactive', 'Не заходили, дней', 0, 'number', 'min="0"') +
+        area('text', 'Текст') +
+        sel('type', 'Медиа', { photo: 'Фото', video: 'Видео', gif: 'GIF' }) +
+        inp('media', 'HTTPS-ссылка на медиа', '', 'url', '') +
+        inp('link', 'Ссылка кнопки', '', 'url', '') +
+        inp('label', 'Текст кнопки', '', 'text', 'maxlength="40"') +
+        inp('at', 'Отложить до · местное время', '', 'datetime-local', '') +
+        b('Отправить тест себе', 'testCampaign'),
+      'Предпросмотр',
+    ),
+  )
+}
+let pendingCampaign, quote
+async function click(k, id) {
+  const u = V.me,
+    A = V.admin,
+    a = ad(id)
+  if (k === 'close') return close()
+  if (k === 'go') {
+    close()
+    page = id
+    await sync()
+    scrollTo(0, 0)
+    return
+  }
+  if (k === 'returnDemo' && demo) {
+    U = person(S, '777')
+    page = 'me'
+    close()
+    return sync()
+  }
+  if (k === 'ownerDemo' && demo) {
+    U = S.users[0]
+    page = 'admin'
+    section = 'Проверки'
+    close()
+    return sync()
+  }
+  if (k === 'menu')
+    return modal(
+      'YouChoose',
+      b('Мой профиль', 'go', 'me') +
+        (u.role !== 'user' ? b('Панель управления', 'go', 'admin') : '') +
+        (demo
+          ? '<small>Демо с вымышленными данными. Изменения сбрасываются при обновлении. Платежи и рассылки имитируются.</small><a href="/">Войти как мужчина</a><a href="/?woman">Войти как женщина</a><a href="/?admin">Панель владельца</a>' +
+            b('Пройти регистрацию', 'register') +
+            b('Проверить заявки в этом демо', 'ownerDemo') +
+            (S.users.some((p) => p.uid === '777')
+              ? b('Вернуться к тестовой анкете', 'returnDemo')
+              : '')
+          : ''),
+    )
+  if (k === 'register' && demo) {
+    U = person(S, '777')
+    page = 'me'
+    close()
+    return sync()
+  }
+  if (k === 'profile') return edit()
+  if (k === 'record') return record()
+  if (k === 'mockVideo' && demo) {
+    challenge = { task: 'Тестовая запись' }
+    clip = 'demo'
+    $('#submitProfile').disabled = false
+    $('#camera').textContent = 'Тестовая запись готова'
+    return
+  }
+  if (k === 'goal') {
+    goal = id
+    return render()
+  }
+  if (k === 'reset') {
+    filter = {}
+    goal = ''
+    close()
+    return render()
+  }
+  if (k === 'filters')
+    return modal(
+      'Фильтры',
+      form(
+        'filters',
+        geo(filter, true) +
+          pair(
+            inp('min', 'Возраст от', filter.min, 'number', 'min="18"'),
+            inp('max', 'До', filter.max, 'number', 'min="18"'),
+          ) +
+          sel(
+            'currency',
+            'Валюта',
+            { '': 'Любая', ...currencies },
+            filter.currency,
+          ) +
+          pair(
+            inp('low', 'Бюджет от', filter.low, 'number', 'min="0"'),
+            inp('high', 'До', filter.high, 'number', 'min="0"'),
+          ) +
+          sel(
+            'days',
+            'Опубликовано',
+            {
+              '': 'За всё время',
+              1: 'За сутки',
+              7: 'За неделю',
+              30: 'За месяц',
+            },
+            filter.days || '',
+          ) +
+          tick('online', 'Только онлайн', filter.online),
+        'Применить',
+      ) + b('Сбросить', 'reset'),
+    )
+  if (k === 'post') return post(a)
+  if (k === 'ad' || k === 'person') {
+    await sync({ op: 'view', id })
+    return modal(
+      k === 'ad' ? e(a.title) : 'Профиль',
+      author(a.author) +
+        (k === 'ad'
+          ? '<p>' +
+            e(a.body) +
+            '</p>' +
+            locationText(a) +
+            wrap(a.goals.map((g) => tag(g)).join('')) +
+            price(a) +
+            b('Профиль автора', 'person', id)
+          : '<p>' +
+            e(a.author.bio) +
+            '</p><small>На платформе с ' +
+            date(a.author.created) +
+            '</small>') +
+        respond(a) +
+        wrap(
+          b('Пожаловаться', 'report', id) +
+            b('Заблокировать', 'block', id, 'danger'),
+        ),
+    )
+  }
+  if (k === 'reply')
+    return modal(
+      'Отклик на объявление',
+      '<strong>' +
+        e(a.title) +
+        '</strong><small>Отклик откроет чат. Следующее сообщение можно отправить после ответа автора.</small>' +
+        form(
+          k,
+          area('text', 'Первое сообщение', '', 2000),
+          'Отправить отклик',
+          id,
+        ),
+    )
+  if (k === 'chat') {
+    await sync({ op: 'seen', id })
+    return drawChat(V.threads.find((t) => t.id === id))
+  }
+  if (k === 'mockAnswer' && demo) {
+    const t = S.threads.find((t) => t.id === id)
+    t.messages.push({
+      from: t.to,
+      text: 'Привет! Спасибо за отклик. Давай познакомимся.',
+      at: Date.now(),
+    })
+    await sync()
+    return updateChat(
+      V.threads.find((t) => t.id === id),
+      true,
+    )
+  }
+  if (['report', 'reportChat'].includes(k))
+    return modal(
+      'Жалоба',
+      form(
+        k,
+        area('reason', 'Что произошло?', '', 400),
+        'Отправить модератору',
+        id,
+      ),
+    )
+  if (k === 'billing') return billing()
+  if (k === 'refreshBill') {
+    await sync()
+    return billing()
+  }
+  if (k === 'pay') {
+    await sync(quote)
+    return billing()
+  }
+  if (k === 'section') {
+    section = id
+    return render()
+  }
+  if (k === 'period') {
+    period = +id
+    return render()
+  }
+  if (k === 'analytics')
+    return modal(
+      'Фильтр статистики',
+      form(
+        k,
+        sel('sex', 'Пол', allSex, adminFilter.sex) + geo(adminFilter, true),
+        'Применить',
+      ),
+    )
+  if (k === 'user') return userPanel(A.users.find((p) => p.id === id))
+  if (k === 'resetLimits') {
+    await sync({ op: 'limits', id, limits: null })
+    return close()
+  }
+  if (k === 'verify' || k === 'moderate') {
+    const p = k === 'verify' ? A.profiles.find((p) => p.id === id) : a
+    let video = ''
+    if (k === 'verify') {
+      const v = demo ? {} : await request({ op: 'video', id })
+      video =
+        '<p>' +
+        e(p.task) +
+        '</p>' +
+        (v.video
+          ? '<video playsinline controls src="' + e(v.video) + '"></video>'
+          : '<small>Демо без реального видео</small>')
+    }
+    return modal(
+      'Решение модератора',
+      video +
+        form(
+          k,
+          '<input type="hidden" name="revision" value="' +
+            p.revision +
+            '">' +
+            sel('accept', 'Решение', { no: 'Отклонить', yes: 'Одобрить' }) +
+            sel('template', 'Шаблон отказа', {
+              '': 'Свой вариант',
+              'Не видно лица': 'Не видно лица',
+              'Задание не выполнено': 'Задание не выполнено',
+              'Исправьте описание': 'Исправьте описание',
+            }) +
+            inp(
+              'reason',
+              'Комментарий при отказе',
+              '',
+              'text',
+              'maxlength="250"',
+            ),
+          'Подтвердить',
+          id,
+        ),
+    )
+  }
+  if (k === 'coupon')
+    return modal(
+      'Промокод',
+      form(
+        k,
+        inp('code', 'Код') +
+          pair(
+            inp('percent', 'Скидка, %', 0, 'number'),
+            inp('fixed', 'Скидка, $', 0, 'number'),
+          ) +
+          pair(
+            inp('days', 'Бонусные дни', 0, 'number'),
+            inp('duration', 'Срок кода, дней', 30, 'number'),
+          ) +
+          inp('max', 'Активаций', 100, 'number') +
+          sel('sex', 'Пол', allSex) +
+          sel('plan', 'Тариф', { '': 'Любой', ...plans }) +
+          inp('uid', 'Персональный Telegram ID', '', 'text', '') +
+          tick('newOnly', 'Только первые 7 дней после регистрации'),
+        'Создать',
+      ),
+    )
+  if (k === 'campaign') return campaign()
+  if (k === 'testCampaign') {
+    const f = $('dialog form')
+    if (f.reportValidity())
+      await sync({
+        ...Object.fromEntries(new FormData(f)),
+        op: 'campaign',
+        test: true,
+        at: 0,
+      })
+    return toast(demo ? 'Тестовая имитация' : 'Проверьте историю отправок')
+  }
+  if (k === 'deliver') {
+    check(pendingCampaign)
+    const x = pendingCampaign
+    pendingCampaign = null
+    await sync(x)
+    close()
+    return toast(demo ? 'Демо без отправки' : 'Рассылка поставлена в очередь')
+  }
+  if (k === 'export') {
+    const rows = [
+      ['Дата', 'Telegram ID', 'Тариф', 'USDT', 'Статус', 'Код'],
+      ...A.orders.map((o) => [
+        time(o.created),
+        o.uid,
+        o.plan,
+        o.amount,
+        o.status,
+        o.code,
+      ]),
+    ]
+    const link = document.createElement('a')
+    link.href = URL.createObjectURL(
+      new Blob(
+        [
+          '\ufeff' +
+            rows
+              .map((row) =>
+                row
+                  .map(
+                    (v) =>
+                      '"' +
+                      String(v)
+                        .replace(/^[=+@\-\s]/, "' $&")
+                        .replaceAll('"', '""') +
+                      '"',
+                  )
+                  .join(';'),
+              )
+              .join('\r\n'),
+        ],
+        { type: 'text/csv' },
+      ),
+    )
+    link.download = 'YouChoose.csv'
+    link.click()
+    setTimeout(() => URL.revokeObjectURL(link.href), 2000)
+    return
+  }
+  if (
+    [
+      'delete',
+      'erase',
+      'ban',
+      'recheck',
+      'archive',
+      'block',
+      'blockChat',
+      'removeAd',
+    ].includes(k) &&
+    !confirm(
+      k === 'delete' || k === 'erase'
+        ? 'Удалить профиль и переписку без возможности восстановления?'
+        : 'Подтвердить действие?',
+    )
+  )
+    return
+  await sync({ op: k === 'refresh' ? 'read' : k, id })
+  close()
+}
+async function submit(f) {
+  const data = new FormData(f),
+    op = f.dataset.op,
+    id = f.dataset.id,
+    x = { ...Object.fromEntries(data), op, id }
+  if (op === 'filters') {
+    check(!x.max || +x.min <= +x.max)
+    check(!x.high || +x.low <= +x.high)
+    filter = x
+    delete filter.op
+    delete filter.id
+    close()
+    return render()
+  }
+  if (op === 'lookup' || op === 'analytics') {
+    if (op === 'lookup') lookup = x.q
+    else adminFilter = x
+    close()
+    return render()
+  }
+  if (op === 'quote') {
+    quote = { op: 'invoice', plan: id, code: x.code }
+    const z = V.billing,
+      c = x.code.trim().toUpperCase()
+    let amount = (z[id] * (100 - z.discount)) / 100,
+      days = 30
+    {
+      const copy = demo ? structuredClone(S) : null
+      const q = demo
+        ? order(copy, person(copy, U.uid), quote)
+        : await request({ ...quote, op: 'quote' })
+      amount = q.amount
+      days = q.days
+      quote.expected = amount
+      quote.days = days
+    }
+    return modal(
+      'Подтверждение',
+      plans[id] +
+        ' · ' +
+        days +
+        ' дней · ' +
+        money(amount) +
+        ' USDT' +
+        (demo ? '<small>Демонстрация без списания</small>' : '') +
+        b(amount ? 'Получить счёт' : 'Активировать', 'pay', '', 'dark'),
+    )
+  }
+  if (op === 'campaign') {
+    x.at = x.at ? new Date(x.at).getTime() : Date.now()
+    pendingCampaign = x
+    const count = V.admin.audience.filter(
+      (p) =>
+        (!x.sex || x.sex === p.sex) &&
+        ['city', 'country'].every(
+          (k) => !x[k] || p[k]?.toLowerCase() === x[k].toLowerCase(),
+        ) &&
+        (!+x.inactive || p.last < Date.now() - x.inactive * day) &&
+        (!x.segment ||
+          {
+            plus: p.premium > Date.now(),
+            free: p.premium <= Date.now() && p.base < Date.now(),
+            ending: [p.premium, p.base].some(
+              (t) => t > Date.now() && t < Date.now() + 3 * day,
+            ),
+          }[x.segment]),
+    ).length
+    return modal(
+      'Проверка рассылки',
+      '<strong>' +
+        allSex[x.sex] +
+        ' · Получателей сейчас ' +
+        count +
+        '</strong><small>' +
+        time(x.at) +
+        '</small><p>' +
+        e(x.text) +
+        '</p>' +
+        e(x.media) +
+        ' ' +
+        e(x.link) +
+        b('Подтвердить рассылку', 'deliver', '', 'dark'),
+    )
+  }
+  if (op === 'profile') {
+    check(clip, 'Запишите видео')
+    Object.assign(x, challenge, { video: clip, consent: !!x.consent })
+  }
+  if (op === 'post') x.goals = data.getAll('goals')
+  if (op === 'settings' || op === 'limits')
+    for (const k of op === 'settings' ? ['m', 'w', 'plus'] : ['l'])
+      x[k === 'l' ? 'limits' : k] = Array.from({ length: 5 }, (_, i) =>
+        data.get(k + i),
+      )
+  if (['verify', 'moderate'].includes(op)) {
+    x.accept = x.accept === 'yes'
+    x.reason = x.reason || x.template
+  }
+  if (op === 'send') {
+    f.dataset.nonce ||= crypto.randomUUID()
+    x.nonce = f.dataset.nonce
+  }
+  await sync(x)
+  if (op === 'send') {
+    f.reset()
+    delete f.dataset.nonce
+    return updateChat(
+      V.threads.find((t) => t.id === id),
+      true,
+    )
+  }
+  close()
+  if (op === 'reply') {
+    page = 'chats'
+    render()
+    drawChat(existing(ad(id)))
+    return
+  }
+  if (op === 'post') {
+    page = 'me'
+    render()
+  }
+  toast(
+    ['profile', 'post'].includes(op) ? 'Отправлено на проверку' : 'Сохранено',
+  )
+}
+document.addEventListener('click', async (ev) => {
+  const el = ev.target.closest('[data-act]')
+  if (!el) return
+  el.disabled = true
+  try {
+    await click(el.dataset.act, el.dataset.id)
+  } catch (err) {
+    toast(err.message)
+  } finally {
+    el.disabled = false
+  }
+})
+document.addEventListener('submit', async (ev) => {
+  ev.preventDefault()
+  if (sending) return
+  sending = true
+  try {
+    await submit(ev.target)
+  } catch (err) {
+    toast(err.message)
+  } finally {
+    sending = false
+  }
+})
+if (demo) seed()
+sync().catch((err) => toast(err.message))
+if (!demo)
+  setInterval(async () => {
+    if (
+      document.hidden ||
+      sending ||
+      !V ||
+      (D.open && !thread) ||
+      (page === 'admin' && document.querySelector('main form'))
+    )
+      return
+    const id = thread
+    try {
+      await sync(id ? { op: 'seen', id } : { op: 'activity' })
+      if (id && id === thread) updateChat(V.threads.find((t) => t.id === id))
+    } catch (err) {
+      if (id) close()
+      toast(err.message)
+    }
+  }, 5000)

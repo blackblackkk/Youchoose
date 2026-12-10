@@ -1,8 +1,10 @@
 FROM node:24-alpine
+RUN apk add --no-cache ffmpeg
 WORKDIR /app
+COPY package*.json ./
+RUN npm ci --omit=dev
 COPY dist dist
-COPY bot.mjs server.mjs web.mjs test.mjs ./
-RUN node test.mjs && mkdir /data && chown node:node /data
+COPY server.mjs web.mjs bot.mjs store.mjs import.mjs ./
 USER node
-ENV HOST=0.0.0.0 DB_PATH=/data/duo.sqlite
+ENV HOST=0.0.0.0
 CMD ["node","server.mjs"]

@@ -1,0 +1,111 @@
+// Exercise the real HTTP handlers with an isolated PostgreSQL engine and synthetic videos.
+import { PGlite } from '@electric-sql/pglite'
+import pg from 'pg'
+import http from 'node:http'
+import { createHmac } from 'node:crypto'
+import { execFileSync } from 'node:child_process'
+import assert from 'node:assert/strict'
+Object.assign(process.env, {
+  BOT_TOKEN: '123:test',
+  ADMIN_IDS: '99',
+  ORIGIN: 'https://example.org',
+  BOT_ENABLED: 'false',
+  PORT: '0',
+  HOST: '127.0.0.1',
+})
+const db = new PGlite()
+pg.Client = class {
+  connect() {
+    return db.waitReady
+  }
+  query(...args) {
+    return db.query(...args)
+  }
+}
+let server
+const create = http.createServer
+http.createServer = (...args) => (server = create(...args))
+await import('./server.mjs')
+if (!server.listening) await new Promise((r) => server.once('listening', r))
+const base = 'http://127.0.0.1:' + server.address().port
+const auth = (id) => {
+  const q = new URLSearchParams({
+    auth_date: Math.floor(Date.now() / 1000),
+    user: JSON.stringify({ id }),
+  })
+  const secret = createHmac('sha256', 'WebAppData')
+    .update(process.env.BOT_TOKEN)
+    .digest()
+  q.set(
+    'hash',
+    createHmac('sha256', secret)
+      .update([...q].map((x) => x.join('=')).join('\n'))
+      .digest('hex'),
+  )
+  return q.toString()
+}
+async function call(id, x, status = 200) {
+  const r = await fetch(base + '/api', {
+    method: 'POST',
+    headers: { Authorization: id ? auth(id) : 'invalid' },
+    body: JSON.stringify(x),
+  })
+  const v = await r.json()
+  assert.equal(r.status, status, v.error)
+  return v
+}
+try {
+  for (const [path, mode] of [
+    ['/', 'web'],
+    ['/mini', 'mini'],
+    ['/admin', 'web'],
+  ]) {
+    const html = await (await fetch(base + path)).text()
+    assert(html.includes('data-mode="' + mode + '"'))
+  }
+  await call(0, { op: 'read' }, 401)
+  const c = await call(1, { op: 'challenge' })
+  const video =
+    'data:video/webm;base64,' +
+    execFileSync('ffmpeg', [
+      '-loglevel',
+      'error',
+      '-f',
+      'lavfi',
+      '-i',
+      'color=black:s=128x128:r=24',
+      '-t',
+      '5',
+      '-f',
+      'webm',
+      'pipe:1',
+    ]).toString('base64')
+  await new Promise((r) => setTimeout(r, 5000))
+  const u = (
+    await call(1, {
+      op: 'profile',
+      token: c.token,
+      video,
+      consent: true,
+      sex: 'w',
+      age: 25,
+      name: 'Test',
+      country: 'RU',
+      city: 'Test',
+      bio: 'Test',
+    })
+  ).me
+  await call(2, { op: 'video', id: u.id }, 403)
+  assert.equal((await call(99, { op: 'video', id: u.id })).video, video)
+  await call(99, { op: 'verify', id: u.id, revision: u.revision, accept: true })
+  assert.equal((await db.query('SELECT * FROM recordings')).rows.length, 0)
+  assert((await call(1, { op: 'read' })).access)
+  await call(1, { op: 'invoice', plan: 'premium' }, 403)
+  console.log(
+    'HTTP auth, Mini App, synthetic video, review permissions and removal passed',
+  )
+  process.exit(0)
+} catch (e) {
+  console.error(e)
+  process.exit(1)
+}

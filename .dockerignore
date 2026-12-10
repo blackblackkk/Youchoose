@@ -1,2 +1,4 @@
 .env
 *.sqlite*
+node_modules
+.git

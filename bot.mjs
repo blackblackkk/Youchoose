@@ -1,67 +1,163 @@
-import {setTimeout as wait} from 'node:timers/promises'
-
-async function telegram(method,body){
- const res=await fetch('https://api.telegram.org/bot'+process.env.BOT_TOKEN+'/'+method,{
-  method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),
-  signal:AbortSignal.timeout(45000),redirect:'error'
- })
- const data=await res.json()
- if(!data.ok)throw Object.assign(Error('Telegram API'),{code:data.error_code,delay:data.parameters?.retry_after})
- return data.result
+import { person, active, notify, day } from './dist/core.js'
+const wait = (ms) => new Promise((r) => setTimeout(r, ms))
+const url = process.env.ORIGIN + '/mini',
+  button = { text: 'Открыть YouChoose', web_app: { url } }
+const commands = Object.entries({
+  start: 'Открыть YouChoose',
+  status: 'Статус доступа',
+  on: 'Сервисные уведомления',
+  news: 'Подписаться на новости и акции',
+  off: 'Выключить все уведомления',
+  id: 'Мой ID',
+}).map(([command, description]) => ({ command, description }))
+async function api(method, body) {
+  const res = await fetch(
+    'https://api.telegram.org/bot' + process.env.BOT_TOKEN + '/' + method,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(45000),
+    },
+  )
+  const v = await res.json()
+  if (!v.ok)
+    throw Object.assign(Error('Telegram'), { delay: v.parameters?.retry_after })
+  return v.result
 }
-
-export function makeBot(db,api=telegram){
- db.exec('CREATE TABLE IF NOT EXISTS bot_preferences(uid TEXT PRIMARY KEY,enabled INTEGER)')
- const url=(process.env.ORIGIN||'').replace(/\/$/,'')+'/mini'
- const button={text:'Открыть YouChoose',web_app:{url}}
- const commands=Object.entries({start:'Открыть YouChoose',status:'Статус анкеты',on:'Включить уведомления',off:'Выключить уведомления',id:'Мой Telegram ID',help:'Помощь'}).map(([command,description])=>({command,description}))
- const send=(uid,text)=>api('sendMessage',{chat_id:uid,text,reply_markup:{inline_keyboard:[[button]]}})
- function preference(uid,on){
-  db.prepare('INSERT OR REPLACE INTO bot_preferences VALUES(?,?)').run(uid,Number(on))
- }
- function status(uid){
-  const p=db.prepare('SELECT status FROM profiles WHERE uid=?').get(uid)
-  if(!p)return 'Создайте анкету и отправьте селфи на проверку.'
-  if(p.status==='pending')return 'Анкета на проверке у модератора.'
-  if(p.status==='rejected')return 'Анкету нужно исправить. Причина указана в приложении.'
-  return db.prepare('SELECT 1 FROM visible WHERE uid=?').get(uid)?'Анкета опубликована. Вам доступны знакомства и чаты.':'Анкета одобрена. Доступ пока не активирован.'
- }
- async function receive(m){
-  if(m?.chat?.type!=='private'||!m.from?.id||m.from.id!==m.chat.id||!m.text)return
-  const uid=String(m.from.id),cmd=m.text.split(/[\s@]/)[0]
-  let text
-  if(cmd==='/start')text='Добро пожаловать в YouChoose! 18+\n\nЗдесь каждый проходит ручную проверку. Выберите формат знакомства и отмечайте тех, кто вам понравился. При взаимной симпатии откроется личный чат.\n\n'+status(uid)+'\n\n/on — включить уведомления о проверке, парах и сообщениях.\n/off — отключить.'
-  else if(cmd==='/status')text=status(uid)
-  else if(cmd==='/id')text='Ваш Telegram ID — '+uid
-  else if(cmd==='/on'||cmd==='/off'){
-   preference(uid,cmd==='/on')
-   text=cmd==='/on'?'Уведомления включены. Текст переписки останется в приложении.':'Уведомления выключены.'
-  }else text='Откройте YouChoose для знакомства и переписки.\n/status — проверить анкету\n/on — включить уведомления\n/off — отключить\n/id — узнать свой ID'
-  await send(uid,text)
- }
- async function notify(uid,text){
-  if(!db.prepare('SELECT enabled FROM bot_preferences WHERE uid=?').get(uid)?.enabled)return
-  try{await send(uid,text)}catch(e){if(e.code===403)preference(uid,false);console.warn('Telegram notification failed',e.code||'network')}
- }
- async function run(){
-  if(!url.startsWith('https://'))throw Error('Set HTTPS ORIGIN')
-  let offset=0,ready=false
-  for(;;){
-   try{
-    if(!ready){
-     if((await api('getWebhookInfo',{})).url){console.error('Existing webhook detected. Polling disabled.');return}
-     await api('setMyCommands',{commands})
-     await api('setChatMenuButton',{menu_button:{type:'web_app',...button}})
-     ready=true
-     console.log('YouChoose Telegram bot ready')
-    }
-    const updates=await api('getUpdates',{offset,timeout:30,allowed_updates:['message']})
-    for(const u of updates){
-     try{await receive(u.message)}catch(e){if(e.code!==403)throw e}
-     offset=u.update_id+1
-    }
-   }catch(e){console.warn('Telegram polling failed',e.code||'network');await wait(1000*(e.delay||10))}
+export function command(s, uid, text) {
+  const u = person(s, uid),
+    cmd = text.split(/[ @]/)[0]
+  if (cmd === '/id') return 'Telegram ID · ' + uid
+  if (cmd === '/off') {
+    u.alerts = u.promo = false
+    return 'Все уведомления отключены.'
   }
- }
- return {receive,notify,run}
+  if (cmd === '/news') {
+    u.promo = true
+    return 'Новости и акции включены. Отписаться можно через /off.'
+  }
+  if (cmd === '/on') {
+    u.alerts = true
+    return 'Сервисные уведомления включены.'
+  }
+  if (cmd === '/status')
+    return active(u)
+      ? 'Доступ активен.'
+      : u.status === 'pending'
+        ? 'Анкета на проверке.'
+        : 'Проверьте статус в профиле.'
+  return 'YouChoose · 18+\n\nРазмещайте объявления и знакомьтесь по всему миру. Отклик сразу открывает личный чат. Для участия пройдите видеопроверку.\n\n/on — уведомления об откликах и проверке\n/news — получать новости и акции\n/off — отключить всё'
+}
+async function deliver(j) {
+  const media = { photo: 'photo', video: 'video', gif: 'animation' }[j.type],
+    buttons = [[button]]
+  if (j.link) buttons.unshift([{ text: j.label || 'Подробнее', url: j.link }])
+  const data = { chat_id: j.uid, reply_markup: { inline_keyboard: buttons } }
+  if (j.media && media)
+    return api('send' + media[0].toUpperCase() + media.slice(1), {
+      ...data,
+      [media]: j.media,
+      caption: j.text,
+    })
+  return api('sendMessage', { ...data, text: j.text })
+}
+export async function startBot(tx) {
+  if ((await api('getWebhookInfo', {})).url)
+    throw Error('Webhook already configured')
+  await api('setMyCommands', { commands })
+  await api('setChatMenuButton', {
+    menu_button: { type: 'web_app', ...button },
+  })
+  let offset = 0
+  async function poll() {
+    for (;;)
+      try {
+        for (const update of await api('getUpdates', {
+          offset,
+          timeout: 30,
+          allowed_updates: ['message'],
+        })) {
+          const m = update.message
+          if (m?.chat.type === 'private' && m.text && m.from.id === m.chat.id) {
+            const uid = String(m.from.id)
+            await deliver({
+              uid,
+              text: await tx((s) => command(s, uid, m.text)),
+            }).catch(() => {})
+          }
+          offset = update.update_id + 1
+        }
+      } catch {
+        await wait(5000)
+      }
+  }
+  poll()
+  for (;;)
+    try {
+      const job = await tx((s) => {
+        const j = s.jobs.find(
+          (j) =>
+            j.at <= Date.now() &&
+            (j.status === 'waiting' ||
+              (j.status === 'sending' && j.started < Date.now() - 120000)),
+        )
+        if (!j) return
+        const u = s.users.find((u) => u.uid === j.uid)
+        if (!u || u.banned || !(j.kind === 'promo' ? u.promo : u.alerts)) {
+          j.status = 'failed'
+          return
+        }
+        j.started = Date.now()
+        j.status = 'sending'
+        return j
+      })
+      if (!job) {
+        await wait(4000)
+        continue
+      }
+      let status = 'sent',
+        delay = 0
+      try {
+        await deliver(job)
+      } catch (e) {
+        delay = e.delay || 0
+        status = delay ? 'waiting' : 'failed'
+      }
+      await tx((s) => {
+        const j = s.jobs.find((j) => j.id === job.id)
+        if (j) {
+          j.status = status
+          j.at = Date.now() + delay * 1000
+        }
+      })
+      await wait(delay * 1000 + 100)
+    } catch {
+      await wait(3000)
+    }
+}
+export function reminders(s) {
+  for (const u of s.users)
+    for (const plan of ['base', 'premium']) {
+      const left = Math.ceil((u[plan] - Date.now()) / day)
+      if ([1, 3].includes(left))
+        notify(
+          s,
+          u,
+          (plan === 'base' ? 'Основной доступ' : 'Premium') +
+            ' заканчивается ' +
+            new Date(u[plan]).toISOString().slice(0, 10),
+          'service',
+          u.id + plan + u[plan] + left,
+        )
+    }
+  for (const a of s.ads)
+    if (a.status === 'approved' && a.until < Date.now())
+      notify(
+        s,
+        s.users.find((u) => u.id === a.owner),
+        'Срок объявления истёк.',
+        'service',
+        a.id + a.until,
+      )
 }

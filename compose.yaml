@@ -1,10 +1,27 @@
 services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: youchoose
+      POSTGRES_USER: youchoose
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?}
+    volumes:
+      - yc_pg:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL","pg_isready -U youchoose"]
+      interval: 5s
+      retries: 20
   duo:
     build: .
     restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
     ports:
       - "127.0.0.1:3088:3000"
     environment:
+      DATABASE_URL: postgres://youchoose:${DB_PASSWORD:?}@db:5432/youchoose
       BOT_TOKEN: ${BOT_TOKEN:?}
       BOT_ENABLED: ${BOT_ENABLED:-true}
       ADMIN_IDS: ${ADMIN_IDS:?}
@@ -12,8 +29,5 @@ services:
       TG_CLIENT_SECRET: ${TG_CLIENT_SECRET:?}
       MERCHANT: ${MERCHANT:-}
       PAY_KEY: ${PAY_KEY:-}
-      PRICE_USDT: ${PRICE_USDT:-}
-    volumes:
-      - duo_data:/data
 volumes:
-  duo_data:
+  yc_pg:
