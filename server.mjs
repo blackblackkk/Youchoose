@@ -1,3 +1,4 @@
+import {makeBot} from './bot.mjs'
 import {billing,webUser,login,logout} from './web.mjs'
 import http from 'node:http'
 import {DatabaseSync} from 'node:sqlite'
@@ -12,6 +13,11 @@ CREATE TABLE IF NOT EXISTS profiles(uid TEXT PRIMARY KEY,id TEXT UNIQUE,username
 CREATE TABLE IF NOT EXISTS likes(a TEXT,b TEXT,PRIMARY KEY(a,b));
 CREATE TABLE IF NOT EXISTS challenges(uid TEXT PRIMARY KEY,code TEXT,expires INTEGER);`)
 const pay=billing(db)
+const bot=makeBot(db)
+function alertProfile(id,text){
+ const row=db.prepare('SELECT uid FROM profiles WHERE id=?').get(id)
+ if(row)void bot.notify(row.uid,text)
+}
 const sql=q=>db.prepare(q)
 function check(ok,message='Проверьте данные',status=400){if(!ok)throw Object.assign(Error(message),{status})}
 const hmac=(key,msg)=>createHmac('sha256',key).update(msg).digest()
@@ -63,7 +69,8 @@ function chat(owner,x){
  if(x.action==='send'){
   const body=field(x.text,2000)
   check(typeof x.nonce==='string'&&/^[a-zA-Z0-9_-]{8,80}$/.test(x.nonce))
-  sql('INSERT OR IGNORE INTO messages(sender,recipient,nonce,body,sent) VALUES(?,?,?,?,?)').run(owner,peer,x.nonce,body,Date.now())
+  const inserted=sql('INSERT OR IGNORE INTO messages(sender,recipient,nonce,body,sent) VALUES(?,?,?,?,?)').run(owner,peer,x.nonce,body,Date.now())
+  if(inserted.changes&&sql('SELECT count(*) n FROM messages WHERE sender=? AND recipient=? AND seen IS NULL').get(owner,peer).n===1)alertProfile(peer,'У вас новое сообщение в YouChoose.')
  }
  const before=x.before??Number.MAX_SAFE_INTEGER,after=x.after??0,seen=x.seen??0
  check([before,after,seen].every(n=>Number.isSafeInteger(n)&&n>=0))
@@ -97,16 +104,22 @@ function account(u,x,web){
   const body={name:field(x.name,32),city:field(x.city,50),bio:field(x.bio,500),age:x.age,sex:x.sex,goals:allowed.filter(g=>x.goals.includes(g)),photo:image(x.photo)}
   sql('INSERT OR REPLACE INTO profiles VALUES(?,?,?,?,?,?,?,?,?,?)').run(uid,old?.id||randomUUID(),username,'pending',JSON.stringify(body),image(x.proof),x.code,'',randomUUID(),Date.now())
   sql('DELETE FROM challenges WHERE uid=?').run(uid)
+  for(const mod of ADMIN_IDS.split(','))if(mod!==uid)void bot.notify(mod,'Новая заявка в разделе «Модерация».')
  }else if(x.action==='review'){
   check(admin, 'Нет доступа',403)
   check(typeof x.accept==='boolean')
   const result=sql("UPDATE profiles SET status=?,reason=?,proof=NULL,code=NULL WHERE id=? AND uid<>? AND revision=? AND status='pending'").run(x.accept?'approved':'rejected',x.accept?'':field(x.reason,250),x.id,uid,x.revision)
   check(result.changes,'Заявка уже обработана или принадлежит вам',409)
+  alertProfile(x.id,x.accept?'Ваша анкета одобрена. Проверьте статус доступа в YouChoose.':'Анкету нужно исправить. Откройте YouChoose, чтобы узнать причину.')
  }else if(x.action==='like'){
   check(pay.active(uid),'Доступ закрыт',403)
   check(typeof x.value==='boolean'&&x.id!==old.id&&sql("SELECT 1 FROM visible WHERE id=? AND json_extract(body,'$.sex')=?").get(x.id,opposite(view(old).sex)))
-  sql(x.value?'INSERT OR IGNORE INTO likes VALUES(?,?)':'DELETE FROM likes WHERE a=? AND b=?').run(old.id,x.id)
+  const change=sql(x.value?'INSERT OR IGNORE INTO likes VALUES(?,?)':'DELETE FROM likes WHERE a=? AND b=?').run(old.id,x.id)
+  if(change.changes&&x.value&&sql('SELECT 1 FROM chat_pairs WHERE owner=? AND peer=?').get(old.id,x.id)){
+   for(const id of [old.id,x.id])alertProfile(id,'У вас взаимная симпатия! Откройте раздел «Чаты» в YouChoose.')
+  }
  }else if(x.action==='delete'){
+  sql('DELETE FROM bot_preferences WHERE uid=?').run(uid)
   if(old)sql('DELETE FROM messages WHERE sender=? OR recipient=?').run(old.id,old.id)
   if(old)sql('DELETE FROM likes WHERE a=? OR b=?').run(old.id,old.id)
   sql('DELETE FROM profiles WHERE uid=?').run(uid)
@@ -154,6 +167,7 @@ export const server=http.createServer(async(req,res)=>{
 })
 if(process.env.NODE_ENV!=='test'){
  server.listen(Number(PORT),HOST)
+ if(process.env.BOT_ENABLED!=='false')void bot.run().catch(()=>console.error('Check Telegram bot configuration'))
  // Refresh outstanding invoices even after the customer closes the checkout.
  let sweeping=false
  setInterval(async()=>{
