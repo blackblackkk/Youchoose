@@ -1,0 +1,18 @@
+services:
+  duo:
+    build: .
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:3088:3000"
+    environment:
+      BOT_TOKEN: ${BOT_TOKEN:?}
+      ADMIN_IDS: ${ADMIN_IDS:?}
+      ORIGIN: ${ORIGIN:?}
+      TG_CLIENT_SECRET: ${TG_CLIENT_SECRET:?}
+      MERCHANT: ${MERCHANT:-}
+      PAY_KEY: ${PAY_KEY:-}
+      PRICE_USDT: ${PRICE_USDT:-}
+    volumes:
+      - duo_data:/data
+volumes:
+  duo_data:
