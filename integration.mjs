@@ -10,17 +10,24 @@ Object.assign(process.env, {
   ADMIN_IDS: '99',
   ORIGIN: 'https://example.org',
   BOT_ENABLED: 'false',
+  DATABASE_URL: 'postgresql://test:test@localhost/youchoose_test',
   PORT: '0',
   HOST: '127.0.0.1',
 })
 const db = new PGlite()
+let healthUnavailable = false
 pg.Client = class {
   connect() {
     return db.waitReady
   }
-  query(...args) {
-    return db.query(...args)
+  query(statement, ...args) {
+    if (typeof statement === 'object') {
+      if (healthUnavailable) return Promise.reject(Error('synthetic database failure'))
+      return db.query(statement.text, ...args)
+    }
+    return db.query(statement, ...args)
   }
+  on() {}
 }
 let server
 const create = http.createServer
@@ -55,6 +62,12 @@ async function call(id, x, status = 200) {
   return v
 }
 try {
+  for (const unavailable of [false, true, false]) {
+    healthUnavailable = unavailable
+    const response = await fetch(base + '/healthz')
+    assert.equal(response.status, unavailable ? 503 : 200)
+    assert.deepEqual(await response.json(), { ok: !unavailable })
+  }
   for (const [path, mode] of [
     ['/', 'web'],
     ['/mini', 'mini'],

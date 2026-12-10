@@ -5,19 +5,39 @@ import { readFileSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { storage } from './store.mjs'
-import { login, logout, webUser, provider } from './web.mjs'
 import { startBot, reminders } from './bot.mjs'
 import { person, run, snapshot, rights, order, settle } from './dist/core.js'
-const { BOT_TOKEN, ADMIN_IDS, ORIGIN, MERCHANT, PAY_KEY } = process.env
-if (
-  !BOT_TOKEN ||
-  !ADMIN_IDS?.match(/^\d+(,\d+)*$/) ||
-  !ORIGIN?.startsWith('https://')
-)
-  throw Error('Missing configuration')
-const client = new pg.Client({ connectionString: process.env.DATABASE_URL })
-await client.connect()
-const tx = await storage(client)
+const { BOT_TOKEN, ADMIN_IDS, ORIGIN, DATABASE_URL, MERCHANT, PAY_KEY } =
+  process.env
+const required = [
+  ['BOT_TOKEN', Boolean(BOT_TOKEN)],
+  ['ADMIN_IDS', /^\d+(,\d+)*$/.test(ADMIN_IDS || '')],
+  ['ORIGIN', ORIGIN?.startsWith('https://')],
+  ['DATABASE_URL', /^postgres(?:ql)?:\/\/[^/]/i.test(DATABASE_URL || '')],
+]
+const missing = required.filter(([, valid]) => !valid).map(([name]) => name)
+if (missing.length) {
+  console.error('Missing or invalid configuration: ' + missing.join(', '))
+  process.exit(1)
+}
+const { login, logout, webUser, provider } = await import('./web.mjs')
+const client = new pg.Client({
+  connectionString: DATABASE_URL,
+  connectionTimeoutMillis: 10000,
+})
+let tx
+try {
+  await client.connect()
+  tx = await storage(client)
+} catch {
+  // Connection errors can contain private host or account details.
+  console.error('PostgreSQL startup failed. Check DATABASE_URL, connectivity and schema permissions.')
+  process.exit(1)
+}
+client.on?.('error', () => {
+  console.error('PostgreSQL connection lost; restarting required.')
+  process.exit(1)
+})
 function check(ok, message = 'Проверьте данные', status = 400) {
   if (!ok) throw Object.assign(Error(message), { status })
 }
@@ -246,6 +266,16 @@ http
       const url = new URL(req.url, ORIGIN),
         path = url.pathname
       if (req.method === 'GET') {
+        if (path === '/healthz') {
+          res.setHeader('Content-Type', 'application/json')
+          try {
+            await client.query({ text: 'SELECT 1', query_timeout: 3000 })
+            return res.end(JSON.stringify({ ok: true }))
+          } catch {
+            res.statusCode = 503
+            return res.end(JSON.stringify({ ok: false }))
+          }
+        }
         if (['/login', '/callback'].includes(path))
           return await login(req, res, url)
         if (assets.has(path)) {
