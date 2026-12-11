@@ -148,6 +148,24 @@ try {
   );
   assert.ok((await entry(fragment, 200)).me);
   await call(0, { op: "read" }, 401);
+  await call(1, { op: "challenge" }, 400);
+  const draft = {
+    op: "saveDraft",
+    adult: true,
+    sex: "w",
+    age: 25,
+    name: "Test",
+    country: "RU",
+    city: "Test",
+    bio: "Test",
+  };
+  await call(1, { ...draft, age: 17 }, 400);
+  await call(1, draft);
+  assert.equal((await call(1, { op: "read" })).me.draft.name, "Test");
+  assert.equal((await call(99, { op: "read" })).admin.profiles.length, 0);
+  const stale = await call(1, { op: "challenge" });
+  await call(1, { ...draft, name: "Updated" });
+  await call(1, { op: "profile", token: stale.token, consent: true }, 400);
   const c = await call(1, { op: "challenge" });
   const video =
     "data:video/webm;base64," +
@@ -171,14 +189,12 @@ try {
       token: c.token,
       video,
       consent: true,
-      sex: "w",
-      age: 25,
-      name: "Test",
-      country: "RU",
-      city: "Test",
-      bio: "Test",
     })
   ).me;
+  assert.equal(u.name, "Updated");
+  assert.equal(u.status, "pending");
+  assert(!u.draft);
+  await call(1, { op: "challenge" }, 400);
   await call(2, { op: "video", id: u.id }, 403);
   assert.equal((await call(99, { op: "video", id: u.id })).video, video);
   await call(99, {

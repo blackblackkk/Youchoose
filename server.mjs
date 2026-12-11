@@ -244,6 +244,7 @@ async function handle(uid, x, web, username) {
     u.username = username || "";
     check(!u.banned, "Доступ приостановлен", 403);
     if (x.op === "challenge") {
+      check(u.draft && u.status !== "pending", "Сначала заполните анкету");
       const task =
         [
           "Поверните голову вправо",

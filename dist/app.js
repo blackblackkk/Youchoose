@@ -289,6 +289,8 @@ function stop() {
 }
 function close() {
   stop()
+  clip = null
+  challenge = null
   thread = ''
   document.body.append($('output'))
   D.close()
@@ -564,22 +566,27 @@ function profile() {
         : '<h2>Добро пожаловать в YouChoose</h2>') +
         '<p>' +
         e(
-          {
-            new: 'Для входа заполните анкету и запишите пятисекундный видеокружок. Только для совершеннолетних.',
-            pending: 'Модератор проверяет ваш видеокружок.',
-            rejected: u.reason,
-            approved: V.access
-              ? 'Анкета подтверждена'
-              : 'Анкета подтверждена. Доступ пока не активирован.',
-          }[u.status],
+          u.draft
+            ? 'Анкета сохранена. Для отправки модератору пройдите видеопроверку.'
+            : {
+                new: 'Для входа заполните анкету и запишите пятисекундный видеокружок. Только для совершеннолетних.',
+                pending: 'Модератор проверяет ваш видеокружок.',
+                rejected: u.reason,
+                approved: V.access
+                  ? 'Анкета подтверждена'
+                  : 'Анкета подтверждена. Доступ пока не активирован.',
+              }[u.status],
         ) +
         '</p>' +
+        (u.draft
+          ? b('Продолжить верификацию', 'verification', '', 'dark')
+          : '') +
         (u.status !== 'pending'
           ? b(
-              u.name ? 'Изменить анкету' : 'Создать анкету',
+              u.name || u.draft ? 'Изменить анкету' : 'Создать анкету',
               'profile',
               '',
-              'dark',
+              u.draft ? '' : 'dark',
             )
           : b('Обновить статус', 'refresh')) +
         (u.status === 'approved'
@@ -733,7 +740,9 @@ async function record() {
   button.disabled = true
   $('#submitProfile').disabled = true
   try {
-    challenge = await request({ op: 'challenge' })
+    const task = await request({ op: 'challenge' })
+    if (!video.isConnected) return
+    challenge = task
     const input = await navigator.mediaDevices.getUserMedia({
       video: {
         facingMode: 'user',
@@ -750,6 +759,7 @@ async function record() {
     video.srcObject = input
     video.controls = false
     await video.play()
+    if (!video.isConnected) return
     const recorder = new MediaRecorder(input, { videoBitsPerSecond: 800000 }),
       chunks = []
     recorder.ondataavailable = (ev) => chunks.push(ev.data)
@@ -774,6 +784,7 @@ async function record() {
       recorder.onstop = resolve
       recorder.stop()
     })
+    if (!video.isConnected) return
     stop()
     video.srcObject = null
     const reader = new FileReader()
@@ -788,8 +799,10 @@ async function record() {
     video.controls = true
     video.pause()
     status.textContent = 'Проверьте запись перед отправкой'
+    button.textContent = 'Перезаписать'
     $('#submitProfile').disabled = false
   } catch (err) {
+    if (!video.isConnected) return
     stop()
     status.textContent =
       'Не удалось записать видео. Проверьте доступ к камере и откройте приложение в поддерживаемом браузере.'
@@ -798,30 +811,70 @@ async function record() {
   }
 }
 function edit() {
-  const u = V.me
-  clip = null
+  const u = V.me.draft || V.me
   modal(
     'Ваша анкета',
     form(
-      'profile',
-      inp('name', 'Имя или псевдоним', u.name) +
+      'saveDraft',
+      '<small>Шаг 1 из 2 · Расскажите о себе</small>' +
+        inp(
+          'name',
+          'Имя или псевдоним',
+          u.name,
+          'text',
+          'required maxlength="40"',
+        ) +
         pair(
           inp('age', 'Возраст', u.age, 'number', 'required min="18" max="110"'),
-          sel('sex', 'Пол', u.sex ? { [u.sex]: sexes[u.sex] } : sexes, u.sex),
+          sel(
+            'sex',
+            'Пол',
+            V.me.sex ? { [V.me.sex]: sexes[V.me.sex] } : sexes,
+            u.sex,
+          ),
         ) +
         geo(u) +
         area('bio', 'О себе', u.bio, 500) +
-        '<h3>Видеопроверка · 5 секунд</h3><small>Выполните задание перед камерой. Запись без звука увидит модератор. После решения запись удаляется из рабочей базы. Изменение анкеты требует повторной проверки.</small><video playsinline muted></video><strong id="camera">Смотрите в камеру при хорошем освещении</strong>' +
-        b('Записать видеокружок', 'record') +
         tick(
-          'consent',
-          'Мне есть 18 лет. Согласен на обработку видео для проверки и показ анкеты через объявления.',
+          'adult',
+          'Мне исполнилось 18 лет. Согласен на сохранение анкеты.',
           false,
           '1',
           'required',
         ) +
+        '<small>Анкета сохранится как черновик. На следующем шаге понадобится камера.</small>',
+      'Сохранить и продолжить',
+    ),
+  )
+}
+function verification() {
+  const u = V.me.draft
+  if (!u) return edit()
+  modal(
+    'Видеопроверка',
+    form(
+      'profile',
+      '<small>Шаг 2 из 2 · Анкета сохранена</small>' +
+        '<div class="bar"><strong>' +
+        e(u.name) +
+        ', ' +
+        u.age +
+        '</strong>' +
+        b('Изменить', 'profile') +
+        '</div>' +
+        '<p>Запишите 5 секунд без звука. Выполните задание, которое появится над камерой.</p>' +
+        '<strong id="camera" aria-live="polite">Смотрите в камеру при хорошем освещении</strong><video playsinline muted></video>' +
+        b('Записать видеокружок', 'record') +
         (demo ? b('Использовать тестовую запись', 'mockVideo') : '') +
-        '<button id="submitProfile" class="dark" disabled>Отправить анкету</button>',
+        '<small>Запись увидит только модератор. После решения она удалится из рабочей базы. До одобрения новой анкеты доступ к ленте будет закрыт.</small>' +
+        tick(
+          'consent',
+          'Согласен на проверку видео и показ анкеты через объявления.',
+          false,
+          '1',
+          'required',
+        ) +
+        '<button id="submitProfile" class="dark" disabled>Отправить на проверку</button>',
       '',
       '',
     ).replace('<button class="dark"></button>', ''),
@@ -1377,6 +1430,7 @@ async function click(k, id) {
     return sync()
   }
   if (k === 'profile') return edit()
+  if (k === 'verification') return verification()
   if (k === 'record') return record()
   if (k === 'mockVideo' && demo) {
     challenge = { task: 'Тестовая запись' }
@@ -1753,6 +1807,11 @@ async function submit(f) {
         e(x.link) +
         b('Подтвердить рассылку', 'deliver', '', 'dark'),
     )
+  }
+  if (op === 'saveDraft') {
+    await sync({ ...x, adult: !!x.adult })
+    if (f.isConnected) verification()
+    return
   }
   if (op === 'profile') {
     check(clip, 'Запишите видео')

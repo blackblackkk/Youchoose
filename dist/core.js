@@ -175,26 +175,35 @@ export function run(s, u, x, web = true) {
     check(Array.isArray(z) && z.length === 5)
     return z.map((n, i) => num(n, i === 3 ? 1 : 0, 10000))
   }
-  if (op === 'profile') {
+  if (op === 'saveDraft') {
     check(
       u.status !== 'pending' &&
-        x.consent &&
+        x.adult === true &&
         ['m', 'w'].includes(x.sex) &&
         (!u.sex || u.sex === x.sex),
       'Проверьте анкету и согласие',
     )
-    Object.assign(u, {
+    u.draft = {
       name: str(x.name, 40),
       sex: x.sex,
       age: num(x.age, 18, 110),
       city: str(x.city, 60),
       country: str(x.country, 60),
       bio: str(x.bio, 500),
+    }
+    delete u.challenge
+  } else if (op === 'profile') {
+    check(
+      u.draft && u.status !== 'pending' && x.consent === true,
+      'Заполните анкету и подтвердите согласие',
+    )
+    Object.assign(u, u.draft, {
       status: 'pending',
       revision: id(),
       reason: '',
       task: str(x.task, 200),
     })
+    delete u.draft
     for (const m of s.users.filter((m) => rights(m).review && m !== u))
       notify(s, m, 'Новая анкета на проверку.')
   } else if (op === 'verify') {
@@ -543,12 +552,14 @@ export function snapshot(s, u, web) {
       replies: s.threads.length,
     }
   if (R.users)
-    admin.users = s.users.map(({ challenge, saved, blocked, task, ...p }) => ({
-      ...p,
-      ads: s.ads.filter((a) => a.owner === p.id).length,
-      chats: s.threads.filter((t) => [t.from, t.to].includes(p.id)).length,
-      reports: s.reports.filter((r) => r.owner === p.id).length,
-    }))
+    admin.users = s.users.map(
+      ({ challenge, draft, saved, blocked, task, ...p }) => ({
+        ...p,
+        ads: s.ads.filter((a) => a.owner === p.id).length,
+        chats: s.threads.filter((t) => [t.from, t.to].includes(p.id)).length,
+        reports: s.reports.filter((r) => r.owner === p.id).length,
+      }),
+    )
   if (R.review) {
     admin.profiles = s.users
       .filter((p) => p.status === 'pending' && p !== u)

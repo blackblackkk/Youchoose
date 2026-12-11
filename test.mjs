@@ -33,7 +33,13 @@ for (const [u, sex] of [
   [w, 'w'],
   [other, 'w'],
 ]) {
-  act(u, 'profile', { ...profile, sex })
+  assert.throws(() => act(u, 'profile', { ...profile, sex }))
+  act(u, 'saveDraft', { ...profile, sex, adult: true })
+  assert.equal(snapshot(s, u, true).me.draft.name, profile.name)
+  assert.equal(snapshot(s, admin, true).admin.profiles.length, 0)
+  assert(!active(u))
+  act(u, 'profile', { task: profile.task, consent: true })
+  assert(!u.draft)
   assert(!active(u))
   assert.throws(() =>
     act(u, 'verify', { id: u.id, accept: true, revision: u.revision }),
