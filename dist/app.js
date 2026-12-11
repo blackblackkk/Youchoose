@@ -4,6 +4,7 @@ import {
   avatarGroups,
   avatarRecipe,
   defaultAvatar,
+  randomAvatar,
 } from './avatar.js'
 import {
   fresh,
@@ -349,13 +350,23 @@ function openAvatar() {
   avatarGroup = avatarGroups[0].id
   modal(
     tr('Редактор аватара', 'Avatar editor'),
-    '<div id="avatarEditor" class="avatar-editor stack"></div>',
+    '<div id="avatarEditor" class="avatar-editor">' +
+      '<div class="avatar-scroll" role="region" tabindex="0" aria-label="' +
+      tr('Настройки аватара', 'Avatar options') +
+      '"><div class="avatar-scroll-content stack"></div></div>' +
+      '<div class="avatar-footer">' +
+      b(tr('Сбросить', 'Reset'), 'avatarReset', '', 'outline') +
+      b(tr('Сохранить аватар', 'Save avatar'), 'avatarSave', '', 'dark') +
+      '</div></div>',
+    'avatar-dialog',
   )
   drawAvatarEditor()
 }
-function drawAvatarEditor() {
-  const box = $('#avatarEditor')
+function drawAvatarEditor({ resetScroll = false } = {}) {
+  const scroller = $('#avatarEditor .avatar-scroll')
+  const box = scroller?.querySelector('.avatar-scroll-content')
   if (!box) return
+  const scrollTop = resetScroll ? 0 : scroller.scrollTop
   const group = avatarGroups.find((category) => category.id === avatarGroup)
   const pressed = (selected) => ' aria-pressed="' + selected + '"'
   const groups = avatarGroups
@@ -373,11 +384,14 @@ function drawAvatarEditor() {
   const fields = group.fields
     .map((field) => {
       const label = avatarLabel(field)
+      const illustrated = ['face', 'hair'].includes(field.key)
       return (
         '<fieldset class="avatar-field"><legend>' +
         label +
         '</legend>' +
-        '<div class="avatar-options">' +
+        '<div class="avatar-options' +
+        (illustrated ? ' avatar-options-pictures' : '') +
+        '">' +
         field.options
           .map((option, i) => {
             const name = avatarLabel(option)
@@ -388,6 +402,21 @@ function drawAvatarEditor() {
               i +
               '"' +
               pressed(avatarDraft[field.key] === i)
+            if (illustrated) {
+              const thumb = avatarArt(
+                { ...avatarDraft, [field.key]: i },
+                tr('Аватар', 'Avatar'),
+              ).replace('viewBox="0 0 200 200"', 'viewBox="40 19 120 148"')
+              return (
+                '<button type="button" class="avatar-choice-picture"' +
+                attrs +
+                '><span class="avatar-choice-art" aria-hidden="true">' +
+                thumb +
+                '</span><span>' +
+                e(name) +
+                '</span></button>'
+              )
+            }
             return option.color
               ? '<button type="button" class="avatar-swatch" aria-label="' +
                   e(name) +
@@ -420,7 +449,14 @@ function drawAvatarEditor() {
     avatarArt(avatarDraft, tr('Аватар', 'Avatar')) +
     '<small>' +
     tr('Так вас увидят в приложении', 'How you will appear in the app') +
-    '</small></div>' +
+    '</small>' +
+    b(
+      ic('sparkle') + tr('Случайный образ', 'Randomize'),
+      'avatarRandom',
+      '',
+      'avatar-random outline',
+    ) +
+    '</div>' +
     '<div class="avatar-tabs" role="group" aria-label="' +
     tr('Разделы редактора', 'Editor categories') +
     '">' +
@@ -428,11 +464,8 @@ function drawAvatarEditor() {
     '</div>' +
     '<div class="avatar-controls">' +
     fields +
-    '</div>' +
-    '<div class="avatar-footer">' +
-    b(tr('Сбросить', 'Reset'), 'avatarReset', '', 'outline') +
-    b(tr('Сохранить аватар', 'Save avatar'), 'avatarSave', '', 'dark') +
     '</div>'
+  scroller.scrollTop = scrollTop
 }
 
 function avatar(p) {
@@ -594,14 +627,16 @@ function close() {
   thread = ''
   document.body.append($('output'))
   D.close()
+  D.classList.remove('avatar-dialog')
   D.innerHTML = ''
 }
 D.oncancel = (ev) => {
   ev.preventDefault()
   close()
 }
-function modal(title, body) {
+function modal(title, body, variant = '') {
   close()
+  D.classList.toggle('avatar-dialog', variant === 'avatar-dialog')
   D.innerHTML =
     b(
       ic('x') +
@@ -2347,7 +2382,7 @@ async function click(k, id) {
   if (k === 'editAvatar') return openAvatar()
   if (k === 'avatarGroup' && avatarGroups.some(({ id: key }) => key === id)) {
     avatarGroup = id
-    drawAvatarEditor()
+    drawAvatarEditor({ resetScroll: true })
     $('#avatarEditor [data-act="avatarGroup"][aria-pressed="true"]')?.focus({
       preventScroll: true,
     })
@@ -2363,6 +2398,12 @@ async function click(k, id) {
     $('#avatarEditor [data-id="' + key + ':' + Number(index) + '"]')?.focus({
       preventScroll: true,
     })
+    return
+  }
+  if (k === 'avatarRandom') {
+    avatarDraft = randomAvatar(avatarDraft, V.me.draft || V.me)
+    drawAvatarEditor()
+    $('#avatarEditor [data-act="avatarRandom"]')?.focus({ preventScroll: true })
     return
   }
   if (k === 'avatarReset') {

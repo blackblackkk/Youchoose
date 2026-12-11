@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict'
 import {
   avatarArt,
+  avatarFields,
   avatarGroups,
   avatarRecipe,
   defaultAvatar,
+  randomAvatar,
 } from './dist/avatar.js'
 import { fresh, person, run, snapshot } from './dist/core.js'
 const store = fresh()
@@ -50,4 +52,35 @@ assert.throws(() =>
 assert.deepEqual(member.avatar, selected)
 console.log(
   'Avatar recipe validation, rendering, persistence and visibility passed',
+)
+
+let seed = 12
+const rng = () => {
+  seed = (1664525 * seed + 1013904223) >>> 0
+  return seed / 4294967296
+}
+let current = base
+const seen = new Set()
+for (let i = 0; i < 250; i++) {
+  const next = randomAvatar(current, { sex: i % 2 ? 'w' : 'm' }, rng)
+  assert.deepEqual(avatarRecipe(next), next)
+  assert.notDeepEqual(next, current)
+  assert.match(avatarArt(next, 'Avatar'), /^<svg/)
+  assert(!avatarArt(next, 'Avatar').includes('undefined'))
+  seen.add(JSON.stringify(next))
+  current = next
+}
+assert(seen.size > 200)
+for (const { key, options } of avatarFields) {
+  const renders = new Set(
+    options.map((_, option) => avatarArt({ ...base, [key]: option }, 'Avatar')),
+  )
+  assert.equal(
+    renders.size,
+    options.length,
+    key + ' choices must render differently',
+  )
+}
+console.log(
+  'Random avatar generation passed: 250 complete recipes with visible variation',
 )

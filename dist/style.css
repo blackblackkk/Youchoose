@@ -1612,3 +1612,111 @@ legend small {
     right: 0;
   }
 }
+
+/* A dedicated scroll area keeps the avatar actions reachable in iOS webviews. */
+dialog.avatar-dialog[open] {
+  --avatar-top: max(var(--top), env(safe-area-inset-top, 0px));
+  --avatar-gutter: clamp(16px, 4vw, 26px);
+  display: flex;
+  flex-direction: column;
+  height: min(720px, calc(100vh - var(--avatar-top) - 12px));
+  height: min(720px, calc(100dvh - var(--avatar-top) - 12px));
+  max-height: none;
+  padding: 0;
+  overflow: hidden;
+}
+dialog.avatar-dialog > .stack {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  gap: 0;
+}
+dialog.avatar-dialog #dialog-heading {
+  flex: none;
+  padding: 22px 64px 10px var(--avatar-gutter);
+}
+dialog.avatar-dialog .avatar-editor {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  gap: 0;
+}
+dialog.avatar-dialog .avatar-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
+  padding: 3px var(--avatar-gutter) 18px;
+}
+dialog.avatar-dialog .avatar-scroll-content {
+  gap: 16px;
+}
+dialog.avatar-dialog .avatar-footer {
+  flex: 0 0 auto;
+  background: #fff;
+  padding: 10px var(--avatar-gutter) calc(12px + var(--bottom));
+}
+dialog.avatar-dialog .avatar-footer button {
+  min-height: 44px;
+}
+@media (max-width: 720px) {
+  dialog.avatar-dialog #dialog-heading {
+    padding-top: 24px;
+  }
+}
+
+.avatar-options-pictures {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 5px;
+}
+.avatar-choice-picture {
+  display: grid;
+  align-content: start;
+  justify-items: center;
+  min-width: 0;
+  gap: 4px;
+  min-height: 68px;
+  padding: 5px 2px;
+  color: #242424;
+  background: #f8f8f8;
+  border: 1px solid #e4e4e4;
+  border-radius: 12px;
+  font-size: 11px;
+  line-height: 1.15;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.avatar-choice-picture[aria-pressed='true'] {
+  background: #ebebeb;
+  border-color: #2b2b2b;
+  box-shadow: inset 0 0 0 1px #2b2b2b;
+}
+.avatar-choice-art {
+  display: block;
+  width: 43px;
+  height: 43px;
+  border-radius: 11px;
+  overflow: hidden;
+}
+.avatar-choice-art .avatar-drawn {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 0;
+}
+.avatar-preview .avatar-random {
+  min-height: 42px;
+  padding: 5px 13px;
+  border-color: #dbd7d4;
+  font-size: 13px;
+  background: #fff;
+}
+.avatar-random svg {
+  width: 15px;
+}
