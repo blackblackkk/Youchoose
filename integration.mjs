@@ -6,6 +6,7 @@ import { createHmac, generateKeyPairSync, sign } from "node:crypto";
 import { verifyTelegramSignature } from "./telegram-auth.mjs";
 import { execFileSync } from "node:child_process";
 import assert from "node:assert/strict";
+import { defaultAvatar } from './dist/avatar.js';
 import { miniInitData } from "./dist/core.js";
 Object.assign(process.env, {
   BOT_TOKEN: "123:test",
@@ -267,6 +268,19 @@ try {
   assert.equal((await call(98, { op: "read" })).me.reason, reason);
   assert((await call(1, { op: "read" })).access);
   await call(1, { op: "invoice", plan: "premium" }, 403);
+  const adminReader = await call(99, { op: "read" });
+  assert(adminReader.access && adminReader.staffAccess && !adminReader.staffProfileReady);
+  const ownStaff = { ...draft, op: "saveStaffProfile", name: "Synthetic Staff" };
+  await call(2, ownStaff, 400);
+  const savedStaff = await call(99, ownStaff);
+  assert(savedStaff.access && savedStaff.staffProfileReady);
+  assert.equal(savedStaff.me.profileVerified, false);
+  assert.equal(savedStaff.me.status, "new");
+  const selections = { ...defaultAvatar(savedStaff.me), glasses: 2 };
+  assert.deepEqual((await call(99, { op: "saveAvatar", avatar: selections })).me.avatar, selections);
+  assert.equal((await call(2, { op: "read" })).me.avatar, undefined);
+  assert.equal((await db.query("SELECT COUNT(*) AS n FROM recordings")).rows[0].n, 0);
+  assert.equal((await fetch(base + "/avatar.js")).status, 200);
   console.log(
     "HTTP auth, Mini App, synthetic video, review permissions and removal passed",
   );

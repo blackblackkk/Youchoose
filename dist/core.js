@@ -1,3 +1,5 @@
+import { avatarRecipe } from './avatar.js'
+
 export const day = 86400000,
   formats = ['Разовые встречи', 'Содержание'],
   roles = {
@@ -74,32 +76,55 @@ export function rights(u) {
     finance: full || r === 'finance',
   }
 }
+// These roles are assigned only by authenticated server ownership/team controls.
+export const staffAccess = (u) =>
+  !!u && !u.banned && ['owner', 'admin'].includes(u.role)
+const profileFor = (u) =>
+  staffAccess(u) && u.staffProfile ? u.staffProfile : u
+const profileReady = (u) => {
+  const p = profileFor(u)
+  return (
+    !!p.name &&
+    ['m', 'w'].includes(p.sex) &&
+    Number.isInteger(p.age) &&
+    p.age >= 18 &&
+    p.age <= 110
+  )
+}
 export const active = (u) =>
   !!u &&
   !u.banned &&
-  u.status === 'approved' &&
-  (u.sex === 'w' || u.base > Date.now())
-const plus = (u) => u.premium > Date.now()
+  (staffAccess(u) ||
+    (u.status === 'approved' && (u.sex === 'w' || u.base > Date.now())))
+const plus = (u) => staffAccess(u) || u.premium > Date.now()
 function limits(s, u) {
   return u.limits || s.settings[plus(u) ? 'plus' : u.sex] || s.settings.w
 }
-const publicUser = (u) => ({
-  id: u.id,
-  name: u.name,
-  age: u.age,
-  sex: u.sex,
-  country: u.country,
-  city: u.city,
-  bio: u.bio,
-  created: u.created,
-  online: u.last > Date.now() - 300000,
-  premium: plus(u),
-})
+const videoVerified = (u) => u.status === 'approved' && profileFor(u) === u
+const publicUser = (u) => {
+  const p = profileFor(u)
+  return {
+    id: u.id,
+    name: p.name,
+    age: p.age,
+    sex: p.sex,
+    country: p.country,
+    city: p.city,
+    bio: p.bio,
+    created: u.created,
+    online: u.last > Date.now() - 300000,
+    premium: plus(u),
+    avatar: avatarRecipe(u.avatar) || undefined,
+    profileVerified: videoVerified(u),
+  }
+}
 const by = (s, k) => s.users.find((u) => u.id === k)
 const connected = (a, b) =>
   active(a) &&
   active(b) &&
-  a.sex !== b.sex &&
+  (!staffAccess(a) || profileReady(a)) &&
+  (!staffAccess(b) || profileReady(b)) &&
+  profileFor(a).sex !== profileFor(b).sex &&
   !a.blocked.includes(b.id) &&
   !b.blocked.includes(a.id)
 const published = (a) =>
@@ -175,7 +200,31 @@ export function run(s, u, x, web = true) {
     check(Array.isArray(z) && z.length === 5)
     return z.map((n, i) => num(n, i === 3 ? 1 : 0, 10000))
   }
-  if (op === 'saveDraft') {
+  if (op === 'saveAvatar') {
+    check(profileFor(u).name || u.draft, 'Сначала заполните анкету')
+    const recipe = avatarRecipe(x.avatar)
+    check(recipe, 'Выберите допустимые настройки аватара')
+    u.avatar = recipe
+  } else if (op === 'saveStaffProfile') {
+    allowed(staffAccess(u))
+    const previous = profileFor(u)
+    check(
+      x.adult === true &&
+        ['m', 'w'].includes(x.sex) &&
+        (!previous.sex || previous.sex === x.sex),
+      'Проверьте анкету и согласие',
+    )
+    const age = num(x.age, 18, 110)
+    check(Number.isInteger(age), 'Укажите возраст целым числом')
+    u.staffProfile = {
+      name: str(x.name, 40),
+      sex: x.sex,
+      age,
+      city: str(x.city, 60),
+      country: str(x.country, 60),
+      bio: str(x.bio, 500),
+    }
+  } else if (op === 'saveDraft') {
     check(
       u.status !== 'pending' &&
         x.adult === true &&
@@ -228,6 +277,7 @@ export function run(s, u, x, web = true) {
     log()
   } else if (op === 'post') {
     need()
+    if (staffAccess(u)) check(profileReady(u), 'Заполните свою анкету 18+')
     if (x.id) own()
     check(
       a || mine.filter((i) => i.created > now - 30 * day).length < L[2],
@@ -545,7 +595,11 @@ export function snapshot(s, u, web) {
       return connected(u, p) ? [{ ...t, peer: publicUser(p) }] : []
     })
     .sort((a, b) => b.messages.at(-1).at - a.messages.at(-1).at)
-  const { note, challenge, ...me } = u
+  const { note, challenge, staffProfile, ...me } = u
+  if (staffAccess(u)) {
+    if (staffProfile) Object.assign(me, staffProfile)
+    me.profileVerified = videoVerified(u)
+  }
   const admin = {}
   if (R.manage)
     admin.totals = {
@@ -554,7 +608,7 @@ export function snapshot(s, u, web) {
     }
   if (R.users)
     admin.users = s.users.map(
-      ({ challenge, draft, saved, blocked, task, ...p }) => ({
+      ({ challenge, draft, staffProfile, saved, blocked, task, ...p }) => ({
         ...p,
         ads: s.ads.filter((a) => a.owner === p.id).length,
         chats: s.threads.filter((t) => [t.from, t.to].includes(p.id)).length,
@@ -602,6 +656,8 @@ export function snapshot(s, u, web) {
   return {
     me,
     access: active(u),
+    staffAccess: staffAccess(u),
+    staffProfileReady: staffAccess(u) && profileReady(u),
     ads,
     threads,
     admin,
@@ -623,6 +679,7 @@ export function order(s, u, x) {
     code = String(x.code || '')
       .trim()
       .toUpperCase()
+  check(!staffAccess(u), 'Служебный доступ не требует подписки')
   check(
     u.status === 'approved' && !u.banned,
     'Оплата доступна после одобрения анкеты модератором',

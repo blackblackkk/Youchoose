@@ -2,7 +2,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node test.mjs",
+    "test": "node test.mjs && node avatar.test.mjs && node staff.test.mjs",
     "start": "node server.mjs"
   },
   "dependencies": {

@@ -318,6 +318,7 @@ const assets = new Map(
   [
     "app.js",
     "core.js",
+    "avatar.js",
     "style.css",
     "youchoose.jpg",
     "Manrope_400Regular.woff",

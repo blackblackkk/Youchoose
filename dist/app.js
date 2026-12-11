@@ -1,4 +1,11 @@
 import {
+  avatarArt,
+  avatarFields,
+  avatarGroups,
+  avatarRecipe,
+  defaultAvatar,
+} from './avatar.js'
+import {
   fresh,
   miniInitData,
   person,
@@ -80,6 +87,7 @@ const labelsEN = new Map(
     'Доступ приостановлен': 'Access suspended',
     'Нет доступа': 'Access denied',
     'Проверьте данные': 'Check the details',
+    'Выберите допустимые настройки аватара': 'Choose valid avatar settings',
     'Приём оплаты не настроен': 'Payments are not configured',
     Недоступно: 'Unavailable',
     'Запрос не выполнен. Проверьте подключение и настройки.':
@@ -158,6 +166,7 @@ const icons = {
   save: 'M6 3h12v18l-6-4-6 4z',
   add: 'M12 4v16M4 12h16',
   chat: 'M21 11a9 9 0 0 1-13 8L3 21l1.5-5A9 9 0 1 1 21 11Z',
+  edit: 'M13 6l5 5M4 20l5-1L20 8l-4-4L5 15z',
   me: 'M16 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0M4 21a8 8 0 0 1 16 0',
   pin: 'M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0M15 10a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
   filter:
@@ -321,7 +330,103 @@ function welcome(message, action, extra = '') {
     <h1>YouChoose</h1><p>${message}</p></div>
     <div class="actions">${action}${extra}</div></div>`
 }
+let avatarDraft, avatarBefore, avatarGroup
+const avatarLabel = ({ ru, en }) => tr(ru, en)
+function openAvatar() {
+  avatarBefore = avatarRecipe(V.me.avatar) || defaultAvatar(V.me.draft || V.me)
+  avatarDraft = { ...avatarBefore }
+  avatarGroup = avatarGroups[0].id
+  modal(
+    tr('Редактор аватара', 'Avatar editor'),
+    '<div id="avatarEditor" class="avatar-editor stack"></div>',
+  )
+  drawAvatarEditor()
+}
+function drawAvatarEditor() {
+  const box = $('#avatarEditor')
+  if (!box) return
+  const group = avatarGroups.find((category) => category.id === avatarGroup)
+  const pressed = (selected) => ' aria-pressed="' + selected + '"'
+  const groups = avatarGroups
+    .map(
+      (category) =>
+        '<button type="button" class="avatar-tab" data-act="avatarGroup" data-id="' +
+        category.id +
+        '"' +
+        pressed(category.id === avatarGroup) +
+        '>' +
+        avatarLabel(category) +
+        '</button>',
+    )
+    .join('')
+  const fields = group.fields
+    .map((field) => {
+      const label = avatarLabel(field)
+      return (
+        '<fieldset class="avatar-field"><legend>' +
+        label +
+        '</legend>' +
+        '<div class="avatar-options">' +
+        field.options
+          .map((option, i) => {
+            const name = avatarLabel(option)
+            const attrs =
+              ' data-act="avatarChoice" data-id="' +
+              field.key +
+              ':' +
+              i +
+              '"' +
+              pressed(avatarDraft[field.key] === i)
+            return option.color
+              ? '<button type="button" class="avatar-swatch" aria-label="' +
+                  e(name) +
+                  '" title="' +
+                  e(name) +
+                  '"' +
+                  attrs +
+                  '><i style="--swatch:' +
+                  option.color +
+                  '"></i></button>'
+              : '<button type="button" class="avatar-chip"' +
+                  attrs +
+                  '>' +
+                  e(name) +
+                  '</button>'
+          })
+          .join('') +
+        '</div>' +
+        (field.options[0].color
+          ? '<small class="avatar-tone-name">' +
+            e(avatarLabel(field.options[avatarDraft[field.key]])) +
+            '</small>'
+          : '') +
+        '</fieldset>'
+      )
+    })
+    .join('')
+  box.innerHTML =
+    '<div class="avatar-preview">' +
+    avatarArt(avatarDraft, tr('Аватар', 'Avatar')) +
+    '<small>' +
+    tr('Так вас увидят в приложении', 'How you will appear in the app') +
+    '</small></div>' +
+    '<div class="avatar-tabs" role="group" aria-label="' +
+    tr('Разделы редактора', 'Editor categories') +
+    '">' +
+    groups +
+    '</div>' +
+    '<div class="avatar-controls">' +
+    fields +
+    '</div>' +
+    '<div class="avatar-footer">' +
+    b(tr('Сбросить', 'Reset'), 'avatarReset', '', 'outline') +
+    b(tr('Сохранить аватар', 'Save avatar'), 'avatarSave', '', 'dark') +
+    '</div>'
+}
+
 function avatar(p) {
+  const custom = avatarArt(p?.avatar, tr('Аватар', 'Avatar'))
+  if (custom) return custom
   const seed = Array.from(p?.name || '').reduce(
     (n, c) => n + c.charCodeAt(0),
     0,
@@ -611,7 +716,9 @@ function author(p) {
     e(p.name) +
     ', ' +
     p.age +
-    ((p.status && p.status !== 'approved') || p.task
+    (p.profileVerified === false ||
+    (p.status && p.status !== 'approved') ||
+    p.task
       ? ''
       : tr(
           ' <span class="verified" aria-label="Анкета подтверждена">',
@@ -691,6 +798,23 @@ function card(a) {
   )
 }
 function feed() {
+  if (V.staffAccess && !V.staffProfileReady)
+    return (
+      '<div class="narrow stack">' +
+      panel(
+        '<h2>' +
+          tr('Режим пользователя', 'User view') +
+          '</h2><p>' +
+          tr(
+            'Служебный доступ уже активен. Чтобы пользоваться лентой и публиковать объявления, заполни свою анкету 18+. Видео и подписка не нужны.',
+            'Staff access is active. Complete your own 18+ profile to browse and post. No video or subscription is required.',
+          ) +
+          '</p>' +
+          b(tr('Заполнить анкету', 'Complete profile'), 'profile', '', 'dark') +
+          b(tr('Панель управления', 'Admin panel'), 'go', 'admin', 'link'),
+      ) +
+      '</div>'
+    )
   let list = V.ads.filter(
     (a) =>
       a.owner !== V.me.id &&
@@ -811,6 +935,19 @@ function render() {
         '</nav>'
       : '') +
     '<div class="header-tools">' +
+    (V.staffAccess
+      ? b(
+          ic(page === 'admin' ? 'feed' : 'shield') +
+            '<span>' +
+            (page === 'admin'
+              ? tr('Режим пользователя', 'User view')
+              : tr('Управление', 'Admin')) +
+            '</span>',
+          'go',
+          page === 'admin' ? 'feed' : 'admin',
+          'staff-toggle',
+        )
+      : '') +
     languagePicker() +
     (entry && !demo
       ? '<span class="age">18+</span>'
@@ -844,7 +981,14 @@ function render() {
         ? b(
             tr('Продолжить верификацию', 'Continue verification') + ic('arrow'),
             'verification',
-          ) + b(tr('Изменить анкету', 'Edit profile'), 'profile', '', 'link')
+          ) +
+            b(tr('Изменить анкету', 'Edit profile'), 'profile', '', 'link') +
+            b(
+              tr('Настроить аватар', 'Customize avatar'),
+              'editAvatar',
+              '',
+              'link',
+            )
         : b(tr('Создать анкету', 'Create profile') + ic('arrow'), 'profile'),
       '<small>' +
         ic('shield') +
@@ -915,88 +1059,133 @@ function render() {
 function profile() {
   const u = V.me,
     L = V.limits
+  const staffIntro = panel(
+    (V.staffProfileReady
+      ? author(u) +
+        '<p>' +
+        e(u.bio) +
+        '</p>' +
+        b(
+          ic('edit') + tr('Изменить аватар', 'Edit avatar'),
+          'editAvatar',
+          '',
+          'avatar-entry outline',
+        )
+      : '') +
+      '<div class="state">' +
+      ic('shield') +
+      '<span>' +
+      tr(
+        'Служебный доступ активен. Видео и подписка не нужны.',
+        'Staff access is active. No video or subscription is required.',
+      ) +
+      '</span></div>' +
+      b(
+        V.staffProfileReady
+          ? tr('Изменить свою анкету', 'Edit my profile')
+          : tr('Заполнить свою анкету 18+', 'Complete my 18+ profile'),
+        'profile',
+        '',
+        'dark',
+      ) +
+      b(tr('Панель управления', 'Admin panel'), 'go', 'admin'),
+  )
   return (
     tr(
       '<div class="narrow stack"><h1>Мой профиль</h1>',
       '<div class="narrow stack"><h1>My profile</h1>',
     ) +
-    panel(
-      (u.name
-        ? author(u) + '<p>' + e(u.bio) + '</p>'
-        : tr(
-            '<h2>Добро пожаловать в YouChoose</h2>',
-            '<h2>Welcome to YouChoose</h2>',
-          )) +
-        '<div class="state">' +
-        ic(u.draft ? 'camera' : u.status === 'pending' ? 'clock' : 'shield') +
-        '<span>' +
-        e(
-          u.draft
-            ? tr(
-                'Анкета сохранена. Для отправки модератору пройдите видеопроверку.',
-                'Profile saved. Record a video to submit it for review.',
-              )
-            : {
-                new: tr(
-                  'Для входа заполните анкету и запишите пятисекундный видеокружок. Только для совершеннолетних.',
-                  'Complete your profile and record a five-second video to get started. Adults only.',
-                ),
-                pending: tr(
-                  'Анкета на проверке.',
-                  'Your profile is under review.',
-                ),
-                rejected: tr(u.reason),
-                approved: V.access
-                  ? tr('Анкета подтверждена', 'Profile verified')
-                  : tr(
-                      'Анкета подтверждена. Теперь можно активировать подписку.',
-                      'Your profile is approved. You can now activate a subscription.',
-                    ),
-              }[u.status],
-        ) +
-        '</span></div>' +
-        (u.draft
-          ? b(
-              tr('Продолжить верификацию', 'Continue verification'),
-              'verification',
-              '',
-              'dark',
-            )
-          : '') +
-        (u.status !== 'pending'
-          ? b(
-              u.name || u.draft
-                ? tr('Изменить анкету', 'Edit profile')
-                : tr('Создать анкету', 'Create profile'),
-              'profile',
-              '',
-              u.draft ? '' : 'dark',
-            )
-          : b(tr('Обновить статус', 'Refresh status'), 'refresh')) +
-        (u.status === 'approved'
-          ? tr(
-              '<div class="membership"><div>Основной доступ<strong>',
-              '<div class="membership"><div>Basic access<strong>',
-            ) +
-            (u.sex === 'w' ? tr('Бесплатно', 'Free') : date(u.base)) +
-            '</strong></div><div>' +
-            ic('sparkle') +
-            ' Premium<strong>' +
-            (u.premium ? date(u.premium) : tr('Не подключён', 'Not active')) +
-            '</strong></div></div>' +
-            (web
+    (V.staffAccess
+      ? staffIntro
+      : panel(
+          (u.name
+            ? author(u) + '<p>' + e(u.bio) + '</p>'
+            : tr(
+                '<h2>Добро пожаловать в YouChoose</h2>',
+                '<h2>Welcome to YouChoose</h2>',
+              )) +
+            (u.name || u.draft
               ? b(
-                  tr('Тарифы и оплата', 'Plans and payments'),
-                  'billing',
+                  ic('edit') + tr('Изменить аватар', 'Edit avatar'),
+                  'editAvatar',
                   '',
-                  'gold',
+                  'avatar-entry outline',
                 )
-              : '')
-          : '') +
-        (u.role !== 'user'
-          ? b(tr('Панель управления', 'Admin panel'), 'go', 'admin')
-          : ''),
-    ) +
+              : '') +
+            '<div class="state">' +
+            ic(
+              u.draft ? 'camera' : u.status === 'pending' ? 'clock' : 'shield',
+            ) +
+            '<span>' +
+            e(
+              u.draft
+                ? tr(
+                    'Анкета сохранена. Для отправки модератору пройдите видеопроверку.',
+                    'Profile saved. Record a video to submit it for review.',
+                  )
+                : {
+                    new: tr(
+                      'Для входа заполните анкету и запишите пятисекундный видеокружок. Только для совершеннолетних.',
+                      'Complete your profile and record a five-second video to get started. Adults only.',
+                    ),
+                    pending: tr(
+                      'Анкета на проверке.',
+                      'Your profile is under review.',
+                    ),
+                    rejected: tr(u.reason),
+                    approved: V.access
+                      ? tr('Анкета подтверждена', 'Profile verified')
+                      : tr(
+                          'Анкета подтверждена. Теперь можно активировать подписку.',
+                          'Your profile is approved. You can now activate a subscription.',
+                        ),
+                  }[u.status],
+            ) +
+            '</span></div>' +
+            (u.draft
+              ? b(
+                  tr('Продолжить верификацию', 'Continue verification'),
+                  'verification',
+                  '',
+                  'dark',
+                )
+              : '') +
+            (u.status !== 'pending'
+              ? b(
+                  u.name || u.draft
+                    ? tr('Изменить анкету', 'Edit profile')
+                    : tr('Создать анкету', 'Create profile'),
+                  'profile',
+                  '',
+                  u.draft ? '' : 'dark',
+                )
+              : b(tr('Обновить статус', 'Refresh status'), 'refresh')) +
+            (u.status === 'approved'
+              ? tr(
+                  '<div class="membership"><div>Основной доступ<strong>',
+                  '<div class="membership"><div>Basic access<strong>',
+                ) +
+                (u.sex === 'w' ? tr('Бесплатно', 'Free') : date(u.base)) +
+                '</strong></div><div>' +
+                ic('sparkle') +
+                ' Premium<strong>' +
+                (u.premium
+                  ? date(u.premium)
+                  : tr('Не подключён', 'Not active')) +
+                '</strong></div></div>' +
+                (web
+                  ? b(
+                      tr('Тарифы и оплата', 'Plans and payments'),
+                      'billing',
+                      '',
+                      'gold',
+                    )
+                  : '')
+              : '') +
+            (u.role !== 'user'
+              ? b(tr('Панель управления', 'Admin panel'), 'go', 'admin')
+              : ''),
+        )) +
     (V.access
       ? panel(
           tr(
@@ -1329,15 +1518,18 @@ async function record() {
   }
 }
 function edit() {
-  const u = V.me.draft || V.me
+  const staff = V.staffAccess
+  const u = (staff && V.staffProfileReady ? V.me : V.me.draft) || V.me
   modal(
     tr('Ваша анкета', 'Your profile'),
     form(
-      'saveDraft',
-      tr(
-        '<div class="steps">Шаг 1 из 2 · Расскажите о себе</div>',
-        '<div class="steps">Step 1 of 2 · Tell us about yourself</div>',
-      ) +
+      staff ? 'saveStaffProfile' : 'saveDraft',
+      (staff
+        ? ''
+        : tr(
+            '<div class="steps">Шаг 1 из 2 · Расскажите о себе</div>',
+            '<div class="steps">Step 1 of 2 · Tell us about yourself</div>',
+          )) +
         inp(
           'name',
           tr('Имя или псевдоним', 'Name or nickname'),
@@ -1375,11 +1567,15 @@ function edit() {
           '1',
           'required',
         ) +
-        tr(
-          '<small>Анкета сохранится как черновик. На следующем шаге понадобится камера.</small>',
-          '<small>Your profile will be saved as a draft. You’ll need your camera for the next step.</small>',
-        ),
-      tr('Сохранить и продолжить', 'Save and continue'),
+        (staff
+          ? ''
+          : tr(
+              '<small>Анкета сохранится как черновик. На следующем шаге понадобится камера.</small>',
+              '<small>Your profile will be saved as a draft. You’ll need your camera for the next step.</small>',
+            )),
+      staff
+        ? tr('Сохранить анкету', 'Save profile')
+        : tr('Сохранить и продолжить', 'Save and continue'),
     ),
   )
 }
@@ -1638,27 +1834,29 @@ function admin() {
         b(tr('Обновить заявки', 'Refresh requests'), 'refresh') +
           tag(tr('На проверке: ', 'Under review: ') + A.profiles.length),
       ) +
-      (V.me.status === 'pending'
-        ? panel(
-            tr(
-              '<strong>Ваша анкета отправлена на проверку</strong><small>Своё видео нельзя проверить с этого аккаунта. Заявка видна другому модератору.</small>',
-              '<strong>Your profile was submitted for review</strong><small>You cannot review your own video. Another moderator can see the request.</small>',
-            ),
-          )
-        : V.me.draft
+      (V.staffAccess
+        ? ''
+        : V.me.status === 'pending'
           ? panel(
               tr(
-                '<strong>Ваша анкета ещё не отправлена</strong><small>Отправьте кружок после записи. Своё видео проверяет другой модератор.</small>',
-                '<strong>Your profile has not been submitted</strong><small>Submit your video after recording it. Another moderator will review it.</small>',
-              ) +
-                b(
-                  tr('Продолжить верификацию', 'Continue verification'),
-                  'verification',
-                  '',
-                  'dark',
-                ),
+                '<strong>Ваша анкета отправлена на проверку</strong><small>Своё видео нельзя проверить с этого аккаунта. Заявка видна другому модератору.</small>',
+                '<strong>Your profile was submitted for review</strong><small>You cannot review your own video. Another moderator can see the request.</small>',
+              ),
             )
-          : '') +
+          : V.me.draft
+            ? panel(
+                tr(
+                  '<strong>Ваша анкета ещё не отправлена</strong><small>Отправьте кружок после записи. Своё видео проверяет другой модератор.</small>',
+                  '<strong>Your profile has not been submitted</strong><small>Submit your video after recording it. Another moderator will review it.</small>',
+                ) +
+                  b(
+                    tr('Продолжить верификацию', 'Continue verification'),
+                    'verification',
+                    '',
+                    'dark',
+                  ),
+              )
+            : '') +
       (A.profiles.length
         ? ''
         : empty(
@@ -1916,7 +2114,13 @@ function admin() {
       '<div class="stack"><div class="bar"><h1>Управление</h1>',
       '<div class="stack"><div class="bar"><h1>Admin</h1>',
     ) +
-    b(tr('В приложение', 'Back to app'), 'go', 'feed') +
+    b(
+      V.staffAccess
+        ? tr('Режим пользователя', 'User view')
+        : tr('В приложение', 'Back to app'),
+      'go',
+      'feed',
+    ) +
     (V.rights.review && section !== 'Проверки' && A.profiles.length
       ? b(
           tr('Видеопроверки · ', 'Video reviews · ') + A.profiles.length,
@@ -2129,6 +2333,40 @@ async function click(k, id) {
     A = V.admin,
     a = ad(id)
   if (k === 'close') return close()
+  if (k === 'editAvatar') return openAvatar()
+  if (k === 'avatarGroup' && avatarGroups.some(({ id: key }) => key === id)) {
+    avatarGroup = id
+    drawAvatarEditor()
+    $('#avatarEditor [data-act="avatarGroup"][aria-pressed="true"]')?.focus({
+      preventScroll: true,
+    })
+    return
+  }
+  if (k === 'avatarChoice') {
+    const [key, index] = id.split(':')
+    if (!avatarFields.some((field) => field.key === key)) return
+    const next = avatarRecipe({ ...avatarDraft, [key]: Number(index) })
+    if (!next) return
+    avatarDraft = next
+    drawAvatarEditor()
+    $('#avatarEditor [data-id="' + key + ':' + Number(index) + '"]')?.focus({
+      preventScroll: true,
+    })
+    return
+  }
+  if (k === 'avatarReset') {
+    avatarDraft = { ...avatarBefore }
+    drawAvatarEditor()
+    $('#avatarEditor [data-act="avatarReset"]')?.focus({ preventScroll: true })
+    return
+  }
+  if (k === 'avatarSave') {
+    await sync({ op: 'saveAvatar', avatar: avatarDraft })
+    close()
+    toast(tr('Аватар сохранён', 'Avatar saved'))
+    return
+  }
+
   if (k === 'go') {
     close()
     page = id
@@ -2186,7 +2424,7 @@ async function click(k, id) {
     return sync()
   }
   if (k === 'profile') return edit()
-  if (k === 'verification') return verification()
+  if (k === 'verification') return V.staffAccess ? edit() : verification()
   if (k === 'record') return record()
   if (k === 'mockVideo' && demo) {
     challenge = { task: tr('Тестовая запись', 'Test recording') }
@@ -2255,7 +2493,8 @@ async function click(k, id) {
         tr('Применить', 'Apply'),
       ) + b(tr('Сбросить', 'Reset'), 'reset'),
     )
-  if (k === 'post') return post(a)
+  if (k === 'post')
+    return V.staffAccess && !V.staffProfileReady ? edit() : post(a)
   if (k === 'ad' || k === 'person') {
     await sync({ op: 'view', id })
     return modal(
@@ -2724,6 +2963,11 @@ async function submit(f) {
           'dark',
         ),
     )
+  }
+  if (op === 'saveStaffProfile') {
+    await sync({ ...x, adult: !!x.adult })
+    if (f.isConnected) close()
+    return
   }
   if (op === 'saveDraft') {
     await sync({ ...x, adult: !!x.adult })
