@@ -207,6 +207,7 @@ export function run(s, u, x, web = true) {
     for (const m of s.users.filter((m) => rights(m).review && m !== u))
       notify(s, m, 'Новая анкета на проверку.')
   } else if (op === 'verify') {
+    check(typeof x.accept === 'boolean')
     allowed(
       R.review &&
         v &&
@@ -623,8 +624,10 @@ export function order(s, u, x) {
       .trim()
       .toUpperCase()
   check(
-    u.status === 'approved' && !u.banned && ['base', 'premium'].includes(plan),
+    u.status === 'approved' && !u.banned,
+    'Оплата доступна после одобрения анкеты модератором',
   )
+  check(['base', 'premium'].includes(plan))
   check(
     plan === 'base' ? u.sex === 'm' : active(u),
     'Сначала активируйте основной доступ',

@@ -698,11 +698,11 @@ function profile() {
             : {
                 new: 'Для входа заполните анкету и запишите пятисекундный видеокружок. Только для совершеннолетних.',
                 pending:
-                  'Анкета на проверке. Модератор проверит видео, и здесь появится результат.',
+                  'Анкета на проверке. Оплата подписки доступна только после одобрения модератором.',
                 rejected: u.reason,
                 approved: V.access
                   ? 'Анкета подтверждена'
-                  : 'Анкета подтверждена. Доступ пока не активирован.',
+                  : 'Анкета подтверждена. Теперь можно активировать подписку.',
               }[u.status],
         ) +
         '</span></div>' +
@@ -826,6 +826,10 @@ function post(a = {}) {
 function billing() {
   const z = V.billing,
     u = V.me
+  check(
+    u.status === 'approved',
+    'Оплата доступна после одобрения анкеты модератором',
+  )
   modal(
     'Подписки',
     '<p>30 дней без автосписания. Premium оплачивается отдельно. Для мужчин требуется действующий основной доступ.</p>' +
@@ -1205,17 +1209,27 @@ function admin() {
       )
   }
   if (section === 'Проверки')
-    body = A.profiles
-      .map((p) =>
-        panel(
-          author(p) +
-            '<p>' +
-            e(p.bio) +
-            '</p>' +
-            b('Проверить видео', 'verify', p.id),
-        ),
-      )
-      .join('')
+    body =
+      wrap(
+        b('Обновить заявки', 'refresh') +
+          tag('На проверке: ' + A.profiles.length),
+      ) +
+      (A.profiles.length
+        ? ''
+        : empty(
+            'Нет заявок с видео. Анкета появится здесь после отправки видеокружка. Свою заявку подтверждает другой модератор.',
+          )) +
+      A.profiles
+        .map((p) =>
+          panel(
+            author(p) +
+              '<p>' +
+              e(p.bio) +
+              '</p>' +
+              b('Открыть видеокружок', 'verify', p.id, 'dark'),
+          ),
+        )
+        .join('')
   if (section === 'Объявления')
     body = [...A.ads]
       .sort(
@@ -1407,6 +1421,9 @@ function admin() {
   return (
     '<div class="stack"><div class="bar"><h1>Управление</h1>' +
     b('В приложение', 'go', 'feed') +
+    (V.rights.review && section !== 'Проверки' && A.profiles.length
+      ? b('Видеопроверки · ' + A.profiles.length, 'section', 'Проверки', 'dark')
+      : '') +
     '</div><div class="wrap admin">' +
     tabs
       .map((k) => b(k, 'section', k, k === section ? 'selected' : 'outline'))
@@ -1742,44 +1759,83 @@ async function click(k, id) {
     await sync({ op: 'limits', id, limits: null })
     return close()
   }
-  if (k === 'verify' || k === 'moderate') {
-    const p = k === 'verify' ? A.profiles.find((p) => p.id === id) : a
-    let video = ''
-    if (k === 'verify') {
-      const v = demo ? {} : await request({ op: 'video', id })
-      video =
-        '<p>' +
+  if (k === 'verify' || k === 'rejectVerification') {
+    const p = A.profiles.find((item) => item.id === id)
+    check(p, 'Заявка уже обработана. Обновите список.')
+    const revision =
+      '<input type="hidden" name="revision" value="' + e(p.revision) + '">'
+    if (k === 'rejectVerification')
+      return modal(
+        'Отклонить верификацию',
+        form(
+          'verify',
+          revision +
+            '<input type="hidden" name="accept" value="no">' +
+            sel('template', 'Причина', {
+              '': 'Свой комментарий',
+              'Видео нужно записать заново': 'Видео нужно записать заново',
+              'Не видно лица': 'Не видно лица',
+              'Задание не выполнено': 'Задание не выполнено',
+            }) +
+            inp('reason', 'Комментарий', '', 'text', 'maxlength="250"'),
+          'Отклонить и отправить причину',
+          id,
+        ),
+      )
+    const v = demo ? { demo: true } : await request({ op: 'video', id })
+    return modal(
+      'Видеоверификация',
+      '<p><strong>' +
+        e(p.name) +
+        '</strong> · Задание: ' +
         e(p.task) +
         '</p>' +
         (v.video
-          ? '<video playsinline controls src="' + e(v.video) + '"></video>'
-          : '<small>Демо без реального видео</small>')
-    }
+          ? '<video class="review-video" playsinline controls controlslist="nodownload" preload="metadata" aria-label="Видеокружок участника" src="' +
+            e(v.video) +
+            '"></video>'
+          : v.demo
+            ? '<small>Демо: реального видео нет.</small>'
+            : '<small>Видео не сохранилось. Отклоните заявку с причиной «Видео нужно записать заново».</small>') +
+        '<div class="review-actions stack">' +
+        (v.video || v.demo
+          ? form(
+              'verify',
+              revision + '<input type="hidden" name="accept" value="yes">',
+              'Подтвердить верификацию',
+              id,
+            )
+          : '') +
+        b('Отклонить…', 'rejectVerification', id, 'outline') +
+        '</div>',
+    )
+  }
+  if (k === 'moderate') {
+    const p = a
     return modal(
       'Решение модератора',
-      video +
-        form(
-          k,
-          '<input type="hidden" name="revision" value="' +
-            p.revision +
-            '">' +
-            sel('accept', 'Решение', { no: 'Отклонить', yes: 'Одобрить' }) +
-            sel('template', 'Шаблон отказа', {
-              '': 'Свой вариант',
-              'Не видно лица': 'Не видно лица',
-              'Задание не выполнено': 'Задание не выполнено',
-              'Исправьте описание': 'Исправьте описание',
-            }) +
-            inp(
-              'reason',
-              'Комментарий при отказе',
-              '',
-              'text',
-              'maxlength="250"',
-            ),
-          'Подтвердить',
-          id,
-        ),
+      form(
+        k,
+        '<input type="hidden" name="revision" value="' +
+          p.revision +
+          '">' +
+          sel('accept', 'Решение', { no: 'Отклонить', yes: 'Одобрить' }) +
+          sel('template', 'Шаблон отказа', {
+            '': 'Свой вариант',
+            'Не видно лица': 'Не видно лица',
+            'Задание не выполнено': 'Задание не выполнено',
+            'Исправьте описание': 'Исправьте описание',
+          }) +
+          inp(
+            'reason',
+            'Комментарий при отказе',
+            '',
+            'text',
+            'maxlength="250"',
+          ),
+        'Подтвердить',
+        id,
+      ),
     )
   }
   if (k === 'coupon')
@@ -1986,7 +2042,8 @@ async function submit(f) {
       )
   if (['verify', 'moderate'].includes(op)) {
     x.accept = x.accept === 'yes'
-    x.reason = x.reason || x.template
+    x.reason = x.reason?.trim() || x.template
+    check(x.accept || x.reason, 'Укажите причину отказа')
   }
   if (op === 'send') {
     f.dataset.nonce ||= crypto.randomUUID()
@@ -2013,7 +2070,13 @@ async function submit(f) {
     render()
   }
   toast(
-    ['profile', 'post'].includes(op) ? 'Отправлено на проверку' : 'Сохранено',
+    op === 'verify'
+      ? x.accept
+        ? 'Верификация подтверждена'
+        : 'Заявка отклонена'
+      : ['profile', 'post'].includes(op)
+        ? 'Отправлено на проверку'
+        : 'Сохранено',
   )
 }
 document.addEventListener('click', async (ev) => {

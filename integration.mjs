@@ -231,13 +231,16 @@ try {
   assert(!u.draft);
   await call(1, { op: "challenge" }, 400);
   await call(2, { op: "video", id: u.id }, 403);
+  const decision = { op: "verify", id: u.id, revision: u.revision, accept: true };
+  await call(1, decision, 403);
+  await call(2, decision, 403);
+  await call(99, { ...decision, revision: "obsolete" }, 403);
+  assert.equal((await call(99, { op: "read" })).admin.profiles[0].id, u.id);
   assert.equal((await call(99, { op: "video", id: u.id })).video, video);
-  await call(99, {
-    op: "verify",
-    id: u.id,
-    revision: u.revision,
-    accept: true,
-  });
+  await call(99, decision);
+  await call(99, decision, 403);
+  await call(99, { op: "video", id: u.id }, 403);
+  assert.equal((await call(99, { op: "read" })).admin.profiles.length, 0);
   assert.equal((await db.query("SELECT * FROM recordings")).rows.length, 0);
   const ios = (
     await call(2, {
@@ -250,6 +253,12 @@ try {
     (await call(99, { op: "video", id: ios.id })).video,
     "data:video/mp4;base64," + mp4,
   );
+  await db.query("DELETE FROM recordings WHERE id=$1", [ios.id]);
+  const missing = { ...decision, id: ios.id, revision: ios.revision };
+  assert.match((await call(99, missing, 400)).error, /Видео не найдено/);
+  const reason = "Видео нужно записать заново";
+  await call(99, { ...missing, accept: false, reason });
+  assert.equal((await call(2, { op: "read" })).me.reason, reason);
   assert((await call(1, { op: "read" })).access);
   await call(1, { op: "invoice", plan: "premium" }, 403);
   console.log(

@@ -41,6 +41,8 @@ for (const [u, sex] of [
   act(u, 'profile', { task: profile.task, consent: true })
   assert(!u.draft)
   assert(!active(u))
+  for (const plan of ['base', 'premium'])
+    assert.throws(() => order(s, u, { plan }), /после одобрения анкеты/)
   assert.throws(() =>
     act(u, 'verify', { id: u.id, accept: true, revision: u.revision }),
   )

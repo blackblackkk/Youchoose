@@ -294,6 +294,17 @@ async function handle(uid, x, web, username) {
         [u.id, x.video],
       );
     }
+    if (x.op === "verify" && x.accept === true) {
+      const p = s.users.find((p) => p.id === x.id);
+      check(
+        rights(u).review && p && p !== u && p.status === "pending" &&
+          p.revision === x.revision,
+        "Заявка недоступна или уже обработана",
+        403,
+      );
+      const result = await db.query("SELECT 1 FROM recordings WHERE id=$1", [p.id]);
+      check(result.rows.length === 1, "Видео не найдено. Попросите записать его заново.");
+    }
     run(s, u, x, web);
     if (["verify", "erase", "recheck", "delete"].includes(x.op))
       await db.query("DELETE FROM recordings WHERE id=$1", [
