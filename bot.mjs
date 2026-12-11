@@ -63,6 +63,9 @@ async function deliver(j) {
   return api('sendMessage', { ...data, text: j.text })
 }
 export async function startBot(tx) {
+  const me = await api('getMe', {})
+  if (/^[A-Za-z0-9_]{5,32}$/.test(me?.username || ''))
+    console.info('YouChoose is connected to Telegram bot @' + me.username)
   if ((await api('getWebhookInfo', {})).url)
     throw Error('Webhook already configured')
   await api('setMyCommands', { commands })
