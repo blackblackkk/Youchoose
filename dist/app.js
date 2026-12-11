@@ -184,6 +184,8 @@ const icons = {
     'M3 7h4m4 0h10M3 17h10m4 0h4M11 7a2 2 0 1 1-4 0 2 2 0 1 1 4 0M17 17a2 2 0 1 1-4 0 2 2 0 1 1 4 0',
   x: 'M6 6l12 12M6 18 18 6',
   arrow: 'M4 12h16m-6-6 6 6-6 6',
+  back: 'M20 12H4m6-6-6 6 6 6',
+  external: 'M13 5h6v6m0-6-9 9m7-1v6H5V7h6',
   clock: 'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 7v5l3 2',
 }
 const ic = (k) =>
@@ -1306,17 +1308,7 @@ function render() {
         b(tr('Настройки', 'Settings'), 'settingsMenu', '', 'link'),
     )
   } else if (page === 'admin' && u.role !== 'user') {
-    const scroll = $('.admin')?.scrollLeft || 0
     M.innerHTML = admin()
-    const tabs = $('.admin')
-    tabs.scrollLeft = scroll
-    const active = tabs.querySelector('.selected')
-    if (active) {
-      const dx =
-        active.getBoundingClientRect().left - tabs.getBoundingClientRect().left
-      if (dx < 0 || dx + active.offsetWidth > tabs.clientWidth)
-        tabs.scrollLeft += dx + (active.offsetWidth - tabs.clientWidth) / 2
-    }
   } else if (page === 'staffPreview' && V.staffAccess)
     M.innerHTML = staffPreview()
   else if (page === 'me' || !V.access) M.innerHTML = profile()
@@ -2039,6 +2031,86 @@ const limitFields = (key, L) =>
     .join('')
 const revenue = (os) =>
   money(os.filter((o) => o.status === 'paid').reduce((n, o) => n + o.amount, 0))
+function adminNav(tabs) {
+  const tile = (key) =>
+    '<button type="button" class="admin-tab' +
+    (key === section ? ' admin-tab-active' : '') +
+    '" data-act="section" data-id="' +
+    e(key) +
+    '"' +
+    (key === section ? ' aria-current="page"' : '') +
+    '>' +
+    e(tr(key)) +
+    '</button>'
+  const mainTabs = tabs.slice(0, 4)
+  const moreTabs = tabs.slice(4)
+  return (
+    '<div class="admin-nav" role="navigation" aria-label="' +
+    tr('Разделы управления', 'Admin sections') +
+    '"><div class="admin-nav-grid">' +
+    mainTabs.map(tile).join('') +
+    '</div>' +
+    (moreTabs.length
+      ? '<details class="admin-more"><summary' +
+        (moreTabs.includes(section) ? ' class="admin-more-active"' : '') +
+        '><span>' +
+        (moreTabs.includes(section)
+          ? e(tr(section))
+          : tr('Ещё разделы', 'More sections')) +
+        '</span>' +
+        ic('chevron') +
+        '</summary><div class="admin-nav-grid admin-more-grid">' +
+        moreTabs.map(tile).join('') +
+        '</div></details>'
+      : '') +
+    '</div>'
+  )
+}
+function adminHeading(A) {
+  const hasPreview = !demo && V.staffAccess
+  return (
+    '<div class="admin-hero"><div class="admin-hero-top">' +
+    '<span class="admin-eyebrow">' +
+    ic('shield') +
+    tr('Панель', 'Workspace') +
+    '</span>' +
+    b(ic('back') + tr('В ленту', 'Back to feed'), 'go', 'feed', 'admin-back') +
+    '</div><h1>' +
+    tr('Управление', 'Admin') +
+    '</h1>' +
+    (hasPreview
+      ? '<div class="admin-quick-actions">' +
+        b(
+          ic('feed') +
+            '<span>' +
+            tr('Предпросмотр лент', 'Feed preview') +
+            '</span>',
+          'openStaffPreview',
+          '',
+          'admin-action dark',
+        ) +
+        '<a class="admin-action admin-demo-link" href="/demo" target="_blank" rel="noopener">' +
+        '<span>' +
+        tr('Демо-лента', 'Demo feed') +
+        '</span>' +
+        ic('external') +
+        '</a></div>'
+      : '') +
+    (V.rights.review && section !== 'Проверки' && A.profiles.length
+      ? b(
+          ic('camera') +
+            tr('Видеопроверки', 'Video reviews') +
+            '<span class="admin-review-count">' +
+            A.profiles.length +
+            '</span>',
+          'section',
+          'Проверки',
+          'admin-review-link',
+        )
+      : '') +
+    '</div>'
+  )
+}
 function admin() {
   const A = V.admin,
     tabs = sections()
@@ -2409,47 +2481,12 @@ function admin() {
       )
       .join('')
   return (
-    tr(
-      '<div class="stack"><div class="bar"><h1>Управление</h1>',
-      '<div class="stack"><div class="bar"><h1>Admin</h1>',
-    ) +
-    b(
-      V.staffAccess
-        ? tr('Режим пользователя', 'User view')
-        : tr('В приложение', 'Back to app'),
-      'go',
-      'feed',
-    ) +
-    (!demo && V.staffAccess
-      ? b(
-          tr('Предпросмотр лент', 'Feed preview'),
-          'openStaffPreview',
-          '',
-          'dark',
-        )
-      : '') +
-    (!demo && V.staffAccess
-      ? '<a href="/demo" target="_blank" rel="noopener">' +
-        tr('Демо-лента', 'Demo feed') +
-        '</a>'
-      : '') +
-    (V.rights.review && section !== 'Проверки' && A.profiles.length
-      ? b(
-          tr('Видеопроверки · ', 'Video reviews · ') + A.profiles.length,
-          'section',
-          'Проверки',
-          'dark',
-        )
-      : '') +
-    '</div><div class="wrap admin">' +
-    tabs
-      .map((k) =>
-        b(tr(k), 'section', k, k === section ? 'selected' : 'outline'),
-      )
-      .join('') +
-    '</div>' +
+    '<div class="stack admin-page">' +
+    adminHeading(A) +
+    adminNav(tabs) +
+    '<div class="stack admin-content">' +
     (body || empty(tr('Здесь пока пусто', 'Nothing here yet'))) +
-    '</div>'
+    '</div></div>'
   )
 }
 function userPanel(p) {
@@ -2640,7 +2677,7 @@ function campaign() {
   )
 }
 let pendingCampaign, quote
-async function click(k, id) {
+async function click(k, id, el) {
   const u = V.me,
     A = V.admin,
     a = ad(id)
@@ -2984,8 +3021,16 @@ async function click(k, id) {
     return billing()
   }
   if (k === 'section') {
+    if (!sections().includes(id)) return
+    const inNav = !!el?.closest('.admin-nav')
     section = id
-    return render()
+    render()
+    if (inNav)
+      (
+        $('.admin-nav > .admin-nav-grid .admin-tab-active') ||
+        $('.admin-more summary')
+      )?.focus({ preventScroll: true })
+    return
   }
   if (k === 'period') {
     period = +id
@@ -3509,7 +3554,7 @@ document.addEventListener('click', async (ev) => {
   }
   el.disabled = true
   try {
-    await click(el.dataset.act, el.dataset.id)
+    await click(el.dataset.act, el.dataset.id, el)
   } catch (err) {
     if (!err.shown) toast(err.message)
   } finally {
@@ -3553,6 +3598,7 @@ if (!demo)
       sending ||
       !V ||
       H.querySelector('.language-picker[open]') ||
+      M.querySelector('.admin-more[open]') ||
       page === 'staffPreview' ||
       (D.open && !thread) ||
       (page === 'admin' && document.querySelector('main form'))
