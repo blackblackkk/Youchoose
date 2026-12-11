@@ -185,7 +185,6 @@ const icons = {
   x: 'M6 6l12 12M6 18 18 6',
   arrow: 'M4 12h16m-6-6 6 6-6 6',
   back: 'M20 12H4m6-6-6 6 6 6',
-  external: 'M13 5h6v6m0-6-9 9m7-1v6H5V7h6',
   clock: 'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 7v5l3 2',
 }
 const ic = (k) =>
@@ -2089,12 +2088,7 @@ function adminHeading(A) {
           '',
           'admin-action dark',
         ) +
-        '<a class="admin-action admin-demo-link" href="/demo" target="_blank" rel="noopener">' +
-        '<span>' +
-        tr('Демо-лента', 'Demo feed') +
-        '</span>' +
-        ic('external') +
-        '</a></div>'
+        '</div>'
       : '') +
     (V.rights.review && section !== 'Проверки' && A.profiles.length
       ? b(
