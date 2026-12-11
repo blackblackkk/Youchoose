@@ -321,6 +321,7 @@ const assets = new Map(
     "avatar.js",
     "style.css",
     "youchoose.jpg",
+    "feed-heart.webp",
     "Manrope_400Regular.woff",
     "Manrope_700Bold.woff",
     "PlayfairDisplay_400Regular.woff",
@@ -361,7 +362,9 @@ http
                   ? "font/woff"
                   : path.endsWith(".txt")
                     ? "text/plain"
-                    : "image/jpeg",
+                    : path.endsWith(".webp")
+                      ? "image/webp"
+                      : "image/jpeg",
           );
           return res.end(assets.get(path));
         }

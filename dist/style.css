@@ -1604,6 +1604,7 @@ legend small {
   right: 6%;
   top: 50%;
   transform: translateY(-50%);
+  filter: drop-shadow(0 8px 10px #0007);
 }
 @media (max-width: 840px) {
   .mast .feed-heart {
