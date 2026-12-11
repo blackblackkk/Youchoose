@@ -106,13 +106,14 @@ export const avatarGroups = [
       },
       {
         key: 'beard',
-        ru: 'Усы и борода',
-        en: 'Facial hair',
+        ru: 'Борода',
+        en: 'Beard',
+        // Keep the original indices so saved avatars retain their other choices.
         options: [
-          choice('Без бороды', 'None'),
-          choice('Щетина', 'Stubble'),
-          choice('Усы', 'Mustache'),
-          choice('Борода', 'Beard'),
+          choice('Без бороды', 'Clean-shaven'),
+          { legacy: true },
+          { legacy: true },
+          choice('Короткая борода', 'Short beard'),
         ],
       },
     ],
@@ -169,7 +170,12 @@ export function avatarRecipe(value) {
     )
   )
     return null
-  return Object.fromEntries(avatarFields.map(({ key }) => [key, value[key]]))
+  return Object.fromEntries(
+    avatarFields.map(({ key, options }) => [
+      key,
+      options[value[key]].legacy ? 0 : value[key],
+    ]),
+  )
 }
 export function defaultAvatar(person) {
   const seed = Array.from(person?.name || '').reduce(
@@ -213,7 +219,7 @@ export function randomAvatar(previous, person, rng = Math.random) {
     tone: pick(range('tone')),
     brow: pick(range('brow')),
     glasses: pick([0, 0, 0, 0, 1, 2]),
-    beard: person?.sex === 'w' ? 0 : pick([0, 0, 0, 1, 1, 2, 3]),
+    beard: person?.sex === 'w' ? 0 : pick([0, 0, 0, 0, 3]),
     clothes,
     backdrop,
   }
@@ -274,7 +280,7 @@ const hairBack = [
   '',
   'M64 66Q75 45 101 48Q141 47 145 79L146 133Q133 144 119 141L79 141Q60 143 54 133Z',
   'M63 70Q74 42 105 45Q139 46 146 77Q147 113 155 150Q156 164 161 173Q145 183 131 171Q111 179 100 172Q77 183 59 172Q51 173 43 167Q54 150 56 119Z',
-  'M84 55C70 43 78 25 96 24C115 20 130 34 121 51Q114 60 103 56Z',
+  'M81 57C71 45 77 27 96 24C115 20 131 34 123 52L119 61Q101 56 81 57Z',
   '',
   '',
 ]
@@ -298,14 +304,6 @@ const glassesFront = [
   '<circle cx="84" cy="104" r="13"/><circle cx="116" cy="104" r="13"/><path d="M97 103Q100 100 103 103"/>',
   '<rect x="70" y="95" width="27" height="19" rx="4"/><rect x="103" y="95" width="27" height="19" rx="4"/><path d="M97 102H103"/>',
 ]
-const stubble = Array.from({ length: 42 }, (_, i) => {
-  const x = 75 + ((i * 13.41) % 50),
-    y = 131 + ((i * 7.61) % 19)
-  return y < 150 - ((x - 100) / 25) ** 2 * 18 &&
-    (y > 135 || Math.abs(x - 100) > 10)
-    ? `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${i % 3 === 0 ? '.83' : '.56'}"/>`
-    : ''
-}).join('')
 export function avatarArt(value, label) {
   const a = avatarRecipe(value)
   if (!a) return ''
@@ -321,16 +319,21 @@ export function avatarArt(value, label) {
     feature = tint(skin, -46)
   const ink = tint(hair, -16),
     browColor = tint(hair, a.tone > 3 ? -34 : -7)
-  const lower =
-    'translate(100 130) scale(' + head.jaw + ' 1) translate(-100 -130)'
   const middle =
-    'translate(100 0) scale(' + head.scale + ' 1) translate(-100 0)'
-  const beard = [
-    '',
-    `<path d="M74 121Q77 140 100 150Q123 140 126 121Q126 143 100 150Q75 145 74 121Z" fill="${ink}" opacity=".21"/><g fill="${ink}" opacity=".62">${stubble}</g>`,
-    `<path d="M84 128Q88 122 96 122Q100 125 104 122Q112 122 116 128Q108 131 100 128Q92 131 84 128Z" fill="${hair}"/>`,
-    `<path d="M72 114Q76 126 84 131L88 128Q94 125 100 126Q106 125 112 128L116 131Q124 126 128 114L128 132Q122 150 100 157Q78 150 72 132Z" fill="${hair}"/><path d="M79 133Q85 146 100 150M120 133Q115 146 106 149" fill="none" stroke="${tint(hair, 25)}" stroke-width="1.2" stroke-linecap="round" opacity=".5"/><path d="M94 133Q100 135 106 132" fill="none" stroke="${tint(skin, -9)}" stroke-width="1.6" stroke-linecap="round"/>`,
-  ][a.beard]
+    'translate(100 ' +
+    [0, -2, 0, 2][a.face] +
+    ') scale(' +
+    head.scale +
+    ' 1) translate(-100 0)'
+  const chin = [151, 145, 149, 161][a.face]
+  const side = [73, 70, 71, 76][a.face]
+  const beard =
+    a.beard === 3
+      ? `<path
+    d="M${side} 119Q${side + 4} 127 85 130Q89 131 93 131Q100 135 107 131Q111 131 115 130Q${196 - side} 127 ${200 - side} 119L${199 - side} ${chin - 15}Q121 ${chin - 4} 100 ${chin}Q79 ${chin - 4} ${side + 1} ${chin - 15}Z"
+    fill="${tint(hair, -7)}"/>
+    <path d="M${side + 6} ${chin - 15}Q88 ${chin - 5} 100 ${chin - 4}" fill="none" stroke="${tint(hair, 32)}" opacity=".22" stroke-width="1.25" stroke-linecap="round"/>`
+      : ''
   return `<svg role="img" aria-label="${aria}" class="avatar avatar-drawn" viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg">
   <path fill="${background}" d="M0 0h200v200H0z"/>
   <circle cx="100" cy="95" r="73" fill="none" stroke="${tint(background, 29)}" stroke-width="1.25"/>
@@ -357,7 +360,7 @@ export function avatarArt(value, label) {
     <circle cx="83" cy="102.7" r=".7" fill="#fff"/><circle cx="115" cy="102.7" r=".7" fill="#fff"/>
   </g>
   <path d="M99 103L97 114Q98 117 103 115M91 127Q99 131 109 126" fill="none" stroke="${feature}" stroke-width="1.6" stroke-linecap="round"/>
-  <g transform="${lower}">${beard}</g>
+  ${beard}
   ${a.glasses ? `<g transform="${middle}" stroke-linecap="round" stroke-linejoin="round"><path d="M65 99L71 101M129 101L135 99" stroke="#424044" stroke-width="1.9"/><g fill="none" stroke="#29282b" stroke-width="2.8">${glassesFront[a.glasses]}</g><g fill="none" stroke="#868387" opacity=".40" stroke-width="1.0" transform="translate(0 -.65)">${glassesFront[a.glasses]}</g></g>` : ''}
   </svg>`
 }

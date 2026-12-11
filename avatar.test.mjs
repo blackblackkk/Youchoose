@@ -65,6 +65,7 @@ for (let i = 0; i < 250; i++) {
   const next = randomAvatar(current, { sex: i % 2 ? 'w' : 'm' }, rng)
   assert.deepEqual(avatarRecipe(next), next)
   assert.notDeepEqual(next, current)
+  assert([0, 3].includes(next.beard))
   assert.match(avatarArt(next, 'Avatar'), /^<svg/)
   assert(!avatarArt(next, 'Avatar').includes('undefined'))
   seen.add(JSON.stringify(next))
@@ -72,15 +73,25 @@ for (let i = 0; i < 250; i++) {
 }
 assert(seen.size > 200)
 for (const { key, options } of avatarFields) {
+  const visible = options.flatMap((option, i) => (option.legacy ? [] : [i]))
   const renders = new Set(
-    options.map((_, option) => avatarArt({ ...base, [key]: option }, 'Avatar')),
+    visible.map((i) => avatarArt({ ...base, [key]: i }, 'Avatar')),
   )
   assert.equal(
     renders.size,
-    options.length,
+    visible.length,
     key + ' choices must render differently',
   )
 }
 console.log(
   'Random avatar generation passed: 250 complete recipes with visible variation',
 )
+
+for (const deprecated of [1, 2]) {
+  const saved = { ...base, hair: 5, beard: deprecated }
+  assert.deepEqual(avatarRecipe(saved), { ...saved, beard: 0 })
+  assert.equal(
+    avatarArt(saved, 'Avatar'),
+    avatarArt({ ...saved, beard: 0 }, 'Avatar'),
+  )
+}

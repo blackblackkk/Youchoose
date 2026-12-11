@@ -394,6 +394,7 @@ function drawAvatarEditor({ resetScroll = false } = {}) {
         '">' +
         field.options
           .map((option, i) => {
+            if (option.legacy) return ''
             const name = avatarLabel(option)
             const attrs =
               ' data-act="avatarChoice" data-id="' +
