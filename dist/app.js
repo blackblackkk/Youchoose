@@ -844,12 +844,20 @@ const respond = (a) =>
     ? b(tr('Открыть чат', 'Open chat'), 'chat', existing(a).id, 'dark')
     : b(tr('Откликнуться ', 'Reply ') + ic('arrow'), 'reply', a.id, 'dark')
 function card(a, readOnly = false) {
-  const preview = readOnly === true
+  const mock = readOnly === 'demo'
+  const preview = readOnly === true || mock
   return (
     '<article class="card"><div class="bar">' +
-    (preview
-      ? author(a.author)
-      : b(author(a.author), 'person', a.id, 'plain') + save(a)) +
+    (mock
+      ? b(author(a.author), 'staffDemoListing', a.id, 'plain') +
+        '<button type="button" class="round demo-card-disabled" disabled aria-label="' +
+        tr('Избранное недоступно в демо', 'Saving is disabled in this demo') +
+        '">' +
+        ic('save') +
+        '</button>'
+      : preview
+        ? author(a.author)
+        : b(author(a.author), 'person', a.id, 'plain') + save(a)) +
     '</div>' +
     '<div class="formats">' +
     a.goals
@@ -857,9 +865,14 @@ function card(a, readOnly = false) {
       .join('') +
     '</div>' +
     '<div>' +
-    (preview
+    (preview && !mock
       ? '<h3>' + e(a.title) + '</h3>'
-      : b('<h3>' + e(a.title) + '</h3>', 'ad', a.id, 'plain')) +
+      : b(
+          '<h3>' + e(a.title) + '</h3>',
+          mock ? 'staffDemoListing' : 'ad',
+          a.id,
+          'plain',
+        )) +
     '<p>' +
     e(a.body) +
     '</p></div><small class="stamp">' +
@@ -869,8 +882,50 @@ function card(a, readOnly = false) {
     (a.city !== a.author.city ? ' · ' + locationText(a) : '') +
     '</small><div class="bar foot">' +
     price(a) +
-    (preview ? '' : respond(a)) +
+    (mock
+      ? '<button type="button" class="dark demo-card-disabled" disabled>' +
+        tr('Откликнуться', 'Reply') +
+        ' ' +
+        ic('arrow') +
+        '</button>'
+      : preview
+        ? ''
+        : respond(a)) +
     '</div></article>'
+  )
+}
+const localDemoFeeds = new Map()
+let staffFeedMode = null
+let staffPreviewDemo = false
+function demoCards(sex) {
+  const view = sex === 'w' ? 'w' : 'm'
+  if (!localDemoFeeds.has(view)) {
+    const { state, viewer } = makeShowcase(view)
+    localDemoFeeds.set(view, snapshot(state, viewer, false).ads)
+  }
+  return localDemoFeeds.get(view)
+}
+function staffDemoBanner(isDemo, action) {
+  return (
+    '<div class="demo-strip staff-demo-strip"><span><strong>' +
+    (isDemo
+      ? tr('Демо', 'Demo') +
+        '</strong> · ' +
+        tr(
+          'Вымышленные объявления, видны только администратору',
+          'Fictional listings, visible only to this admin',
+        )
+      : tr('Рабочая лента', 'Live feed') + '</strong>') +
+    '</span>' +
+    b(
+      isDemo
+        ? tr('Рабочая лента', 'Live feed')
+        : tr('Показать демо', 'Show demo'),
+      action,
+      '',
+      'outline',
+    ) +
+    '</div>'
   )
 }
 let staffPreviewSex = 'm'
@@ -883,7 +938,7 @@ const staffAvatarDrafts = {}
 const staffAvatarPerson = (sex) => ({ name: 'Preview', sex })
 function staffPreview() {
   const view = staffPreviewSex
-  const listing = staffPreviewAds.filter(
+  const listing = (staffPreviewDemo ? demoCards(view) : staffPreviewAds).filter(
     (ad) => !staffPreviewCategory || ad.goals.includes(staffPreviewCategory),
   )
   const choices = [
@@ -922,6 +977,7 @@ function staffPreview() {
         b(tr('Тест аватара', 'Test avatar'), 'staffAvatar', '', 'dark') +
         '</div></div>',
     ) +
+    staffDemoBanner(staffPreviewDemo, 'togglePreviewDemo') +
     '<div class="wrap">' +
     ['', ...formats]
       .map((category) =>
@@ -934,29 +990,23 @@ function staffPreview() {
       )
       .join('') +
     '</div>' +
-    (staffPreviewLoading
+    (!staffPreviewDemo && staffPreviewLoading
       ? '<p role="status">' + tr('Загружаю ленту…', 'Loading feed…') + '</p>'
-      : staffPreviewError
+      : !staffPreviewDemo && staffPreviewError
         ? empty(e(staffPreviewError)) +
           b(tr('Повторить', 'Try again'), 'staffPreviewView', view)
         : listing.length
           ? '<div class="grid">' +
-            listing.map((ad) => card(ad, true)).join('') +
+            listing
+              .map((ad) => card(ad, staffPreviewDemo ? 'demo' : true))
+              .join('') +
             '</div>'
           : empty(
               tr(
                 'В этой ленте пока нет объявлений.',
                 'No listings in this feed yet.',
               ),
-            ) +
-            '<a class="staff-demo-link" href="' +
-            (view === 'w' ? '/demo?woman' : '/demo') +
-            '" target="_blank" rel="noopener">' +
-            tr(
-              'Демо с вымышленными объявлениями',
-              'Demo with fictional listings',
-            ) +
-            '</a>') +
+            )) +
     '</div>'
   )
 }
@@ -970,6 +1020,11 @@ async function loadStaffPreview(sex) {
   if (changed) staffPreviewCategory = ''
   staffPreviewAds = []
   staffPreviewError = ''
+  if (staffPreviewDemo) {
+    staffPreviewLoading = false
+    render()
+    return
+  }
   staffPreviewLoading = true
   render()
   try {
@@ -986,7 +1041,12 @@ async function loadStaffPreview(sex) {
 }
 
 function feed() {
-  if (V.staffAccess && !V.staffProfileReady)
+  const staffHere = V.staffAccess && !demo && page === 'feed'
+  const hasLive = V.ads.some((ad) => ad.owner !== V.me.id)
+  const demoOverlay =
+    staffHere &&
+    (staffFeedMode === 'demo' || (staffFeedMode === null && !hasLive))
+  if (V.staffAccess && !V.staffProfileReady && !demoOverlay)
     return (
       '<div class="narrow stack">' +
       panel(
@@ -999,11 +1059,19 @@ function feed() {
           ) +
           '</p>' +
           b(tr('Заполнить анкету', 'Complete profile'), 'profile', '', 'dark') +
-          b(tr('Панель управления', 'Admin panel'), 'go', 'admin', 'link'),
+          b(tr('Панель управления', 'Admin panel'), 'go', 'admin', 'link') +
+          (staffHere
+            ? b(
+                tr('Показать демо', 'Show demo'),
+                'toggleFeedDemo',
+                '',
+                'outline',
+              )
+            : ''),
       ) +
       '</div>'
     )
-  let list = V.ads.filter(
+  const list = (demoOverlay ? demoCards(V.me.sex) : V.ads).filter(
     (a) =>
       a.owner !== V.me.id &&
       (page !== 'saved' || V.me.saved.includes(a.id)) &&
@@ -1051,7 +1119,9 @@ function feed() {
           ? tr('Вид для мужчин', 'Men’s view')
           : tr('Вид для женщин', 'Women’s view')) +
         '</a></div>'
-      : '') +
+      : staffHere
+        ? staffDemoBanner(demoOverlay, 'toggleFeedDemo')
+        : '') +
     '<div class="tools"><div class="tabs">' +
     ['', ...formats]
       .map((g) =>
@@ -1068,7 +1138,7 @@ function feed() {
       'outline filter',
     ) +
     '</div><div class="grid">' +
-    (list.map(card).join('') ||
+    (list.map((ad) => card(ad, demoOverlay ? 'demo' : false)).join('') ||
       (goal || Object.values(filter).some(Boolean)
         ? empty(
             tr(
@@ -2553,6 +2623,42 @@ async function click(k, id) {
     A = V.admin,
     a = ad(id)
   if (k === 'close') return close()
+  if (k === 'toggleFeedDemo' && V.staffAccess && !demo && page === 'feed') {
+    const shown =
+      staffFeedMode === 'demo' ||
+      (staffFeedMode === null && !V.ads.some((ad) => ad.owner !== V.me.id))
+    staffFeedMode = shown ? 'live' : 'demo'
+    filter = {}
+    goal = ''
+    return render()
+  }
+  if (k === 'togglePreviewDemo' && V.staffAccess && page === 'staffPreview') {
+    staffPreviewDemo = !staffPreviewDemo
+    staffPreviewCategory = ''
+    return staffPreviewDemo ? render() : loadStaffPreview(staffPreviewSex)
+  }
+  if (
+    k === 'staffDemoListing' &&
+    V.staffAccess &&
+    !demo &&
+    ['feed', 'staffPreview'].includes(page)
+  ) {
+    const sample = demoCards(
+      page === 'staffPreview' ? staffPreviewSex : V.me.sex,
+    ).find((item) => item.id === id)
+    if (!sample) return
+    return modal(
+      e(sample.title),
+      '<small>' +
+        tr('Демо · вымышленное объявление', 'Demo · fictional listing') +
+        '</small>' +
+        author(sample.author) +
+        '<p>' +
+        e(sample.body) +
+        '</p>' +
+        price(sample),
+    )
+  }
   if (k === 'openStaffPreview')
     return loadStaffPreview(V.me.sex === 'w' ? 'w' : 'm')
   if (k === 'staffPreviewView') return loadStaffPreview(id)

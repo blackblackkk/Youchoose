@@ -1775,3 +1775,17 @@ dialog.avatar-dialog .avatar-footer button {
     align-items: flex-start;
   }
 }
+
+.staff-demo-strip button {
+  min-height: 36px;
+  padding: 4px 11px;
+  border-radius: 999px;
+  font-size: 13px;
+}
+.staff-preview > .staff-demo-strip {
+  margin-top: 0;
+}
+.demo-card-disabled:disabled {
+  opacity: 0.56;
+  cursor: default;
+}
