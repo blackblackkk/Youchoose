@@ -1,8 +1,7 @@
 import { makeShowcase } from './showcase.js'
 import {
   avatarArt,
-  avatarFields,
-  avatarGroups,
+  avatarGroupsFor,
   avatarRecipe,
   defaultAvatar,
   randomAvatar,
@@ -345,14 +344,21 @@ function welcome(message, action, extra = '') {
     <div class="actions">${action}${extra}</div></div>`
 }
 let avatarDraft, avatarBefore, avatarGroup, staffAvatarTarget
+const avatarEditorPerson = () =>
+  staffAvatarTarget
+    ? staffAvatarPerson(staffAvatarTarget)
+    : V.me.sex
+      ? V.me
+      : V.me.draft || V.me
 const avatarLabel = ({ ru, en }) => tr(ru, en)
 function openAvatar(testSex = null) {
   staffAvatarTarget = testSex
+  const person = avatarEditorPerson()
   avatarBefore = testSex
     ? staffAvatarDrafts[testSex] || defaultAvatar(staffAvatarPerson(testSex))
-    : avatarRecipe(V.me.avatar) || defaultAvatar(V.me.draft || V.me)
+    : avatarRecipe(V.me.avatar, person.sex) || defaultAvatar(person)
   avatarDraft = { ...avatarBefore }
-  avatarGroup = avatarGroups[0].id
+  avatarGroup = avatarGroupsFor(person.sex)[0].id
   modal(
     testSex
       ? tr('Аватар для теста', 'Test avatar')
@@ -381,6 +387,8 @@ function drawAvatarEditor({ resetScroll = false } = {}) {
   const box = scroller?.querySelector('.avatar-scroll-content')
   if (!box) return
   const scrollTop = resetScroll ? 0 : scroller.scrollTop
+  const { sex } = avatarEditorPerson()
+  const avatarGroups = avatarGroupsFor(sex)
   const group = avatarGroups.find((category) => category.id === avatarGroup)
   const pressed = (selected) => ' aria-pressed="' + selected + '"'
   const groups = avatarGroups
@@ -399,6 +407,7 @@ function drawAvatarEditor({ resetScroll = false } = {}) {
     .map((field) => {
       const label = avatarLabel(field)
       const illustrated = ['face', 'hair'].includes(field.key)
+      const current = avatarDraft[field.key] ?? 0
       return (
         '<fieldset class="avatar-field"><legend>' +
         label +
@@ -416,11 +425,12 @@ function drawAvatarEditor({ resetScroll = false } = {}) {
               ':' +
               i +
               '"' +
-              pressed(avatarDraft[field.key] === i)
+              pressed(current === i)
             if (illustrated) {
               const thumb = avatarArt(
                 { ...avatarDraft, [field.key]: i },
                 tr('Аватар', 'Avatar'),
+                sex,
               ).replace('viewBox="0 0 200 200"', 'viewBox="40 19 120 148"')
               return (
                 '<button type="button" class="avatar-choice-picture"' +
@@ -452,7 +462,7 @@ function drawAvatarEditor({ resetScroll = false } = {}) {
         '</div>' +
         (field.options[0].color
           ? '<small class="avatar-tone-name">' +
-            e(avatarLabel(field.options[avatarDraft[field.key]])) +
+            e(avatarLabel(field.options[current])) +
             '</small>'
           : '') +
         '</fieldset>'
@@ -461,7 +471,7 @@ function drawAvatarEditor({ resetScroll = false } = {}) {
     .join('')
   box.innerHTML =
     '<div class="avatar-preview">' +
-    avatarArt(avatarDraft, tr('Аватар', 'Avatar')) +
+    avatarArt(avatarDraft, tr('Аватар', 'Avatar'), sex) +
     '<small>' +
     (staffAvatarTarget
       ? tr('Изменения видны только здесь', 'Changes only apply here')
@@ -486,7 +496,11 @@ function drawAvatarEditor({ resetScroll = false } = {}) {
 }
 
 function avatar(p) {
-  const custom = avatarArt(p?.avatar, tr('Аватар', 'Avatar'))
+  const custom = avatarArt(
+    p?.avatar,
+    tr('Аватар', 'Avatar'),
+    p?.sex ?? p?.draft?.sex,
+  )
   if (custom) return custom
   const seed = Array.from(p?.name || '').reduce(
     (n, c) => n + c.charCodeAt(0),
@@ -973,6 +987,7 @@ function staffPreview() {
         avatarArt(
           staffAvatarDrafts[view] || defaultAvatar(staffAvatarPerson(view)),
           tr('Аватар', 'Avatar'),
+          view,
         ) +
         b(tr('Тест аватара', 'Test avatar'), 'staffAvatar', '', 'dark') +
         '</div></div>',
@@ -2674,7 +2689,10 @@ async function click(k, id) {
   if (k === 'staffAvatar' && page === 'staffPreview' && V.staffAccess)
     return openAvatar(staffPreviewSex)
   if (k === 'editAvatar') return openAvatar()
-  if (k === 'avatarGroup' && avatarGroups.some(({ id: key }) => key === id)) {
+  if (
+    k === 'avatarGroup' &&
+    avatarGroupsFor(avatarEditorPerson().sex).some(({ id: key }) => key === id)
+  ) {
     avatarGroup = id
     drawAvatarEditor({ resetScroll: true })
     $('#avatarEditor [data-act="avatarGroup"][aria-pressed="true"]')?.focus({
@@ -2684,8 +2702,13 @@ async function click(k, id) {
   }
   if (k === 'avatarChoice') {
     const [key, index] = id.split(':')
-    if (!avatarFields.some((field) => field.key === key)) return
-    const next = avatarRecipe({ ...avatarDraft, [key]: Number(index) })
+    const { sex } = avatarEditorPerson()
+    const field = avatarGroupsFor(sex)
+      .flatMap((group) => group.fields)
+      .find((field) => field.key === key)
+    if (!field?.options[Number(index)] || field.options[Number(index)].legacy)
+      return
+    const next = avatarRecipe({ ...avatarDraft, [key]: Number(index) }, sex)
     if (!next) return
     avatarDraft = next
     drawAvatarEditor()
@@ -2695,12 +2718,7 @@ async function click(k, id) {
     return
   }
   if (k === 'avatarRandom') {
-    avatarDraft = randomAvatar(
-      avatarDraft,
-      staffAvatarTarget
-        ? staffAvatarPerson(staffAvatarTarget)
-        : V.me.draft || V.me,
-    )
+    avatarDraft = randomAvatar(avatarDraft, avatarEditorPerson())
     drawAvatarEditor()
     $('#avatarEditor [data-act="avatarRandom"]')?.focus({ preventScroll: true })
     return

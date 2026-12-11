@@ -114,7 +114,7 @@ const publicUser = (u) => {
     created: u.created,
     online: u.last > Date.now() - 300000,
     premium: plus(u),
-    avatar: avatarRecipe(u.avatar) || undefined,
+    avatar: avatarRecipe(u.avatar, p.sex) || undefined,
     profileVerified: videoVerified(u),
   }
 }
@@ -161,6 +161,7 @@ export function previewStaffFeed(s, actor, sex) {
         const {
           name,
           age,
+          sex: authorSex,
           city: authorCity,
           country: authorCountry,
           online,
@@ -180,6 +181,7 @@ export function previewStaffFeed(s, actor, sex) {
           author: {
             name,
             age,
+            sex: authorSex,
             city: authorCity,
             country: authorCountry,
             online,
@@ -255,7 +257,7 @@ export function run(s, u, x, web = true) {
   }
   if (op === 'saveAvatar') {
     check(profileFor(u).name || u.draft, 'Сначала заполните анкету')
-    const recipe = avatarRecipe(x.avatar)
+    const recipe = avatarRecipe(x.avatar, profileFor(u).sex || u.draft?.sex)
     check(recipe, 'Выберите допустимые настройки аватара')
     u.avatar = recipe
   } else if (op === 'saveStaffProfile') {

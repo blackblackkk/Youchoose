@@ -1,5 +1,17 @@
 // Fixed SVG assets and numeric choices; no photos, uploads or user-supplied markup.
 const choice = (ru, en, color) => ({ ru, en, color })
+const lipField = {
+  key: 'lips',
+  ru: 'Цвет губ',
+  en: 'Lip color',
+  options: [
+    choice('Без макияжа', 'No makeup', '#be8c7c'),
+    choice('Розовый нюд', 'Rose nude', '#a76262'),
+    choice('Терракота', 'Terracotta', '#ac503b'),
+    choice('Розовое дерево', 'Rosewood', '#8e4758'),
+    choice('Ягодный', 'Berry', '#7b324a'),
+  ],
+}
 export const avatarGroups = [
   {
     id: 'face',
@@ -149,18 +161,54 @@ export const avatarGroups = [
   },
 ]
 export const avatarFields = avatarGroups.flatMap((group) => group.fields)
+export function avatarGroupsFor(sex) {
+  if (sex !== 'w') return avatarGroups
+  return avatarGroups.map((group) => {
+    if (group.id === 'detail')
+      return {
+        ...group,
+        fields: group.fields.map((field) =>
+          field.key === 'beard' ? lipField : field,
+        ),
+      }
+    if (group.id === 'face')
+      return {
+        ...group,
+        fields: group.fields.map((field) =>
+          field.key === 'face'
+            ? {
+                ...field,
+                options: [
+                  choice('Овал', 'Oval'),
+                  choice('Круг', 'Round'),
+                  choice('Сердце', 'Heart'),
+                  choice('Удлинённое', 'Long'),
+                ],
+              }
+            : field,
+        ),
+      }
+    return group
+  })
+}
 const limits = Object.fromEntries(
   avatarFields.map(({ key, options }) => [key, options.length]),
 )
 const optionsFor = Object.fromEntries(
   avatarFields.map(({ key, options }) => [key, options]),
 )
-export function avatarRecipe(value) {
+export function avatarRecipe(value, sex) {
   if (
     !value ||
     typeof value !== 'object' ||
     Array.isArray(value) ||
-    Object.keys(value).length !== avatarFields.length ||
+    !Object.keys(value).every(
+      (key) => Object.hasOwn(limits, key) || key === 'lips',
+    ) ||
+    (Object.hasOwn(value, 'lips') &&
+      (!Number.isInteger(value.lips) ||
+        value.lips < 0 ||
+        value.lips >= lipField.options.length)) ||
     !avatarFields.every(
       ({ key }) =>
         Object.hasOwn(value, key) &&
@@ -170,12 +218,15 @@ export function avatarRecipe(value) {
     )
   )
     return null
-  return Object.fromEntries(
+  const recipe = Object.fromEntries(
     avatarFields.map(({ key, options }) => [
       key,
       options[value[key]].legacy ? 0 : value[key],
     ]),
   )
+  if (sex === 'w') recipe.beard = 0
+  if (sex !== 'm' && value.lips) recipe.lips = value.lips
+  return recipe
 }
 export function defaultAvatar(person) {
   const seed = Array.from(person?.name || '').reduce(
@@ -223,7 +274,15 @@ export function randomAvatar(previous, person, rng = Math.random) {
     clothes,
     backdrop,
   }
-  if (previous && avatarFields.every(({ key }) => previous[key] === next[key]))
+  if (person?.sex === 'w') {
+    const lips = pick([0, 0, 0, 1, 1, 2, 3, 4])
+    if (lips) next.lips = lips
+  }
+  if (
+    previous &&
+    avatarFields.every(({ key }) => previous[key] === next[key]) &&
+    (previous.lips || 0) === (next.lips || 0)
+  )
     next.face = (next.face + 1) % limits.face
   return next
 }
@@ -262,6 +321,33 @@ const heads = [
     ears: 69,
     scale: 0.93,
     jaw: 0.91,
+  },
+]
+// Independently drawn jawlines, rather than a scaled copy of the other style.
+const feminineHeads = [
+  {
+    path: 'M66 85C66 62 81 49 100 49C119 49 134 62 134 85C134 103 131 115 126 125C120 137 108 148 100 149C92 148 80 137 74 125C69 115 66 103 66 85Z',
+    ears: 68,
+    scale: 1,
+    offset: 0,
+  },
+  {
+    path: 'M64 87C64 63 81 50 100 50C119 50 136 63 136 87C140 105 136 120 127 129C119 138 110 142 100 143C90 142 81 138 73 129C64 120 60 105 64 87Z',
+    ears: 65,
+    scale: 1.07,
+    offset: -2,
+  },
+  {
+    path: 'M63 84C64 61 80 47 100 47C120 47 136 61 137 84C138 102 132 115 124 126C116 137 109 147 100 151C91 147 84 137 76 126C68 115 62 102 63 84Z',
+    ears: 66,
+    scale: 1.04,
+    offset: 0,
+  },
+  {
+    path: 'M69 84C69 58 82 44 100 44C118 44 131 58 131 84C131 106 129 125 122 138C117 149 108 158 100 160C92 158 83 149 78 138C71 125 69 106 69 84Z',
+    ears: 70,
+    scale: 0.94,
+    offset: 2,
   },
 ]
 const hairFront = [
@@ -304,12 +390,13 @@ const glassesFront = [
   '<circle cx="84" cy="104" r="13"/><circle cx="116" cy="104" r="13"/><path d="M97 103Q100 100 103 103"/>',
   '<rect x="70" y="95" width="27" height="19" rx="4"/><rect x="103" y="95" width="27" height="19" rx="4"/><path d="M97 102H103"/>',
 ]
-export function avatarArt(value, label) {
-  const a = avatarRecipe(value)
+export function avatarArt(value, label, sex) {
+  const a = avatarRecipe(value, sex)
   if (!a) return ''
   const aria = label === 'Avatar' ? 'Avatar' : 'Аватар'
   const color = (key) => optionsFor[key][a[key]].color
-  const head = heads[a.face]
+  const feminine = sex === 'w'
+  const head = (feminine ? feminineHeads : heads)[a.face]
   const skin = color('skin'),
     hair = color('tone'),
     iris = color('eyes')
@@ -321,14 +408,25 @@ export function avatarArt(value, label) {
     browColor = tint(hair, a.tone > 3 ? -34 : -7)
   const middle =
     'translate(100 ' +
-    [0, -2, 0, 2][a.face] +
+    (head.offset ?? [0, -2, 0, 2][a.face]) +
     ') scale(' +
     head.scale +
     ' 1) translate(-100 0)'
+  const neck = feminine
+    ? 'M87 136H113L115 157Q117 160 123 161Q100 182 77 161Q83 160 85 157Z'
+    : 'M83 136H117L119 157Q122 160 129 162Q100 185 71 162Q78 160 81 157Z'
+  const neckShadow = feminine
+    ? 'M87 136H113L114 154Q100 161 86 153Z'
+    : 'M83 136H117L118 154Q100 161 82 153Z'
+  const mouth = feminine
+    ? `<path d="M90 127Q95 124 98 125L100 126L102 125Q105 124 110 127Q105 131 100 131Q95 131 90 127Z"
+        fill="${a.lips ? lipField.options[a.lips].color : feature}" opacity="${a.lips ? '.9' : '.46'}"/>
+      <path d="M90 127Q100 129.5 110 127" fill="none" stroke="${feature}" opacity=".72" stroke-width=".8" stroke-linecap="round"/>`
+    : `<path d="M91 127Q99 131 109 126" fill="none" stroke="${feature}" stroke-width="1.6" stroke-linecap="round"/>`
   const chin = [151, 145, 149, 161][a.face]
   const side = [73, 70, 71, 76][a.face]
   const beard =
-    a.beard === 3
+    !feminine && a.beard === 3
       ? `<path
     d="M${side} 119Q${side + 4} 127 85 130Q89 131 93 131Q100 135 107 131Q111 131 115 130Q${196 - side} 127 ${200 - side} 119L${199 - side} ${chin - 15}Q121 ${chin - 4} 100 ${chin}Q79 ${chin - 4} ${side + 1} ${chin - 15}Z"
     fill="${tint(hair, -7)}"/>
@@ -341,8 +439,8 @@ export function avatarArt(value, label) {
   <path fill="${tint(hair, -11)}" d="${hairBack[a.hair]}"/>
   <path fill="${cloth}" d="M15 213Q17 184 40 170L74 157H126L160 170Q183 184 185 213Z"/>
   <path fill="${tint(cloth, -17)}" d="M100 178Q126 169 126 158L152 166Q147 198 139 213H66Q59 196 51 166L74 158Q76 170 100 178Z"/>
-  <path fill="${skin}" d="M83 136H117L119 157Q122 160 129 162Q100 185 71 162Q78 160 81 157Z"/>
-  <path fill="${shadow}" opacity=".55" d="M83 136H117L118 154Q100 161 82 153Z"/>
+  <path fill="${skin}" d="${neck}"/>
+  <path fill="${shadow}" opacity=".55" d="${neckShadow}"/>
   <ellipse cx="${head.ears}" cy="106" rx="6.8" ry="10.9" fill="${skin}"/>
   <ellipse cx="${200 - head.ears}" cy="106" rx="6.8" ry="10.9" fill="${shadow}"/>
   <ellipse cx="${head.ears - 2}" cy="107" rx="2.1" ry="5.1" fill="${shadow}" opacity=".65"/>
@@ -352,14 +450,15 @@ export function avatarArt(value, label) {
   <path fill="${hair}" opacity="${a.hair === 6 ? '.53' : '1'}" d="${hairFront[a.hair]}"/>
   ${a.hair !== 7 ? `<path d="${hairLines[a.hair]}" stroke="${tint(hair, 33)}" stroke-width="${a.hair === 6 ? '1.1' : '1.8'}" stroke-linecap="round" fill="none" opacity=".56"/>` : ''}
   <g transform="${middle}">
-    <path d="${brows[a.brow]}" stroke="${browColor}" stroke-width="${[2.2, 2.7, 3.8][a.brow]}" fill="none" stroke-linecap="round"/>
+    <path d="${brows[a.brow]}" stroke="${browColor}" stroke-width="${(feminine ? [1.75, 2.2, 2.9] : [2.2, 2.7, 3.8])[a.brow]}" fill="none" stroke-linecap="round"/>
     <path d="M76 104Q84 98 92 104Q84 109 76 104ZM108 104Q116 98 124 104Q116 109 108 104Z" fill="#f3ece7"/>
     <circle cx="84" cy="103.6" r="3.6" fill="${iris}"/><circle cx="116" cy="103.6" r="3.6" fill="${iris}"/>
     <circle cx="84" cy="103.7" r="1.5" fill="#211e21"/><circle cx="116" cy="103.7" r="1.5" fill="#211e21"/>
     <path d="M76 103.5Q84 98 92 103.5M108 103.5Q116 98 124 103.5" stroke="${ink}" stroke-width="1.25" fill="none" stroke-linecap="round"/>
     <circle cx="83" cy="102.7" r=".7" fill="#fff"/><circle cx="115" cy="102.7" r=".7" fill="#fff"/>
   </g>
-  <path d="M99 103L97 114Q98 117 103 115M91 127Q99 131 109 126" fill="none" stroke="${feature}" stroke-width="1.6" stroke-linecap="round"/>
+  <path d="${feminine ? 'M99.5 104L98 113Q98 115.5 102.5 114.5' : 'M99 103L97 114Q98 117 103 115'}" fill="none" stroke="${feature}" stroke-width="${feminine ? '1.25' : '1.6'}" stroke-linecap="round"/>
+  ${mouth}
   ${beard}
   ${a.glasses ? `<g transform="${middle}" stroke-linecap="round" stroke-linejoin="round"><path d="M65 99L71 101M129 101L135 99" stroke="#424044" stroke-width="1.9"/><g fill="none" stroke="#29282b" stroke-width="2.8">${glassesFront[a.glasses]}</g><g fill="none" stroke="#868387" opacity=".40" stroke-width="1.0" transform="translate(0 -.65)">${glassesFront[a.glasses]}</g></g>` : ''}
   </svg>`

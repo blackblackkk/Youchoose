@@ -3,6 +3,7 @@ import {
   avatarArt,
   avatarFields,
   avatarGroups,
+  avatarGroupsFor,
   avatarRecipe,
   defaultAvatar,
   randomAvatar,
@@ -95,3 +96,68 @@ for (const deprecated of [1, 2]) {
     avatarArt({ ...saved, beard: 0 }, 'Avatar'),
   )
 }
+
+for (const sex of ['m', 'w']) {
+  const groups = avatarGroupsFor(sex)
+  const details = groups.find(({ id }) => id === 'detail').fields
+  assert.equal(
+    details.some(({ key }) => key === 'beard'),
+    sex === 'm',
+  )
+  assert.equal(
+    details.some(({ key }) => key === 'lips'),
+    sex === 'w',
+  )
+}
+for (const face of [0, 1, 2, 3]) {
+  const a = { ...base, face, hair: 7 }
+  const silhouette = (sex) =>
+    [
+      ...avatarArt(a, 'Avatar', sex).matchAll(
+        /<path fill="[^"]+" d="(M6[^"]+)"/g,
+      ),
+    ]
+      .map((match) => match[1])
+      .join('')
+  assert.notEqual(silhouette('m'), silhouette('w'))
+}
+assert.deepEqual(avatarRecipe(base, 'w'), base)
+assert.deepEqual(avatarRecipe({ ...base, beard: 3, lips: 4 }, 'w'), {
+  ...base,
+  lips: 4,
+})
+assert.deepEqual(avatarRecipe({ ...base, lips: 0 }, 'w'), base)
+assert.deepEqual(avatarRecipe({ ...base, lips: 4 }, 'm'), base)
+for (const lips of [-1, 5, '2', '"><script>'])
+  assert.equal(avatarRecipe({ ...base, lips }, 'w'), null)
+const lipColors = avatarGroupsFor('w')
+  .find(({ id }) => id === 'detail')
+  .fields.find(({ key }) => key === 'lips').options
+const looks = lipColors.map((_, lips) =>
+  avatarArt({ ...base, lips }, 'Avatar', 'w'),
+)
+assert.equal(new Set(looks).size, lipColors.length)
+assert.equal(avatarArt({ ...base, beard: 3 }, 'Avatar', 'w'), looks[0])
+assert.equal(
+  avatarArt({ ...base, lips: 4 }, 'Avatar', 'm'),
+  avatarArt(base, 'Avatar', 'm'),
+)
+run(store, member, {
+  op: 'saveAvatar',
+  avatar: { ...selected, lips: 2, beard: 3 },
+})
+assert.deepEqual(snapshot(store, member, false).me.avatar, {
+  ...selected,
+  lips: 2,
+})
+assert.equal(snapshot(store, reviewer, false).admin.profiles[0].avatar.lips, 2)
+for (let i = 0; i < 80; i++) {
+  for (const sex of ['m', 'w']) {
+    const next = randomAvatar(base, { sex }, rng)
+    assert.deepEqual(avatarRecipe(next, sex), next)
+    assert(!avatarArt(next, 'Avatar', sex).includes('undefined'))
+  }
+}
+console.log(
+  'Separate head silhouettes, lip palette, profile and legacy compatibility passed',
+)
