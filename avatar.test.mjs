@@ -214,3 +214,43 @@ const beardContours = [0, 1, 2, 3].map((face) => {
 })
 assert(beardContours.every(Boolean))
 assert.equal(new Set(beardContours).size, 4)
+
+const { portraitLooks } = await import('./dist/avatar.js')
+for (const sex of ['m', 'w']) {
+  const looks = portraitLooks(sex)
+  assert.equal(looks.length, 8)
+  const designs = new Set()
+  for (const { recipe } of looks) {
+    assert.deepEqual(avatarRecipe(recipe, sex), recipe)
+    const art = avatarArt(recipe, 'Avatar', sex)
+    assert(!/NaN|undefined|<script/.test(art))
+    designs.add(art)
+  }
+  assert.equal(designs.size, 8)
+  for (const key of ['gaze', 'smile', 'marks', 'jewels', 'collar']) {
+    const field = avatarFields.find((f) => f.key === key)
+    for (const bad of [null, 1.2, '0', -1, field.options.length])
+      assert.equal(avatarRecipe({ ...base, [key]: bad }, sex), null)
+    assert.deepEqual(avatarRecipe({ ...base, [key]: 0 }, sex), base)
+  }
+}
+const styled = {
+  ...selected,
+  gaze: 1,
+  marks: 1,
+  collar: 2,
+  smile: 1,
+  jewels: 2,
+  hair: 10,
+  tone: 7,
+  backdrop: 5,
+}
+run(store, member, { op: 'saveAvatar', avatar: styled })
+assert.deepEqual(snapshot(store, member, false).me.avatar, styled)
+assert.deepEqual(
+  snapshot(store, reviewer, false).admin.profiles[0].avatar,
+  styled,
+)
+console.log(
+  '16 portrait presets, optional traits and saved customization passed',
+)

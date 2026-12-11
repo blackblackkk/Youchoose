@@ -5,6 +5,7 @@ import {
   avatarRecipe,
   defaultAvatar,
   randomAvatar,
+  portraitLooks,
 } from './avatar.js'
 import {
   fresh,
@@ -345,6 +346,17 @@ function welcome(message, action, extra = '') {
     <div class="actions">${action}${extra}</div></div>`
 }
 let avatarDraft, avatarBefore, avatarGroup, staffAvatarTarget
+let avatarHistory = []
+let portraitId = 0
+// IDs must be unique when two portraits with different gradients share a page.
+const portrait = (recipe, sex) =>
+  avatarArt(recipe, tr('Аватар', 'Avatar'), sex, ++portraitId)
+function setPortrait(next) {
+  if (JSON.stringify(avatarDraft) === JSON.stringify(next)) return
+  avatarHistory.push(avatarDraft)
+  if (avatarHistory.length > 40) avatarHistory.shift()
+  avatarDraft = next
+}
 const avatarEditorPerson = () =>
   staffAvatarTarget
     ? staffAvatarPerson(staffAvatarTarget)
@@ -359,13 +371,14 @@ function openAvatar(testSex = null) {
     ? staffAvatarDrafts[testSex] || defaultAvatar(staffAvatarPerson(testSex))
     : avatarRecipe(V.me.avatar, person.sex) || defaultAvatar(person)
   avatarDraft = { ...avatarBefore }
-  avatarGroup = avatarGroupsFor(person.sex)[0].id
+  avatarHistory = []
+  avatarGroup = 'looks'
   modal(
     testSex
       ? tr('Аватар для теста', 'Test avatar')
       : tr('Редактор аватара', 'Avatar editor'),
     '<div id="avatarEditor" class="avatar-editor">' +
-      '<div class="avatar-scroll" role="region" tabindex="0" aria-label="' +
+      '<div class="avatar-stage"></div><div class="avatar-scroll" role="region" tabindex="0" aria-label="' +
       tr('Настройки аватара', 'Avatar options') +
       '"><div class="avatar-scroll-content stack"></div></div>' +
       '<div class="avatar-footer">' +
@@ -389,7 +402,12 @@ function drawAvatarEditor({ resetScroll = false } = {}) {
   if (!box) return
   const scrollTop = resetScroll ? 0 : scroller.scrollTop
   const { sex } = avatarEditorPerson()
-  const avatarGroups = avatarGroupsFor(sex)
+  const avatarGroups = [
+    { id: 'looks', ru: 'Идеи', en: 'Looks', fields: [] },
+    ...avatarGroupsFor(sex).map((g) =>
+      g.id === 'style' ? { ...g, ru: 'Стиль', en: 'Style' } : g,
+    ),
+  ]
   const group = avatarGroups.find((category) => category.id === avatarGroup)
   const pressed = (selected) => ' aria-pressed="' + selected + '"'
   const groups = avatarGroups
@@ -404,129 +422,152 @@ function drawAvatarEditor({ resetScroll = false } = {}) {
         '</button>',
     )
     .join('')
-  const fields = group.fields
-    .map((field) => {
-      const label = avatarLabel(field)
-      const illustrated = ['face', 'hair', 'beard'].includes(field.key)
-      const current = avatarDraft[field.key] ?? 0
-      return (
-        '<fieldset class="avatar-field"><legend>' +
-        label +
-        '</legend>' +
-        '<div class="avatar-options' +
-        (illustrated ? ' avatar-options-pictures' : '') +
-        '">' +
-        field.options
-          .map((option, i) => {
-            if (option.legacy) return ''
-            const name = avatarLabel(option)
-            const attrs =
-              ' data-act="avatarChoice" data-id="' +
-              field.key +
-              ':' +
+  const fields =
+    group.id === 'looks'
+      ? '<div class="portrait-intro"><strong>' +
+        tr('Готовые образы', 'Choose a look') +
+        '</strong><small>' +
+        tr('Любую деталь можно изменить', 'Customize every detail') +
+        '</small></div><div class="portrait-grid">' +
+        portraitLooks(sex)
+          .map(({ recipe, ru, en }, i) => {
+            const selected =
+              JSON.stringify(recipe) === JSON.stringify(avatarDraft)
+            return (
+              '<button type="button" class="portrait-tile" data-act="avatarLook" data-id="' +
               i +
               '"' +
-              pressed(current === i)
-            if (illustrated) {
-              const thumb = avatarArt(
-                { ...avatarDraft, [field.key]: i },
-                tr('Аватар', 'Avatar'),
-                sex,
-              ).replace('viewBox="0 0 200 200"', 'viewBox="40 19 120 148"')
-              return (
-                '<button type="button" class="avatar-choice-picture"' +
-                attrs +
-                '><span class="avatar-choice-art" aria-hidden="true">' +
-                thumb +
-                '</span><span>' +
-                e(name) +
-                '</span></button>'
-              )
-            }
-            return option.color
-              ? '<button type="button" class="avatar-swatch" aria-label="' +
-                  e(name) +
-                  '" title="' +
-                  e(name) +
-                  '"' +
-                  attrs +
-                  '><i style="--swatch:' +
-                  option.color +
-                  '"></i></button>'
-              : '<button type="button" class="avatar-chip"' +
-                  attrs +
-                  '>' +
-                  e(name) +
-                  '</button>'
+              pressed(selected) +
+              '>' +
+              portrait(recipe, sex) +
+              '<span>' +
+              tr(ru, en) +
+              '</span></button>'
+            )
           })
           .join('') +
-        '</div>' +
-        (field.options[0].color
-          ? '<small class="avatar-tone-name">' +
-            e(avatarLabel(field.options[current])) +
-            '</small>'
-          : '') +
-        '</fieldset>'
-      )
-    })
-    .join('')
-  box.innerHTML =
-    '<div class="avatar-preview">' +
-    avatarArt(avatarDraft, tr('Аватар', 'Avatar'), sex) +
-    '<small>' +
-    (staffAvatarTarget
-      ? tr('Изменения видны только здесь', 'Changes only apply here')
-      : tr('Так вас увидят в приложении', 'How you will appear in the app')) +
-    '</small>' +
+        '</div>'
+      : group.fields
+          .map((field) => {
+            const label = avatarLabel(field)
+            const illustrated = [
+              'face',
+              'hair',
+              'beard',
+              'collar',
+              'glasses',
+              'jewels',
+            ].includes(field.key)
+            const current = avatarDraft[field.key] ?? 0
+            return (
+              '<fieldset class="avatar-field"><legend>' +
+              label +
+              '</legend>' +
+              '<div class="avatar-options' +
+              (illustrated
+                ? ' avatar-options-pictures avatar-' + field.key
+                : '') +
+              '">' +
+              field.options
+                .map((option, i) => {
+                  if (option.legacy) return ''
+                  const name = avatarLabel(option)
+                  const attrs =
+                    ' data-act="avatarChoice" data-id="' +
+                    field.key +
+                    ':' +
+                    i +
+                    '"' +
+                    pressed(current === i)
+                  if (illustrated) {
+                    const thumb = portrait(
+                      { ...avatarDraft, [field.key]: i },
+                      sex,
+                    ).replace(
+                      'viewBox="0 0 200 200"',
+                      field.key === 'collar'
+                        ? 'viewBox="24 56 152 152"'
+                        : 'viewBox="26 15 148 156"',
+                    )
+                    return (
+                      '<button type="button" class="avatar-choice-picture"' +
+                      attrs +
+                      '><span class="avatar-choice-art" aria-hidden="true">' +
+                      thumb +
+                      '</span><span>' +
+                      e(name) +
+                      '</span></button>'
+                    )
+                  }
+                  return option.color
+                    ? '<button type="button" class="avatar-swatch" aria-label="' +
+                        e(name) +
+                        '" title="' +
+                        e(name) +
+                        '"' +
+                        attrs +
+                        '><i style="--swatch:' +
+                        option.color +
+                        '"></i></button>'
+                    : '<button type="button" class="avatar-chip"' +
+                        attrs +
+                        '>' +
+                        e(name) +
+                        '</button>'
+                })
+                .join('') +
+              '</div>' +
+              (field.options[0].color
+                ? '<small class="avatar-tone-name">' +
+                  e(avatarLabel(field.options[current])) +
+                  '</small>'
+                : '') +
+              '</fieldset>'
+            )
+          })
+          .join('')
+  $('#avatarEditor .avatar-stage').innerHTML =
+    '<div class="avatar-preview"><div class="portrait-frame">' +
+    portrait(avatarDraft, sex) +
+    '</div><div class="portrait-tools">' +
+    '<button type="button" data-act="avatarUndo" ' +
+    (!avatarHistory.length ? 'disabled' : '') +
+    '><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M8 4 3 9l5 5M3 9h11a6 6 0 1 1 0 12h-2"/></svg><span>' +
+    tr('Назад', 'Undo') +
+    '</span></button>' +
     b(
-      ic('sparkle') + tr('Случайный образ', 'Randomize'),
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h3c6 0 6 12 12 12h3m-3-3 3 3-3 3M3 18h3q2 0 4-3m4-6q2-3 4-3h3m-3-3 3 3-3 3"/></svg><span>' +
+        tr('Случайно', 'Shuffle') +
+        '</span>',
       'avatarRandom',
       '',
-      'avatar-random outline',
+      'avatar-random',
     ) +
-    '</div>' +
+    '</div></div>' +
+    (staffAvatarTarget || showcase
+      ? '<small>' +
+        tr('Только для предпросмотра', 'Only for this preview') +
+        '</small>'
+      : '') +
     '<div class="avatar-tabs" role="group" aria-label="' +
     tr('Разделы редактора', 'Editor categories') +
     '">' +
     groups +
-    '</div>' +
-    '<div class="avatar-controls">' +
-    fields +
     '</div>'
+  box.innerHTML = '<div class="avatar-controls">' + fields + '</div>'
   scroller.scrollTop = scrollTop
 }
 
 function avatar(p) {
-  const custom = avatarArt(
-    p?.avatar,
-    tr('Аватар', 'Avatar'),
-    p?.sex ?? p?.draft?.sex,
-  )
-  if (custom) return custom
-  const seed = Array.from(p?.name || '').reduce(
-    (n, c) => n + c.charCodeAt(0),
-    0,
-  )
-  const [bg, ink] = [
-    ['#e2e2e2', '#3e3e3e'],
-    ['#d1d1d1', '#434343'],
-    ['#e8e8e8', '#505050'],
-    ['#bdbdbd', '#343434'],
-    ['#f0f0f0', '#5e5e5e'],
-  ][seed % 5]
-  const female = p?.sex === 'w'
-  const hair = female
-    ? [
-        'M23 27C4 22 12 0 28 9L35 17Z',
-        'M22 28Q5 40 11 67L36 58Z',
-        'M28 17Q6 21 16 53T3 73L39 66Z',
-      ][seed % 3]
-    : 'M22 39Q14 19 29 13Q39 8 50 11L60 9Q62 20 54 24Z'
-  return `<svg class="avatar" viewBox="0 0 80 80" aria-label="${tr('Аватар', 'Avatar')}" style="background:${bg}"><g fill="${ink}" transform="${seed % 2 ? 'translate(80 0) scale(-1 1)' : ''}">
- <path d="${hair}"/><path d="M4 81C6 66 23 64 29 54L30 45C9 25 29 4 47 13Q57 17 56 31L60 38L56 40L55 43L53 44L55 45L53 51Q52 53 44 51L44 58Q48 62 59 66Q71 70 76 81Z"/>
- <path stroke="${bg}" stroke-width="1.2" fill="none" d="M44 51Q38 49 35 44M50 32l4 1M21 62Q29 68 45 60"/>
- ${female ? '<circle cx="34" cy="39" r="2" fill="#f4f4f4"/><path fill="#f4f4f4" d="M34 41l1.5 6-1.5 2-1.5-2Z"/>' : ''}
- </g></svg>`
+  const person = p?.sex ? p : p?.draft
+  const saved = avatarRecipe(p?.avatar, person?.sex)
+  if (saved) return portrait(saved, person?.sex)
+  if (person?.sex)
+    return portrait(defaultAvatar(person), person.sex).replace(
+      'avatar-drawn',
+      'avatar-drawn avatar-placeholder',
+    )
+  return '<span class="avatar account-placeholder">' + ic('me') + '</span>'
 }
 const params = new URLSearchParams(location.search)
 const showcase = demo && location.pathname === '/demo'
@@ -607,6 +648,7 @@ function seed() {
       )[i],
       age: 24 + ((i * 3) % 14),
       sex: i < 6 ? 'w' : 'm',
+      avatar: portraitLooks(i < 6 ? 'w' : 'm')[j].recipe,
       city,
       country,
       bio: 'Люблю искусство, новые города и интересных собеседников.',
@@ -1023,9 +1065,8 @@ function staffPreview() {
           'Read only. Your profile and listings stay unchanged.',
         ) +
         '</small></div><div class="staff-avatar-sample">' +
-        avatarArt(
+        portrait(
           staffAvatarDrafts[view] || defaultAvatar(staffAvatarPerson(view)),
-          tr('Аватар', 'Avatar'),
           view,
         ) +
         b(tr('Тест аватара', 'Test avatar'), 'staffAvatar', '', 'dark') +
@@ -1179,7 +1220,14 @@ function feed() {
     '<div class="tools"><div class="tabs">' +
     ['', ...formats]
       .map((g) =>
-        b(tr(g) || tr('Все', 'All'), 'goal', g, g === goal ? 'selected' : ''),
+        b(
+          g
+            ? tr(g, g === formats[0] ? 'One-time' : 'Ongoing')
+            : tr('Все', 'All'),
+          'goal',
+          g,
+          g === goal ? 'selected' : '',
+        ),
       )
       .join('') +
     '</div>' +
@@ -1393,7 +1441,10 @@ const profileAvatarButton = () =>
       '<span><strong>' +
       tr('Изменить аватар', 'Edit avatar') +
       '</strong><small>' +
-      tr('Лицо, причёска и стиль', 'Face, hair and style') +
+      tr(
+        'Готовые образы и свои настройки',
+        'Choose a look or create your own',
+      ) +
       '</small></span><span class="profile-avatar-edit-arrow">' +
       ic('arrow') +
       '</span>',
@@ -1458,8 +1509,12 @@ function profile() {
                       'Complete your profile and record a five-second video to get started. Adults only.',
                     ),
                     pending: tr(
-                      'Анкета на проверке.',
-                      'Your profile is under review.',
+                      u.sex === 'm'
+                        ? 'Анкета на проверке. Оплата на сайте станет доступна после одобрения.'
+                        : 'Анкета на проверке.',
+                      u.sex === 'm'
+                        ? 'Profile under review. Website checkout unlocks after approval.'
+                        : 'Your profile is under review.',
                     ),
                     rejected: tr(u.reason),
                     approved: V.access
@@ -1467,10 +1522,10 @@ function profile() {
                       : tr(
                           V.paymentReviewPending
                             ? 'Платёж или заявка на доступ ждёт проверки администратора.'
-                            : 'Анкета подтверждена. Для входа нужен основной доступ.',
+                            : 'Анкета подтверждена. Чтобы открыть ленту, оформите основной доступ на сайте YouChoose.',
                           V.paymentReviewPending
                             ? 'An administrator is reviewing your payment or access request.'
-                            : 'Your profile is approved. Basic access is required.',
+                            : 'Profile approved. Activate basic access on the YouChoose website to open the feed.',
                         ),
                   }[u.status],
             ) +
@@ -1490,7 +1545,9 @@ function profile() {
                     : tr('Создать анкету', 'Create profile'),
                   'profile',
                   '',
-                  u.draft ? '' : 'dark',
+                  u.draft || (!V.access && u.status === 'approved')
+                    ? ''
+                    : 'dark',
                 )
               : b(tr('Обновить статус', 'Refresh status'), 'refresh')) +
             (u.status === 'approved'
@@ -1518,9 +1575,15 @@ function profile() {
                         '',
                         'gold',
                       )
-                    : '<a class="gold" href="/subscribe">' +
-                      tr('Тарифы и оплата', 'Plans and payments') +
-                      '</a>'
+                    : V.paymentReviewPending && !V.access
+                      ? b(tr('Обновить статус', 'Refresh status'), 'refresh')
+                      : '<a class="' +
+                        (V.access ? 'gold' : 'dark') +
+                        '" href="/subscribe">' +
+                        (V.access
+                          ? tr('Тарифы и оплата', 'Plans and payments')
+                          : tr('Перейти к оплате', 'Continue to checkout')) +
+                        '</a>'
                   : '')
               : '') +
             (u.role !== 'user'
@@ -1997,8 +2060,16 @@ function verification() {
             )
           : '') +
         tr(
-          '<small>Видео увидит только модератор. После проверки запись удалится из рабочей базы. Лента откроется после одобрения анкеты.</small>',
-          '<small>Only moderators can view your video. It is deleted from the active database after review. The feed becomes available once your profile is approved.</small>',
+          '<small>Видео увидит только модератор. После проверки запись удалится из рабочей базы. ' +
+            (u.sex === 'm'
+              ? 'Оплата на сайте доступна после одобрения анкеты.'
+              : 'После одобрения откроется лента.') +
+            '</small>',
+          '<small>Only moderators can see the video. It is deleted from the active database after review. ' +
+            (u.sex === 'm'
+              ? 'Website checkout unlocks after approval.'
+              : 'The feed opens after approval.') +
+            '</small>',
         ) +
         tick(
           'consent',
@@ -2414,9 +2485,11 @@ function admin() {
         )
         .map((p) =>
           panel(
-            '<div class="bar"><strong>' +
+            '<div class="bar"><div class="person">' +
+              avatar(p) +
+              '<strong>' +
               e(p.name || p.uid) +
-              '</strong>' +
+              '</strong></div>' +
               b(tr('Открыть', 'Open'), 'user', p.id) +
               '</div><small>' +
               p.uid +
@@ -2428,7 +2501,8 @@ function admin() {
               (p.last
                 ? time(p.last)
                 : tr('Нет активности', 'No recent activity')) +
-              '</small>',
+              '</small>' +
+              reviewShortcut(p),
           ),
         )
         .join('')
@@ -2584,17 +2658,34 @@ function admin() {
     '</div></div>'
   )
 }
+function reviewShortcut(p) {
+  if (!V.rights.review || p.status !== 'pending') return ''
+  if (p.id === V.me.id)
+    return (
+      '<small>' +
+      tr(
+        'Вашу анкету проверяет другой модератор.',
+        'Another moderator must review your profile.',
+      ) +
+      '</small>'
+    )
+  return b(
+    ic('camera') + tr('Открыть видеокружок', 'Open verification video'),
+    'verify',
+    p.id,
+    'dark',
+  )
+}
 function userPanel(p) {
   const R = V.rights,
     id = p.id
   modal(
     e(p.name || p.uid),
-    '<small>Telegram ' +
+    reviewShortcut(p) +
+      '<small>Telegram ' +
       p.uid +
-      ' · @' +
-      e(p.username) +
-      ' · ' +
-      locationText(p) +
+      (p.username ? ' · @' + e(p.username) : '') +
+      (p.city ? ' · ' + locationText(p) : '') +
       tr('<br>Регистрация ', '<br>Registration ') +
       date(p.created) +
       tr(' · Активность ', ' · Activity ') +
@@ -2830,13 +2921,32 @@ async function click(k, id, el) {
   if (k === 'editAvatar') return openAvatar()
   if (
     k === 'avatarGroup' &&
-    avatarGroupsFor(avatarEditorPerson().sex).some(({ id: key }) => key === id)
+    (id === 'looks' ||
+      avatarGroupsFor(avatarEditorPerson().sex).some(
+        ({ id: key }) => key === id,
+      ))
   ) {
     avatarGroup = id
     drawAvatarEditor({ resetScroll: true })
     $('#avatarEditor [data-act="avatarGroup"][aria-pressed="true"]')?.focus({
       preventScroll: true,
     })
+    return
+  }
+  if (k === 'avatarLook') {
+    const look = portraitLooks(avatarEditorPerson().sex)[Number(id)]
+    if (!look) return
+    setPortrait(look.recipe)
+    drawAvatarEditor()
+    $('#avatarEditor [data-act="avatarLook"][aria-pressed="true"]')?.focus({
+      preventScroll: true,
+    })
+    return
+  }
+  if (k === 'avatarUndo' && avatarHistory.length) {
+    avatarDraft = avatarHistory.pop()
+    drawAvatarEditor()
+    $('#avatarEditor [data-act="avatarUndo"]')?.focus({ preventScroll: true })
     return
   }
   if (k === 'avatarChoice') {
@@ -2849,7 +2959,7 @@ async function click(k, id, el) {
       return
     const next = avatarRecipe({ ...avatarDraft, [key]: Number(index) }, sex)
     if (!next) return
-    avatarDraft = next
+    setPortrait(next)
     drawAvatarEditor()
     $('#avatarEditor [data-id="' + key + ':' + Number(index) + '"]')?.focus({
       preventScroll: true,
@@ -2857,13 +2967,13 @@ async function click(k, id, el) {
     return
   }
   if (k === 'avatarRandom') {
-    avatarDraft = randomAvatar(avatarDraft, avatarEditorPerson())
+    setPortrait(randomAvatar(avatarDraft, avatarEditorPerson()))
     drawAvatarEditor()
     $('#avatarEditor [data-act="avatarRandom"]')?.focus({ preventScroll: true })
     return
   }
   if (k === 'avatarReset') {
-    avatarDraft = { ...avatarBefore }
+    setPortrait({ ...avatarBefore })
     drawAvatarEditor()
     $('#avatarEditor [data-act="avatarReset"]')?.focus({ preventScroll: true })
     return
@@ -3208,14 +3318,25 @@ async function click(k, id, el) {
           id,
         ),
       )
-    const v = demo ? { demo: true } : await request({ op: 'video', id })
+    const fromPanel = D.contains(el)
+    el.setAttribute('aria-busy', 'true')
+    let v
+    try {
+      v = demo ? { demo: true } : await request({ op: 'video', id })
+    } finally {
+      el.removeAttribute('aria-busy')
+    }
+    if (fromPanel && !el.isConnected) return
+
     return modal(
       tr('Видеоверификация', 'Video verification'),
-      '<p><strong>' +
-        e(p.name) +
-        tr('</strong> · Задание: ', '</strong> · Prompt: ') +
+      author(p, false) +
+        '<div class="state">' +
+        ic('camera') +
+        '<span>' +
+        tr('Задание · ', 'Prompt · ') +
         e(tr(p.task)) +
-        '</p>' +
+        '</span></div>' +
         (v.video
           ? tr(
               '<video class="review-video" playsinline controls controlslist="nodownload" preload="metadata" aria-label="Видеокружок участника" src="',
@@ -3703,19 +3824,23 @@ document.addEventListener('submit', async (ev) => {
 })
 if (demo) seed()
 signedOutHeader()
-sync().catch((err) => {
-  if (!err.shown) {
-    if ($('.splash'))
-      M.innerHTML =
-        empty(
-          tr(
-            'Не удалось загрузить YouChoose. Проверьте подключение.',
-            'Could not load YouChoose. Check your connection.',
-          ),
-        ) + tr('<a href="">Повторить</a>', '<a href="">Try again</a>')
-    else toast(err.message)
-  }
-})
+sync()
+  .then(() => {
+    if (showcase && params.has('avatar')) openAvatar()
+  })
+  .catch((err) => {
+    if (!err.shown) {
+      if ($('.splash'))
+        M.innerHTML =
+          empty(
+            tr(
+              'Не удалось загрузить YouChoose. Проверьте подключение.',
+              'Could not load YouChoose. Check your connection.',
+            ),
+          ) + tr('<a href="">Повторить</a>', '<a href="">Try again</a>')
+      else toast(err.message)
+    }
+  })
 if (!demo)
   setInterval(async () => {
     if (

@@ -401,10 +401,17 @@ nav .plus {
 }
 .card.card-premium {
   background:
-    radial-gradient(ellipse at 100% 0%, #e6e6e9 0%, #f6f6f7 38%, transparent 70%),
+    radial-gradient(
+      ellipse at 100% 0%,
+      #e6e6e9 0%,
+      #f6f6f7 38%,
+      transparent 70%
+    ),
     #fff;
   border-color: #9c9ca2;
-  box-shadow: inset 0 1px 0 #fff, 0 5px 16px #22222815;
+  box-shadow:
+    inset 0 1px 0 #fff,
+    0 5px 16px #22222815;
 }
 .tag.listing-premium {
   gap: 5px;
@@ -514,8 +521,8 @@ nav .plus {
   font-weight: 700;
 }
 .single {
-  background: #e9e9e9;
-  color: #4a4a4a;
+  background: #eeedef;
+  color: #4a474e;
 }
 .regular,
 .gold {
@@ -526,7 +533,7 @@ nav .plus {
   margin-top: 7px;
   display: -webkit-box;
   -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
+  -webkit-line-clamp: 3;
   overflow: hidden;
 }
 .stamp {
@@ -580,9 +587,9 @@ nav .plus {
   justify-self: center;
 }
 .danger {
-  border: 1px dashed #767676;
-  color: #292929;
-  background: #f2f2f2;
+  border: 1px solid #efdadd;
+  color: #872e37;
+  background: #fff6f6;
 }
 .entry,
 .splash {
@@ -1132,6 +1139,9 @@ dialog .wrap:has([data-act^='report']) button {
     gap: 4px;
   }
   .tabs {
+    min-width: 0;
+    overflow-x: auto;
+    scrollbar-width: none;
     gap: 1px;
   }
   .tabs button {
@@ -1141,6 +1151,7 @@ dialog .wrap:has([data-act^='report']) button {
     white-space: nowrap;
   }
   .filter {
+    flex: none;
     padding: 0;
     width: 42px;
     min-height: 42px;
@@ -1222,7 +1233,7 @@ dialog .wrap:has([data-act^='report']) button {
 @media (max-width: 380px) {
   .tabs button {
     font-size: 12px;
-    padding-inline: 7px;
+    padding-inline: clamp(5px, calc(5vw - 11px), 8px);
   }
   .card,
   .panel {
@@ -1457,6 +1468,15 @@ legend small {
   }
 }
 
+.avatar-placeholder {
+  filter: grayscale(1);
+}
+.avatar.account-placeholder {
+  display: grid;
+  place-items: center;
+  background: #28282a;
+  color: #fff;
+}
 .avatar-drawn {
   overflow: hidden;
   border-radius: 50%;
@@ -1471,50 +1491,155 @@ legend small {
 .avatar-editor {
   gap: 16px;
 }
+
+.avatar-stage {
+  flex: none;
+  padding: 0 var(--avatar-gutter) 10px;
+  background: #fff;
+  z-index: 1;
+}
+.avatar-stage > small {
+  display: block;
+  text-align: center;
+  margin-top: 3px;
+}
 .avatar-preview {
-  width: 100%;
+  position: relative;
+  isolation: isolate;
   display: grid;
-  justify-items: center;
-  gap: 9px;
-  padding: 14px;
-  border: 1px solid #e6e2de;
-  border-radius: 20px;
-  background: radial-gradient(ellipse at 50% 30%, #fbfaf9, #eeecea);
+  place-items: center;
+  padding: 13px 0;
+  border-radius: 24px;
+  background: radial-gradient(
+    ellipse at 50% 25%,
+    #56565c 0%,
+    #242427 47%,
+    #131315 85%
+  );
+  overflow: hidden;
 }
-.avatar-preview .avatar-drawn {
-  width: clamp(110px, 23dvh, 156px);
-  height: auto;
+.avatar-preview::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: repeating-radial-gradient(
+    ellipse 52% 96% at 50% 55%,
+    transparent 0 11px,
+    #fff1 12px,
+    transparent 13px 17px
+  );
+  mask-image: linear-gradient(
+    90deg,
+    transparent 3%,
+    #000 46% 54%,
+    transparent 97%
+  );
+}
+.portrait-frame {
+  width: clamp(124px, 23dvh, 184px);
   aspect-ratio: 1;
-  box-shadow:
-    0 0 0 4px #ffffff,
-    0 11px 22px #15151521;
+  border-radius: 50%;
+  background: linear-gradient(145deg, #fff, #84838b 34%, #f1f0ec 64%, #78797f);
+  padding: 2px;
+  box-shadow: 0 10px 24px #0005;
 }
-.avatar-preview small {
-  color: #595756;
-  font-size: 12px;
+.portrait-frame .avatar-drawn {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+.portrait-tools {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  pointer-events: none;
+  padding: 0 3%;
+}
+.portrait-tools button {
+  display: grid;
+  min-width: 0;
+  width: 20%;
+  gap: 7px;
+  pointer-events: auto;
+  background: none;
+  color: white;
+  padding: 2px;
+  font-size: 11px;
+  font-weight: 400;
+}
+.portrait-tools button svg {
+  justify-self: center;
+  width: 42px;
+  height: 42px;
+  border: 1px solid #fff4;
+  background: #ffffff0f;
+  border-radius: 50%;
+  padding: 10px;
 }
 .avatar-tabs {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 3px;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 2px;
+  background: #f2f2f3;
   padding: 4px;
   border-radius: 15px;
-  background: #eeeeee;
+  margin-top: 12px;
 }
 .avatar-tabs .avatar-tab {
-  padding: 0 3px;
-  min-height: 42px;
+  min-width: 0;
+  min-height: 39px;
+  background: none;
   border-radius: 12px;
-  background: transparent;
+  padding: 0 2px;
   font-size: 13px;
 }
 .avatar-tab[aria-pressed='true'] {
-  background: #1b1b1b;
+  background: #171719;
+  color: #fff;
+}
+.portrait-intro {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 14px;
+}
+.portrait-intro small {
+  text-align: right;
+  font-size: 11px;
+  max-width: 52%;
+}
+.portrait-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 9px;
+}
+.portrait-tile {
+  display: flex;
+  flex-direction: column;
+  padding: 9px 5px 8px;
+  gap: 7px;
+  font-size: 12px;
+  border: 1px solid #e8e8ea;
+  background: #f7f7f8;
+  border-radius: 17px;
+}
+.portrait-tile .avatar {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1;
+}
+.portrait-tile[aria-pressed='true'] {
+  background: #18181b;
   color: white;
+  border-color: #18181b;
 }
 .avatar-controls {
   display: grid;
-  gap: 12px;
+  gap: 16px;
 }
 .avatar-field {
   min-width: 0;
@@ -1627,8 +1752,8 @@ dialog.avatar-dialog[open] {
   --avatar-gutter: clamp(16px, 4vw, 26px);
   display: flex;
   flex-direction: column;
-  height: min(720px, calc(100vh - var(--avatar-top) - 12px));
-  height: min(720px, calc(100dvh - var(--avatar-top) - 12px));
+  height: min(794px, calc(100vh - var(--avatar-top) - 12px));
+  height: min(794px, calc(100dvh - var(--avatar-top) - 12px));
   max-height: none;
   padding: 0;
   overflow: hidden;
@@ -1642,7 +1767,7 @@ dialog.avatar-dialog > .stack {
 }
 dialog.avatar-dialog #dialog-heading {
   flex: none;
-  padding: 22px 64px 10px var(--avatar-gutter);
+  padding: 22px 64px 17px var(--avatar-gutter);
 }
 dialog.avatar-dialog .avatar-editor {
   display: flex;
@@ -1707,9 +1832,9 @@ dialog.avatar-dialog .avatar-footer button {
 }
 .avatar-choice-art {
   display: block;
-  width: 43px;
-  height: 43px;
-  border-radius: 11px;
+  width: min(100%, 60px);
+  aspect-ratio: 1;
+  border-radius: 12px;
   overflow: hidden;
 }
 .avatar-choice-art .avatar-drawn {
@@ -1718,17 +1843,160 @@ dialog.avatar-dialog .avatar-footer button {
   height: 100%;
   border-radius: 0;
 }
-.avatar-preview .avatar-random {
-  min-height: 42px;
-  padding: 5px 13px;
-  border-color: #dbd7d4;
-  font-size: 13px;
-  background: #fff;
+
+dialog.avatar-dialog {
+  background: white;
 }
-.avatar-random svg {
-  width: 15px;
+.avatar-glasses {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.avatar-field {
+  gap: 2px;
+}
+.avatar-field legend {
+  padding-top: 2px;
+}
+.avatar-field .avatar-options {
+  gap: 5px;
+}
+.avatar-options .avatar-choice-picture {
+  padding: 6px 3px;
+  border-radius: 15px;
+  align-content: space-between;
+  font-size: 11px;
+}
+.avatar-options .avatar-choice-picture[aria-pressed='true'] {
+  background: #19191b;
+  color: white;
+}
+.avatar-options .avatar-swatch {
+  flex: 0 1 40px;
+}
+.avatar-tone-name {
+  font-size: 12px;
+}
+.person > .portrait .avatar {
+  width: 52px;
+  height: 52px;
+  display: block;
+}
+.panel:has(> .profile-avatar-edit) > .person > .portrait .avatar,
+dialog > .stack > .person > .portrait .avatar {
+  width: 76px;
+  height: 76px;
+}
+.panel:has(> .profile-avatar-edit) > .person strong {
+  font-size: 20px;
+}
+.portrait.online::after {
+  right: 1px;
+  bottom: 2px;
+  background: #50785f;
+}
+.card.card-premium .portrait {
+  padding: 2px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #999, #fff, #6e6e75, #fff);
+  box-shadow: 0 0 0 1px #0001;
+}
+.card .formats {
+  gap: 6px;
+}
+.card .foot button {
+  letter-spacing: 0.01em;
 }
 
+@media (max-width: 480px) {
+  .portrait-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .portrait-tile .avatar {
+    max-width: 90px;
+  }
+
+  .avatar-tabs .avatar-tab {
+    font-size: 12px;
+  }
+  .avatar-footer button {
+    font-size: 13px;
+    padding: 10px 12px;
+  }
+}
+@media (max-width: 370px) {
+  .avatar-tabs .avatar-tab {
+    font-size: 11px;
+  }
+  .avatar-options-pictures {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .portrait-tools button {
+    font-size: 10px;
+  }
+  .portrait-frame {
+    width: min(48vw, 23dvh);
+  }
+  .avatar-footer button {
+    padding-inline: 9px;
+  }
+  .portrait-tile {
+    font-size: 11px;
+  }
+  .person > .portrait .avatar {
+    width: 44px;
+    height: 44px;
+  }
+}
+@media (max-height: 660px) {
+  .portrait-frame {
+    width: min(20dvh, 120px);
+  }
+  .avatar-preview {
+    padding: 7px 0;
+  }
+  dialog.avatar-dialog #dialog-heading {
+    font-size: 23px;
+    padding-block: 22px 12px;
+  }
+  .avatar-tabs {
+    margin-top: 7px;
+  }
+}
+@media (max-height: 460px) {
+  .avatar-stage {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .avatar-preview {
+    width: 42%;
+    flex: none;
+  }
+  .portrait-tools span,
+  .avatar-stage > small {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+  .portrait-tools button svg {
+    width: 30px;
+    height: 30px;
+    padding: 6px;
+  }
+  .portrait-frame {
+    width: min(15dvh, 48%);
+  }
+  .avatar-tabs {
+    width: 100%;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    margin: 0;
+  }
+  .avatar-tabs .avatar-tab {
+    font-size: 11px;
+    min-height: 30px;
+  }
+}
 .demo-strip {
   display: flex;
   align-items: center;
@@ -1807,8 +2075,7 @@ dialog.avatar-dialog .avatar-footer button {
   border: 1px solid #dcdcdc;
   border-radius: 22px;
   background:
-    radial-gradient(ellipse at 100% 0%, #e8e8eb 0, transparent 62%),
-    #fff;
+    radial-gradient(ellipse at 100% 0%, #e8e8eb 0, transparent 62%), #fff;
 }
 .admin-hero-top {
   display: flex;
