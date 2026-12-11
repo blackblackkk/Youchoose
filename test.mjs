@@ -163,3 +163,25 @@ assert.throws(() =>
 assert.throws(() => run(z, girl, { op: 'role', id: girl.id, role: 'admin' }))
 assert.deepEqual(snapshot(z, girl, true).admin, {})
 console.log('Limits, expiry, Premium and role checks passed')
+process.env.ORIGIN = 'https://example.org'
+const welcomeBot = await import('./bot.mjs?welcome-test')
+const greeting = welcomeBot.welcomeMessage('123')
+assert.equal(
+  greeting.get('caption'),
+  'YouChoose · 18+\n\nРазмещайте объявления и знакомьтесь по всему миру.',
+)
+assert.equal(
+  greeting.get('caption'),
+  welcomeBot.command(fresh(), '123', '/start test'),
+)
+assert.equal(greeting.get('photo').type, 'image/jpeg')
+assert.ok(greeting.get('photo').size > 0)
+assert.deepEqual(JSON.parse(greeting.get('reply_markup')).inline_keyboard, [
+  [
+    {
+      text: 'Открыть приложение',
+      web_app: { url: 'https://example.org/mini' },
+    },
+  ],
+])
+console.log('Welcome photo, caption and Mini App button passed')

@@ -1,7 +1,14 @@
+import { readFileSync } from 'node:fs'
 import { person, active, notify, day } from './dist/core.js'
+const welcome =
+  'YouChoose · 18+\n\nРазмещайте объявления и знакомьтесь по всему миру.'
+const logo = new Blob(
+  [readFileSync(new URL('./dist/youchoose.jpg', import.meta.url))],
+  { type: 'image/jpeg' },
+)
 const wait = (ms) => new Promise((r) => setTimeout(r, ms))
 const url = process.env.ORIGIN + '/mini',
-  button = { text: 'Открыть YouChoose', web_app: { url } }
+  button = { text: 'Открыть приложение', web_app: { url } }
 const commands = Object.entries({
   start: 'Открыть YouChoose',
   status: 'Статус доступа',
@@ -15,8 +22,9 @@ async function api(method, body) {
     'https://api.telegram.org/bot' + process.env.BOT_TOKEN + '/' + method,
     {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
+      headers:
+        body instanceof FormData ? {} : { 'Content-Type': 'application/json' },
+      body: body instanceof FormData ? body : JSON.stringify(body),
       signal: AbortSignal.timeout(45000),
     },
   )
@@ -28,6 +36,7 @@ async function api(method, body) {
 export function command(s, uid, text) {
   const u = person(s, uid),
     cmd = text.split(/[ @]/)[0]
+  if (cmd === '/start') return welcome
   if (cmd === '/id') return 'Telegram ID · ' + uid
   if (cmd === '/off') {
     u.alerts = u.promo = false
@@ -51,7 +60,16 @@ export function command(s, uid, text) {
           : 'Проверьте статус в профиле.'
   return 'YouChoose · 18+\n\nРазмещайте объявления и знакомьтесь по всему миру. Отклик сразу открывает личный чат. Заполните анкету, затем пройдите видеопроверку.\n\n/on — уведомления об откликах и проверке\n/news — получать новости и акции\n/off — отключить всё'
 }
+export function welcomeMessage(uid) {
+  const form = new FormData()
+  form.set('chat_id', uid)
+  form.set('photo', logo, 'youchoose.jpg')
+  form.set('caption', welcome)
+  form.set('reply_markup', JSON.stringify({ inline_keyboard: [[button]] }))
+  return form
+}
 async function deliver(j) {
+  if (j.welcome) return api('sendPhoto', welcomeMessage(j.uid))
   const media = { photo: 'photo', video: 'video', gif: 'animation' }[j.type],
     buttons = [[button]]
   if (j.link) buttons.unshift([{ text: j.label || 'Подробнее', url: j.link }])
@@ -88,6 +106,7 @@ export async function startBot(tx) {
             const uid = String(m.from.id)
             await deliver({
               uid,
+              welcome: m.text.split(/[ @]/)[0] === '/start',
               text: await tx((s) => command(s, uid, m.text)),
             }).catch(() => {})
           }
