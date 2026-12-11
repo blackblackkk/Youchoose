@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { miniInitData } from "./dist/core.js";
 Object.assign(process.env, {
   BOT_TOKEN: "123:test",
-  ADMIN_IDS: "99",
+  ADMIN_IDS: "98,99",
   ORIGIN: "https://example.org",
   BOT_ENABLED: "false",
   DATABASE_URL:
@@ -167,8 +167,8 @@ try {
   await call(1, { ...draft, name: "Updated" });
   await call(1, { op: "profile", token: stale.token, consent: true }, 400);
   const c = await call(1, { op: "challenge" });
-  await call(2, draft);
-  const challenge = await call(2, { op: "challenge" });
+  await call(98, draft);
+  const challenge = await call(98, { op: "challenge" });
   const profile = { op: "profile", token: challenge.token, consent: true };
   const mp4 = execFileSync("ffmpeg", [
     "-loglevel",
@@ -206,7 +206,7 @@ try {
   assert.match(
     (
       await call(
-        2,
+        98,
         {
           ...profile,
           video:
@@ -243,12 +243,18 @@ try {
   assert.equal((await call(99, { op: "read" })).admin.profiles.length, 0);
   assert.equal((await db.query("SELECT * FROM recordings")).rows.length, 0);
   const ios = (
-    await call(2, {
+    await call(98, {
       ...profile,
       video: 'data:video/mp4; codecs="avc1.42E01E";base64,' + mp4,
     })
   ).me;
   assert.equal(ios.status, "pending");
+  const ownQueue = await call(98, { op: "read" });
+  assert.equal(ownQueue.me.status, "pending");
+  assert(!ownQueue.admin.profiles.some((p) => p.id === ios.id));
+  const otherQueue = await call(99, { op: "read" });
+  assert(otherQueue.admin.profiles.some((p) => p.id === ios.id));
+  await call(98, { op: "video", id: ios.id }, 403);
   assert.equal(
     (await call(99, { op: "video", id: ios.id })).video,
     "data:video/mp4;base64," + mp4,
@@ -258,7 +264,7 @@ try {
   assert.match((await call(99, missing, 400)).error, /Видео не найдено/);
   const reason = "Видео нужно записать заново";
   await call(99, { ...missing, accept: false, reason });
-  assert.equal((await call(2, { op: "read" })).me.reason, reason);
+  assert.equal((await call(98, { op: "read" })).me.reason, reason);
   assert((await call(1, { op: "read" })).access);
   await call(1, { op: "invoice", plan: "premium" }, 403);
   console.log(

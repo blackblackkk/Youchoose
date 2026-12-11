@@ -886,6 +886,8 @@ async function record() {
     status = $('#camera')
   button.disabled = true
   $('#submitProfile').disabled = true
+  const feedback = $('#profile-upload-status')
+  feedback.textContent = ''
   try {
     const task = await request({ op: 'challenge' })
     if (!video.isConnected) return
@@ -938,6 +940,10 @@ async function record() {
     stop()
     video.srcObject = null
     const recording = new Blob(chunks)
+    check(
+      recording.size >= 12,
+      'Камера не сохранила видео. Попробуйте записать ещё раз.',
+    )
     const prefix = new DataView(await recording.slice(0, 8).arrayBuffer())
     const type = prefix.getUint32(0) === 0x1a45dfa3 ? 'video/webm' : 'video/mp4'
     const reader = new FileReader()
@@ -951,7 +957,8 @@ async function record() {
     video.src = clip
     video.controls = true
     video.pause()
-    status.textContent = 'Проверьте запись перед отправкой'
+    status.textContent =
+      'Кружок записан, но ещё не отправлен. Подтвердите согласие и нажмите «Отправить».'
     button.textContent = 'Перезаписать'
     $('#submitProfile').disabled = false
   } catch (err) {
@@ -961,7 +968,9 @@ async function record() {
     video.removeAttribute('src')
     video.load()
     status.textContent =
-      'Не удалось записать видео. Проверьте доступ к камере и откройте приложение в поддерживаемом браузере.'
+      err.message === 'Камера не сохранила видео. Попробуйте записать ещё раз.'
+        ? err.message
+        : 'Не удалось записать видео. Проверьте доступ к камере и запишите кружок заново.'
   } finally {
     button.disabled = false
   }
@@ -1032,7 +1041,8 @@ function verification() {
           '1',
           'required',
         ) +
-        '<button id="submitProfile" class="dark" disabled>Отправить на проверку</button>',
+        '<button id="submitProfile" class="dark" disabled>Отправить на проверку</button>' +
+        '<p id="profile-upload-status" role="status" aria-live="polite"></p>',
       '',
       '',
     ).replace('<button class="dark"></button>', ''),
@@ -1214,6 +1224,16 @@ function admin() {
         b('Обновить заявки', 'refresh') +
           tag('На проверке: ' + A.profiles.length),
       ) +
+      (V.me.status === 'pending'
+        ? panel(
+            '<strong>Ваша анкета отправлена на проверку</strong><small>Своё видео нельзя проверить с этого аккаунта. Заявка видна другому модератору.</small>',
+          )
+        : V.me.draft
+          ? panel(
+              '<strong>Ваша анкета ещё не отправлена</strong><small>Отправьте кружок после записи. Своё видео проверяет другой модератор.</small>' +
+                b('Продолжить верификацию', 'verification', '', 'dark'),
+            )
+          : '') +
       (A.profiles.length
         ? ''
         : empty(
@@ -1941,6 +1961,12 @@ async function click(k, id) {
   await sync({ op: k === 'refresh' ? 'read' : k, id })
   close()
 }
+function setUploadBusy(form, disabled) {
+  for (const control of form.querySelectorAll(
+    '#submitProfile, [data-act="record"], [data-act="profile"], input[name="consent"]',
+  ))
+    control.disabled = disabled
+}
 async function submit(f) {
   const data = new FormData(f),
     op = f.dataset.op,
@@ -2031,8 +2057,42 @@ async function submit(f) {
     return
   }
   if (op === 'profile') {
-    check(clip, 'Запишите видео')
-    Object.assign(x, challenge, { video: clip, consent: !!x.consent })
+    check(clip && challenge, 'Запишите видео')
+    setUploadBusy(f, true)
+    const status = f.querySelector('#profile-upload-status')
+    status.textContent = 'Отправляем кружок. Не закрывайте приложение…'
+    try {
+      await sync({
+        ...x,
+        token: challenge.token,
+        video: clip,
+        consent: !!x.consent,
+      })
+    } catch (err) {
+      // If the server saved the upload but the response was lost, don't ask for another recording.
+      if (f.isConnected && !err.shown) {
+        try {
+          await sync()
+        } catch {}
+        if (!V || V.me.status !== 'pending') {
+          status.textContent =
+            'Кружок не отправлен. ' +
+            (err instanceof TypeError
+              ? 'Проверьте интернет и нажмите «Отправить» ещё раз.'
+              : err.message)
+          return
+        }
+      } else {
+        return
+      }
+    } finally {
+      if (f.isConnected) setUploadBusy(f, false)
+    }
+    page = 'me'
+    close()
+    render()
+    toast('Кружок получен. Анкета на проверке.')
+    return
   }
   if (op === 'post') x.goals = data.getAll('goals')
   if (op === 'settings' || op === 'limits')

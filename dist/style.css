@@ -1361,3 +1361,7 @@ legend small {
 .review-actions button {
   width: 100%;
 }
+
+#profile-upload-status:empty {
+  display: none;
+}
