@@ -2,7 +2,8 @@
 import { PGlite } from "@electric-sql/pglite";
 import pg from "pg";
 import http from "node:http";
-import { createHmac } from "node:crypto";
+import { createHmac, generateKeyPairSync, sign } from "node:crypto";
+import { verifyTelegramSignature } from "./telegram-auth.mjs";
 import { execFileSync } from "node:child_process";
 import assert from "node:assert/strict";
 import { miniInitData } from "./dist/core.js";
@@ -96,6 +97,24 @@ try {
     const html = await (await fetch(base + path)).text();
     assert(html.includes('data-mode="' + mode + '"'));
   }
+  const { privateKey, publicKey } = generateKeyPairSync("ed25519");
+  const proof = new URLSearchParams({
+    user: '{"id":1}',
+    auth_date: "1780000000",
+    chat_type: "sender",
+  });
+  const str =
+    '123:WebAppData\nauth_date=1780000000\nchat_type=sender\nuser={"id":1}';
+  proof.set(
+    "signature",
+    sign(null, Buffer.from(str), privateKey).toString("base64url"),
+  );
+  proof.set("hash", "ignored by public key check");
+  assert(verifyTelegramSignature(proof, "123", publicKey));
+  assert(!verifyTelegramSignature(proof, "124", publicKey));
+  assert(!verifyTelegramSignature(proof, "123"));
+  proof.set("user", '{"id":2}');
+  assert(!verifyTelegramSignature(proof, "123", publicKey));
   const signed = auth(1);
   const fragment =
     "#" + new URLSearchParams({ tgWebAppData: signed, tgWebAppVersion: "8.0" });

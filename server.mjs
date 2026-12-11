@@ -11,6 +11,7 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
 import { storage } from "./store.mjs";
+import { verifyTelegramSignature } from "./telegram-auth.mjs";
 import { startBot, reminders } from "./bot.mjs";
 import { person, run, snapshot, rights, order, settle } from "./dist/core.js";
 const { BOT_TOKEN, ADMIN_IDS, ORIGIN, DATABASE_URL, MERCHANT, PAY_KEY } =
@@ -65,8 +66,20 @@ function auth(raw) {
     "Не получены данные для входа из Telegram. Отправьте боту /start и нажмите кнопку под ответом.",
     401,
   );
-  const q = new URLSearchParams(raw),
-    sig = Buffer.from(q.get("hash") || "", "hex");
+  const q = new URLSearchParams(raw);
+  const keys = new Set();
+  for (const [key, value] of q) {
+    check(
+      /^[a-z][a-z0-9_]*$/.test(key) && !keys.has(key) && !/[\r\n]/.test(value),
+      "Неверные данные для входа из Telegram",
+      401,
+    );
+    keys.add(key);
+  }
+  const supplied = q.get("hash") || "";
+  const sig = /^[a-f0-9]{64}$/i.test(supplied)
+    ? Buffer.from(supplied, "hex")
+    : Buffer.alloc(0);
   q.delete("hash");
   q.sort();
   const hash = hmac(
@@ -74,7 +87,8 @@ function auth(raw) {
     Array.from(q, ([k, v]) => k + "=" + v).join("\n"),
   );
   check(
-    sig.length === 32 && timingSafeEqual(hash, sig),
+    (sig.length === 32 && timingSafeEqual(hash, sig)) ||
+      verifyTelegramSignature(q, BOT_TOKEN.split(":")[0]),
     "Не удалось подтвердить подпись Telegram. Откройте приложение кнопкой под ответом бота на /start.",
     401,
   );
