@@ -26,7 +26,7 @@ export const avatarGroups = [
           choice('Овал', 'Oval'),
           choice('Круг', 'Round'),
           choice('Угловатое', 'Angular'),
-          choice('Удлинённое', 'Long'),
+          choice('Вытянутое', 'Oblong'),
         ],
       },
       {
@@ -182,8 +182,22 @@ export function avatarGroupsFor(sex) {
                   choice('Овал', 'Oval'),
                   choice('Круг', 'Round'),
                   choice('Сердце', 'Heart'),
-                  choice('Удлинённое', 'Long'),
+                  choice('Вытянутое', 'Oblong'),
                 ],
+              }
+            : field,
+        ),
+      }
+    if (group.id === 'hair')
+      return {
+        ...group,
+        fields: group.fields.map((field) =>
+          field.key === 'hair'
+            ? {
+                ...field,
+                options: field.options.map((option, i) =>
+                  i === 7 ? { legacy: true } : option,
+                ),
               }
             : field,
         ),
@@ -224,7 +238,11 @@ export function avatarRecipe(value, sex) {
       options[value[key]].legacy ? 0 : value[key],
     ]),
   )
-  if (sex === 'w') recipe.beard = 0
+  if (sex === 'w') {
+    recipe.beard = 0
+    // Older saved recipes still render; only the retired hair choice changes.
+    if (recipe.hair === 7) recipe.hair = 0
+  }
   if (sex !== 'm' && value.lips) recipe.lips = value.lips
   return recipe
 }
@@ -262,19 +280,24 @@ export function randomAvatar(previous, person, rng = Math.random) {
   const pick = (items) => items[Math.floor(rng() * items.length)]
   const range = (key) => Array.from({ length: limits[key] }, (_, i) => i)
   const [clothes, backdrop] = pick(outfitPairs)
+  const feminine = person?.sex === 'w'
   const next = {
     face: pick(range('face')),
     skin: pick(range('skin')),
     eyes: pick(range('eyes')),
-    hair: pick([0, 1, 2, 3, 4, 5, 6, 7]),
+    hair: pick(
+      feminine
+        ? [0, 1, 2, 3, 3, 4, 4, 5, 6]
+        : [0, 0, 1, 1, 2, 3, 4, 5, 6, 6, 7],
+    ),
     tone: pick(range('tone')),
     brow: pick(range('brow')),
     glasses: pick([0, 0, 0, 0, 1, 2]),
-    beard: person?.sex === 'w' ? 0 : pick([0, 0, 0, 0, 3]),
+    beard: feminine ? 0 : pick([0, 0, 0, 0, 3]),
     clothes,
     backdrop,
   }
-  if (person?.sex === 'w') {
+  if (feminine) {
     const lips = pick([0, 0, 0, 1, 1, 2, 3, 4])
     if (lips) next.lips = lips
   }
@@ -302,25 +325,34 @@ const heads = [
     path: 'M66 86C66 62 80 50 100 50C120 50 134 62 134 86L131 112C129 135 113 149 100 151C87 149 71 135 69 112Z',
     ears: 67,
     scale: 1,
-    jaw: 1,
+    hairFit: 1,
+    cap: 'M66 86C66 62 80 50 100 50C120 50 134 62 134 86',
+    beard: 'C127 137 117 148 100 150C83 148 73 137 73 119',
   },
   {
     path: 'M65 86C65 63 80 51 100 51C120 51 135 63 135 86L139 107C140 127 125 142 100 144C75 142 60 127 61 107Z',
     ears: 64,
     scale: 1.07,
-    jaw: 1.08,
+    hairFit: 1.055,
+    cap: 'M65 86C65 63 80 51 100 51C120 51 135 63 135 86',
+    beard: 'C132 132 118 141 100 143C82 141 68 132 69 117',
   },
   {
-    path: 'M65 85Q65 62 80 54Q100 44 120 54Q135 62 135 85L133 112L132 135L117 149L83 149L68 135L67 112Z',
+    path: 'M65 85Q65 62 80 54Q100 44 120 54Q135 62 135 85L133 111Q133 126 130 134L118 145Q111 150 100 150Q89 150 82 145L70 134Q67 126 67 111Z',
     ears: 66,
     scale: 1.01,
-    jaw: 1.13,
+    hairFit: 1.025,
+    cap: 'M65 85Q65 62 80 54Q100 44 120 54Q135 62 135 85',
+    beard:
+      'Q129 130 128 134L117 145Q109 149 100 149Q91 149 83 145L72 134Q71 130 71 119',
   },
   {
-    path: 'M70 83C70 58 82 44 100 44C118 44 130 58 130 83L127 114C126 142 116 159 100 163C84 159 74 142 73 114Z',
+    path: 'M67 84C67 59 81 47 100 47C119 47 133 59 133 84L131 109C130 129 124 142 112 151Q100 159 88 151C76 142 70 129 69 109Z',
     ears: 69,
-    scale: 0.93,
-    jaw: 0.91,
+    scale: 0.98,
+    hairFit: 0.98,
+    cap: 'M67 84C67 59 81 47 100 47C119 47 133 59 133 84',
+    beard: 'C126 132 123 143 111 150Q100 157 89 150C77 143 74 132 73 120',
   },
 ]
 // Independently drawn jawlines, rather than a scaled copy of the other style.
@@ -330,24 +362,32 @@ const feminineHeads = [
     ears: 68,
     scale: 1,
     offset: 0,
+    hairFit: 1,
+    cap: 'M66 85C66 62 81 49 100 49C119 49 134 62 134 85',
   },
   {
     path: 'M64 87C64 63 81 50 100 50C119 50 136 63 136 87C140 105 136 120 127 129C119 138 110 142 100 143C90 142 81 138 73 129C64 120 60 105 64 87Z',
     ears: 65,
     scale: 1.07,
     offset: -2,
+    hairFit: 1.05,
+    cap: 'M64 87C64 63 81 50 100 50C119 50 136 63 136 87',
   },
   {
     path: 'M63 84C64 61 80 47 100 47C120 47 136 61 137 84C138 102 132 115 124 126C116 137 109 147 100 151C91 147 84 137 76 126C68 115 62 102 63 84Z',
     ears: 66,
     scale: 1.04,
     offset: 0,
+    hairFit: 1.035,
+    cap: 'M63 84C64 61 80 47 100 47C120 47 136 61 137 84',
   },
   {
-    path: 'M69 84C69 58 82 44 100 44C118 44 131 58 131 84C131 106 129 125 122 138C117 149 108 158 100 160C92 158 83 149 78 138C71 125 69 106 69 84Z',
-    ears: 70,
-    scale: 0.94,
-    offset: 2,
+    path: 'M67 84C67 61 81 48 100 48C119 48 133 61 133 84C133 103 131 119 125 131C120 141 109 152 100 154C91 152 80 141 75 131C69 119 67 103 67 84Z',
+    ears: 68,
+    scale: 0.975,
+    offset: 1,
+    hairFit: 0.985,
+    cap: 'M67 84C67 61 81 48 100 48C119 48 133 61 133 84',
   },
 ]
 const hairFront = [
@@ -387,8 +427,8 @@ const brows = [
 ]
 const glassesFront = [
   '',
-  '<circle cx="84" cy="104" r="13"/><circle cx="116" cy="104" r="13"/><path d="M97 103Q100 100 103 103"/>',
-  '<rect x="70" y="95" width="27" height="19" rx="4"/><rect x="103" y="95" width="27" height="19" rx="4"/><path d="M97 102H103"/>',
+  '<circle cx="84" cy="104" r="11"/><circle cx="116" cy="104" r="11"/><path d="M95 103Q100 100 105 103"/>',
+  '<rect x="71" y="96" width="26" height="17" rx="4"/><rect x="103" y="96" width="26" height="17" rx="4"/><path d="M97 102H103"/>',
 ]
 export function avatarArt(value, label, sex) {
   const a = avatarRecipe(value, sex)
@@ -423,32 +463,40 @@ export function avatarArt(value, label, sex) {
         fill="${a.lips ? lipField.options[a.lips].color : feature}" opacity="${a.lips ? '.9' : '.46'}"/>
       <path d="M90 127Q100 129.5 110 127" fill="none" stroke="${feature}" opacity=".72" stroke-width=".8" stroke-linecap="round"/>`
     : `<path d="M91 127Q99 131 109 126" fill="none" stroke="${feature}" stroke-width="1.6" stroke-linecap="round"/>`
-  const chin = [151, 145, 149, 161][a.face]
-  const side = [73, 70, 71, 76][a.face]
+  const fitHair = `translate(100 0) scale(${head.hairFit} 1) translate(-100 0)`
+  const mouthY = [0, -2, 0, 1][a.face]
+  const earFit = feminine ? [6, 6, 6.2, 5.8] : [6.8, 6.6, 6.6, 6.1]
+  const hairTop =
+    a.hair === 6
+      ? `<path class="avatar-hair-crop" fill="${tint(hair, 5)}" opacity=".8" d="${head.cap}Q127 74 116 70Q100 66 84 70Q73 74 ${head.ears} 86Z"/>
+       <path d="M75 69Q85 56 100 56Q116 56 125 69" stroke="${tint(hair, 33)}" opacity=".4" stroke-width="1.2" stroke-linecap="round" fill="none"/>`
+      : a.hair === 7
+        ? ''
+        : `<g transform="${fitHair}"><path fill="${hair}" d="${hairFront[a.hair]}"/><path d="${hairLines[a.hair]}" stroke="${tint(hair, 33)}" stroke-width="1.7" stroke-linecap="round" fill="none" opacity=".46"/></g>`
+  const side = [73, 69, 71, 73][a.face]
+  const sideY = [119, 117, 119, 120][a.face]
   const beard =
     !feminine && a.beard === 3
-      ? `<path
-    d="M${side} 119Q${side + 4} 127 85 130Q89 131 93 131Q100 135 107 131Q111 131 115 130Q${196 - side} 127 ${200 - side} 119L${199 - side} ${chin - 15}Q121 ${chin - 4} 100 ${chin}Q79 ${chin - 4} ${side + 1} ${chin - 15}Z"
-    fill="${tint(hair, -7)}"/>
-    <path d="M${side + 6} ${chin - 15}Q88 ${chin - 5} 100 ${chin - 4}" fill="none" stroke="${tint(hair, 32)}" opacity=".22" stroke-width="1.25" stroke-linecap="round"/>`
+      ? `<path class="avatar-beard"
+    d="M${side} ${sideY}Q${side + 4} ${sideY + 9} 86 ${129 + mouthY}Q90 ${131 + mouthY} 94 ${131 + mouthY}Q100 ${133 + mouthY} 106 ${131 + mouthY}Q110 ${131 + mouthY} 114 ${129 + mouthY}Q${196 - side} ${sideY + 9} ${200 - side} ${sideY}${head.beard}Z"
+    fill="${tint(hair, -7)}"/>`
       : ''
   return `<svg role="img" aria-label="${aria}" class="avatar avatar-drawn" viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg">
   <path fill="${background}" d="M0 0h200v200H0z"/>
   <circle cx="100" cy="95" r="73" fill="none" stroke="${tint(background, 29)}" stroke-width="1.25"/>
   <circle cx="100" cy="95" r="66" fill="${tint(background, 12)}"/>
-  <path fill="${tint(hair, -11)}" d="${hairBack[a.hair]}"/>
+  <path fill="${tint(hair, -11)}" d="${hairBack[a.hair]}" transform="${fitHair}"/>
   <path fill="${cloth}" d="M15 213Q17 184 40 170L74 157H126L160 170Q183 184 185 213Z"/>
   <path fill="${tint(cloth, -17)}" d="M100 178Q126 169 126 158L152 166Q147 198 139 213H66Q59 196 51 166L74 158Q76 170 100 178Z"/>
   <path fill="${skin}" d="${neck}"/>
   <path fill="${shadow}" opacity=".55" d="${neckShadow}"/>
-  <ellipse cx="${head.ears}" cy="106" rx="6.8" ry="10.9" fill="${skin}"/>
-  <ellipse cx="${200 - head.ears}" cy="106" rx="6.8" ry="10.9" fill="${shadow}"/>
+  <ellipse cx="${head.ears}" cy="106" rx="${earFit[a.face]}" ry="${feminine ? 9.8 : 10.6}" fill="${skin}"/>
+  <ellipse cx="${200 - head.ears}" cy="106" rx="${earFit[a.face]}" ry="${feminine ? 9.8 : 10.6}" fill="${shadow}"/>
   <ellipse cx="${head.ears - 2}" cy="107" rx="2.1" ry="5.1" fill="${shadow}" opacity=".65"/>
-  <path fill="${skin}" d="${head.path}"/>
-  <path d="M119 77Q131 96 124 123Q117 143 106 146Q124 123 119 77Z" fill="${shadow}" opacity=".28"/>
-  <path d="M72 104Q75 120 88 134" stroke="${tint(skin, 14)}" opacity=".42" stroke-width="2.6" fill="none" stroke-linecap="round"/>
-  <path fill="${hair}" opacity="${a.hair === 6 ? '.53' : '1'}" d="${hairFront[a.hair]}"/>
-  ${a.hair !== 7 ? `<path d="${hairLines[a.hair]}" stroke="${tint(hair, 33)}" stroke-width="${a.hair === 6 ? '1.1' : '1.8'}" stroke-linecap="round" fill="none" opacity=".56"/>` : ''}
+  <path class="avatar-head" fill="${skin}" d="${head.path}"/>
+  <path d="M119 78Q130 96 124 119Q119 135 108 141Q123 122 119 78Z" fill="${shadow}" opacity=".28"/>
+  <path d="M74 104Q77 119 86 130" stroke="${tint(skin, 14)}" opacity=".42" stroke-width="2.6" fill="none" stroke-linecap="round"/>
+  ${hairTop}
   <g transform="${middle}">
     <path d="${brows[a.brow]}" stroke="${browColor}" stroke-width="${(feminine ? [1.75, 2.2, 2.9] : [2.2, 2.7, 3.8])[a.brow]}" fill="none" stroke-linecap="round"/>
     <path d="M76 104Q84 98 92 104Q84 109 76 104ZM108 104Q116 98 124 104Q116 109 108 104Z" fill="#f3ece7"/>
@@ -457,9 +505,9 @@ export function avatarArt(value, label, sex) {
     <path d="M76 103.5Q84 98 92 103.5M108 103.5Q116 98 124 103.5" stroke="${ink}" stroke-width="1.25" fill="none" stroke-linecap="round"/>
     <circle cx="83" cy="102.7" r=".7" fill="#fff"/><circle cx="115" cy="102.7" r=".7" fill="#fff"/>
   </g>
-  <path d="${feminine ? 'M99.5 104L98 113Q98 115.5 102.5 114.5' : 'M99 103L97 114Q98 117 103 115'}" fill="none" stroke="${feature}" stroke-width="${feminine ? '1.25' : '1.6'}" stroke-linecap="round"/>
-  ${mouth}
+  <g transform="translate(0 ${mouthY})"><path d="${feminine ? 'M99.5 104L98 113Q98 115.5 102.5 114.5' : 'M99 103L97 114Q98 117 103 115'}" fill="none" stroke="${feature}" stroke-width="${feminine ? '1.25' : '1.6'}" stroke-linecap="round"/>
+  ${mouth}</g>
   ${beard}
-  ${a.glasses ? `<g transform="${middle}" stroke-linecap="round" stroke-linejoin="round"><path d="M65 99L71 101M129 101L135 99" stroke="#424044" stroke-width="1.9"/><g fill="none" stroke="#29282b" stroke-width="2.8">${glassesFront[a.glasses]}</g><g fill="none" stroke="#868387" opacity=".40" stroke-width="1.0" transform="translate(0 -.65)">${glassesFront[a.glasses]}</g></g>` : ''}
+  ${a.glasses ? `<g transform="${middle}" stroke-linecap="round" stroke-linejoin="round"><path d="${a.glasses === 1 ? 'M66 99L73 102M127 102L134 99' : 'M66 99L71 101M129 101L134 99'}" stroke="#424044" stroke-width="1.6"/><g fill="none" stroke="#29282b" stroke-width="2.15">${glassesFront[a.glasses]}</g><g fill="none" stroke="#868387" opacity=".40" stroke-width="1.0" transform="translate(0 -.65)">${glassesFront[a.glasses]}</g></g>` : ''}
   </svg>`
 }

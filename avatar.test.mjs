@@ -114,7 +114,7 @@ for (const face of [0, 1, 2, 3]) {
   const silhouette = (sex) =>
     [
       ...avatarArt(a, 'Avatar', sex).matchAll(
-        /<path fill="[^"]+" d="(M6[^"]+)"/g,
+        /<path class="avatar-head" fill="[^"]+" d="([^"]+)"/g,
       ),
     ]
       .map((match) => match[1])
@@ -160,4 +160,42 @@ for (let i = 0; i < 80; i++) {
 }
 console.log(
   'Separate head silhouettes, lip palette, profile and legacy compatibility passed',
+)
+
+const woman = { ...base, hair: 7, beard: 3, lips: 2, face: 3, glasses: 2 }
+const currentWoman = { ...woman, hair: 0, beard: 0 }
+const hairField = (sex) =>
+  avatarGroupsFor(sex).find(({ id }) => id === 'hair').fields[0]
+assert.equal(hairField('w').options[7].legacy, true)
+assert(!hairField('m').options[7].legacy)
+assert.deepEqual(avatarRecipe(woman, 'w'), currentWoman)
+assert.equal(
+  avatarArt(woman, 'Avatar', 'w'),
+  avatarArt(currentWoman, 'Avatar', 'w'),
+)
+assert.equal(avatarRecipe({ ...base, hair: 7 }, 'm').hair, 7)
+run(store, member, { op: 'saveAvatar', avatar: woman })
+assert.deepEqual(snapshot(store, member, false).me.avatar, currentWoman)
+assert.deepEqual(
+  snapshot(store, reviewer, false).admin.profiles[0].avatar,
+  currentWoman,
+)
+for (const sex of ['w', 'm']) {
+  for (let i = 0; i < 250; i++) {
+    const next = randomAvatar(base, { sex }, rng)
+    if (sex === 'w') assert(next.hair !== 7 && next.beard === 0)
+    assert.deepEqual(avatarRecipe(next, sex), next)
+  }
+  for (const face of [0, 1, 2, 3])
+    for (const hair of hairField(sex).options.keys())
+      for (const glasses of [0, 1, 2]) {
+        const a = { ...base, face, hair, glasses, beard: sex === 'm' ? 3 : 0 }
+        const art = avatarArt(a, 'Avatar', sex)
+        assert(!/undefined|NaN/.test(art))
+        assert.equal(art.includes('avatar-hair-crop'), hair === 6)
+        assert.equal(art.includes('avatar-beard'), sex === 'm')
+      }
+}
+console.log(
+  'Retired female bald choice is hidden and safely normalized; both styles render all hair/face/glasses combinations',
 )
