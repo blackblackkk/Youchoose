@@ -8,7 +8,7 @@ const logo = new Blob(
 )
 const wait = (ms) => new Promise((r) => setTimeout(r, ms))
 const url = process.env.ORIGIN + '/mini',
-  button = { text: 'Открыть приложение', web_app: { url } }
+  button = { text: 'Открыть', web_app: { url } }
 const commands = Object.entries({
   start: 'Открыть YouChoose',
   status: 'Статус доступа',
@@ -92,6 +92,7 @@ export async function startBot(tx) {
   await api('setChatMenuButton', {
     menu_button: { type: 'web_app', ...button },
   })
+  console.info('YouChoose launch menu configured: ' + button.text)
   let offset = 0
   async function poll() {
     for (;;)

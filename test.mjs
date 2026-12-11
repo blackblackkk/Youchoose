@@ -181,7 +181,7 @@ assert.ok(greeting.get('photo').size > 0)
 assert.deepEqual(JSON.parse(greeting.get('reply_markup')).inline_keyboard, [
   [
     {
-      text: 'Открыть приложение',
+      text: 'Открыть',
       web_app: { url: 'https://example.org/mini' },
     },
   ],
