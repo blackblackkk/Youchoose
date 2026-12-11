@@ -13,9 +13,10 @@ import { fileURLToPath } from "node:url";
 import { storage } from "./store.mjs";
 import { verifyTelegramSignature } from "./telegram-auth.mjs";
 import { startBot, reminders } from "./bot.mjs";
-import { person, run, snapshot, rights, order, settle, staffAccess, previewStaffFeed } from "./dist/core.js";
+import { person, run, snapshot, rights, order, settle, refund, staffAccess, previewStaffFeed } from "./dist/core.js";
 const { BOT_TOKEN, ADMIN_IDS, ORIGIN, DATABASE_URL, MERCHANT, PAY_KEY } =
   process.env;
+const paymentReady = process.env.CHECKOUT_ENABLED === "true" && Boolean(MERCHANT && PAY_KEY);
 const required = [
   ["BOT_TOKEN", Boolean(BOT_TOKEN)],
   ["ADMIN_IDS", /^\d+(,\d+)*$/.test(ADMIN_IDS || "")],
@@ -176,8 +177,8 @@ async function sync(o) {
           currency: "USDT",
           amount: String(o.amount),
           accuracy_payment_percent: 0,
-          url_success: ORIGIN + "/",
-          url_return: ORIGIN + "/",
+          url_success: ORIGIN + "/subscribe",
+          url_return: ORIGIN + "/subscribe",
         });
     check(
       r.order_id === o.id &&
@@ -200,11 +201,9 @@ async function sync(o) {
         Number(r.payment_amount) >= p.amount
       )
         settle(s, p);
-      else if (status === "refund_paid" && p.status === "paid") {
-        const u = s.users.find((v) => v.uid === p.uid);
-        if (u) u[p.plan] = Math.max(0, u[p.plan] - p.days * 86400000);
-        p.status = "refunded";
-      } else if (!p.paid)
+      else if (status === "refund_paid")
+        refund(s, p);
+      else if (!p.paid)
         p.status = ["cancel", "fail", "system_fail"].includes(status)
           ? "closed"
           : ["process", "check", "confirm_check", "pending", "new"].includes(
@@ -248,10 +247,20 @@ async function handle(uid, x, web, username) {
         o.amount === x.expected && o.days === x.days,
         "Тариф изменился. Проверьте сумму заново",
       );
-      check(o.paid || (MERCHANT && PAY_KEY), "Приём оплаты не настроен");
+      check(o.paid || paymentReady, "Приём оплаты не настроен");
       return o;
     });
     if (!o.paid) await sync(o);
+    x = { op: "read" };
+  }
+  if (x.op === "checkPayment") {
+    check(web, "Недоступно", 403);
+    const list = await tx((s) => {
+      const u = owner(s, uid);
+      check(u.status === "approved" && !u.banned, "Оплата доступна после одобрения анкеты", 403);
+      return s.orders.filter((o) => o.uid === uid && o.invoice && ["pending", "hold"].includes(o.status) && Date.now() - (o.checked || 0) >= 15000).slice(0, 3);
+    });
+    for (const o of list) await sync(o);
     x = { op: "read" };
   }
   if (x.op === "profile") {
@@ -324,7 +333,9 @@ async function handle(uid, x, web, username) {
         x.op === "delete" ? u.id : x.id,
       ]);
     if (x.op === "delete") return { deleted: true };
-    return snapshot(s, u, web);
+    const view = snapshot(s, u, web);
+    if (view.billing) view.billing.paymentReady = paymentReady;
+    return view;
   });
 }
 const assets = new Map(
@@ -388,14 +399,15 @@ http
           res.setHeader("Content-Type", "text/html; charset=utf-8");
           return res.end(html);
         }
-        if (["/", "/mini", "/admin"].includes(path)) {
+        if (["/", "/mini", "/admin", "/subscribe"].includes(path)) {
           if (path !== "/mini") res.setHeader("X-Frame-Options", "DENY");
           res.setHeader("Content-Type", "text/html; charset=utf-8");
           return res.end(
             html
               .replace(
                 'data-mode="demo"',
-                'data-mode="' + (path === "/mini" ? "mini" : "web") + '"',
+                'data-mode="' + (path === "/mini" ? "mini" : "web") + '"' +
+                  (path === "/subscribe" && !process.env.TG_CLIENT_SECRET ? ' data-web-login="off"' : ''),
               )
               .replace(
                 "<!--telegram-->",
@@ -444,7 +456,7 @@ setInterval(async () => {
       reminders(s);
       return s.orders.filter(
         (o) =>
-          o.amount &&
+          MERCHANT && PAY_KEY && o.amount &&
           (["new", "pending", "hold"].includes(o.status) ||
             (o.status === "paid" && Date.now() - o.checked > 3600000)),
       );

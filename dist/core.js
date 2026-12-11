@@ -197,8 +197,18 @@ export function previewStaffFeed(s, actor, sex) {
       },
     )
 }
+export const registrationNotice = 'staff-registration'
+export const paymentReviewNotice = 'staff-payment-review'
+export const isStaffNotice = (kind) =>
+  [registrationNotice, paymentReviewNotice].includes(kind)
+export function canNotify(u, kind) {
+  if (!u || u.banned) return false
+  if (isStaffNotice(kind))
+    return ['owner', 'admin'].includes(u.role) && u.alerts !== false
+  return !!(kind === 'promo' ? u.promo : u.alerts)
+}
 export function notify(s, u, text, kind = 'service', key = '', extra = {}) {
-  if (!u || !(kind === 'promo' ? u.promo : u.alerts) || u.banned) return
+  if (!canNotify(u, kind)) return
   if (key && s.jobs.some((j) => j.key === key)) return
   s.jobs.push({
     id: id(),
@@ -305,6 +315,7 @@ export function run(s, u, x, web = true) {
       u.draft && u.status !== 'pending' && x.consent === true,
       'Заполните анкету и подтвердите согласие',
     )
+    const registration = u.role === 'user' && u.status === 'new' && !u.revision
     Object.assign(u, u.draft, {
       status: 'pending',
       revision: id(),
@@ -312,8 +323,17 @@ export function run(s, u, x, web = true) {
       task: str(x.task, 200),
     })
     delete u.draft
-    for (const m of s.users.filter((m) => rights(m).review && m !== u))
-      notify(s, m, 'Новая анкета на проверку.')
+    for (const m of s.users.filter((m) => rights(m).review && m !== u)) {
+      if (registration && ['owner', 'admin'].includes(m.role)) {
+        notify(
+          s,
+          m,
+          'В YouChoose новый участник. Анкета ждёт видеопроверки в панели управления.',
+          registrationNotice,
+          registrationNotice + ':' + u.id + ':' + m.id,
+        )
+      } else notify(s, m, 'Новая анкета на проверку.')
+    }
   } else if (op === 'verify') {
     check(typeof x.accept === 'boolean')
     allowed(
@@ -334,6 +354,35 @@ export function run(s, u, x, web = true) {
         : 'Исправьте анкету. Причина в приложении.',
     )
     log()
+  } else if (op === 'reviewPayment') {
+    allowed(staffAccess(u))
+    const o = s.orders.find((p) => p.id === x.id)
+    check(
+      o?.status === 'paid' && o.review === 'pending',
+      'Счёт уже обработан или не оплачен',
+    )
+    const buyer = s.users.find((p) => p.uid === o.uid)
+    check(
+      buyer &&
+        buyer !== u &&
+        !buyer.banned &&
+        buyer.status === 'approved' &&
+        !staffAccess(buyer),
+      'Для выдачи доступа нужна одобренная активная анкета',
+    )
+    check(
+      (o.plan === 'base' && buyer.sex === 'm') || o.plan === 'premium',
+      'Неверный тариф',
+    )
+    buyer[o.plan] = Math.max(now, buyer[o.plan]) + o.days * day
+    o.review = 'granted'
+    o.reviewedAt = now
+    staff(s, u, op, o.id)
+    notify(
+      s,
+      buyer,
+      'Доступ активирован администратором. Срок указан в профиле.',
+    )
   } else if (op === 'post') {
     need()
     if (staffAccess(u)) check(profileReady(u), 'Заполните свою анкету 18+')
@@ -714,6 +763,9 @@ export function snapshot(s, u, web) {
   }
   return {
     me,
+    paymentReviewPending: s.orders.some(
+      (o) => o.uid === u.uid && o.status === 'paid' && o.review === 'pending',
+    ),
     access: active(u),
     staffAccess: staffAccess(u),
     staffProfileReady: staffAccess(u) && profileReady(u),
@@ -752,7 +804,8 @@ export function order(s, u, x) {
     (o) =>
       o.uid === u.uid &&
       o.plan === plan &&
-      ['new', 'pending', 'hold'].includes(o.status),
+      (['new', 'pending', 'hold'].includes(o.status) ||
+        (o.status === 'paid' && o.review === 'pending')),
   )
   if (old) return old
   const c = s.codes.find((c) => c.code === code),
@@ -795,17 +848,40 @@ export function order(s, u, x) {
   if (!amount) settle(s, o)
   return o
 }
+// A provider-confirmed payment and an administrator's access grant are separate.
 export function settle(s, o) {
   if (o.paid) return
-  const u = s.users.find((p) => p.uid === o.uid)
-  if (!u) {
-    o.status = 'hold'
-    return
-  }
   o.status = 'paid'
   o.paid = Date.now()
-  u[o.plan] = Math.max(o.paid, u[o.plan]) + o.days * day
-  notify(s, u, 'Доступ активирован. Срок действия указан в профиле.')
+  o.review = 'pending'
+  for (const recipient of s.users.filter(staffAccess))
+    notify(
+      s,
+      recipient,
+      (o.amount ? 'Платёж подтверждён' : 'Заявка на доступ по промокоду') +
+        ' · счёт ' +
+        o.id +
+        '. Проверьте и выдайте доступ: Управление → Финансы.',
+      paymentReviewNotice,
+      paymentReviewNotice + ':' + o.id + ':' + recipient.id,
+    )
+  const buyer = s.users.find((p) => p.uid === o.uid)
+  notify(
+    s,
+    buyer,
+    o.amount
+      ? 'Оплата подтверждена. Администратор проверит платёж и выдаст доступ.'
+      : 'Заявка принята. Доступ выдаст администратор.',
+  )
+}
+export function refund(s, o) {
+  if (o.status !== 'paid') return
+  const buyer = s.users.find((p) => p.uid === o.uid)
+  // Older paid orders did not have a review state and were activated immediately.
+  if (buyer && o.review !== 'pending')
+    buyer[o.plan] = Math.max(0, buyer[o.plan] - o.days * day)
+  o.status = 'refunded'
+  if (o.review === 'pending') o.review = 'cancelled'
 }
 
 // Keep Telegram's signed payload intact; the server always verifies it.

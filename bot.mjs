@@ -1,5 +1,12 @@
 import { readFileSync } from 'node:fs'
-import { person, active, notify, day } from './dist/core.js'
+import {
+  person,
+  active,
+  notify,
+  day,
+  canNotify,
+  isStaffNotice,
+} from './dist/core.js'
 const welcome =
   'YouChoose · 18+\n\nРазмещайте объявления и знакомьтесь по всему миру.'
 const logo = new Blob(
@@ -82,6 +89,34 @@ async function deliver(j) {
     })
   return api('sendMessage', { ...data, text: j.text })
 }
+export function claimNotification(
+  s,
+  now = Date.now(),
+  owners = new Set((process.env.ADMIN_IDS || '').split(',')),
+) {
+  const claimed = s.jobs.find(
+    (j) =>
+      j.at <= now &&
+      (j.status === 'waiting' ||
+        (j.status === 'sending' && j.started < now - 120000)),
+  )
+  if (!claimed) return
+  const u = s.users.find((u) => u.uid === claimed.uid)
+  if (
+    !canNotify(u, claimed.kind) ||
+    (isStaffNotice(claimed.kind) &&
+      ((u.role === 'owner' && !owners.has(u.uid)) ||
+        claimed.status === 'sending'))
+  ) {
+    // Telegram may already have delivered an abandoned staff notification claim.
+    // Retry only confirmed rate limits (queued again by the sender), not uncertain sends.
+    claimed.status = 'failed'
+    return
+  }
+  claimed.started = now
+  claimed.status = 'sending'
+  return claimed
+}
 export async function startBot(tx) {
   const me = await api('getMe', {})
   if (/^[A-Za-z0-9_]{5,32}$/.test(me?.username || ''))
@@ -120,23 +155,7 @@ export async function startBot(tx) {
   poll()
   for (;;)
     try {
-      const job = await tx((s) => {
-        const j = s.jobs.find(
-          (j) =>
-            j.at <= Date.now() &&
-            (j.status === 'waiting' ||
-              (j.status === 'sending' && j.started < Date.now() - 120000)),
-        )
-        if (!j) return
-        const u = s.users.find((u) => u.uid === j.uid)
-        if (!u || u.banned || !(j.kind === 'promo' ? u.promo : u.alerts)) {
-          j.status = 'failed'
-          return
-        }
-        j.started = Date.now()
-        j.status = 'sending'
-        return j
-      })
+      const job = await tx((s) => claimNotification(s))
       if (!job) {
         await wait(4000)
         continue

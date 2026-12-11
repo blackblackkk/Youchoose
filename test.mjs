@@ -54,12 +54,27 @@ assert.throws(() => order(s, m, { plan: 'premium' }))
 const o = order(s, m, { plan: 'base' })
 assert.equal(o.amount, 50)
 settle(s, o)
-const until = m.base
+assert(!active(m))
+assert.equal(o.review, 'pending')
+assert.equal(order(s, m, { plan: 'base' }).id, o.id)
+assert.throws(() => act(m, 'reviewPayment', { id: o.id }))
+const notices = s.jobs.filter((job) => job.kind === 'staff-payment-review')
+assert.equal(notices.length, 1)
+assert.match(notices[0].text, new RegExp(o.id))
 settle(s, o)
+assert.equal(
+  s.jobs.filter((job) => job.kind === 'staff-payment-review').length,
+  1,
+)
+act(admin, 'reviewPayment', { id: o.id })
+const until = m.base
+assert.throws(() => act(admin, 'reviewPayment', { id: o.id }))
 assert.equal(m.base, until)
 const premium = order(s, m, { plan: 'premium' })
 assert.equal(premium.amount, 50)
 settle(s, premium)
+assert.equal(m.premium, 0)
+act(admin, 'reviewPayment', { id: premium.id })
 assert(active(m))
 m.base = 0
 assert(!active(m))
@@ -115,6 +130,9 @@ act(admin, 'coupon', {
 })
 const free = order(s, w, { plan: 'premium', code: 'free' })
 assert.equal(free.amount, 0)
+assert.equal(free.review, 'pending')
+assert.equal(w.premium, 0)
+act(admin, 'reviewPayment', { id: free.id })
 assert(w.premium > Date.now() + 31 * day)
 assert.throws(() => order(s, other, { plan: 'premium', code: 'FREE' }))
 const db = new PGlite(),

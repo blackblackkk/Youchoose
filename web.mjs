@@ -93,7 +93,12 @@ export async function login(req, res, url) {
     )
     const state = random(),
       code_verifier = random()
-    flows.set(state, { code_verifier, until: Date.now() + 600000 })
+    flows.set(state, {
+      code_verifier,
+      until: Date.now() + 600000,
+      destination:
+        url.searchParams.get('return') === 'subscribe' ? '/subscribe' : '/',
+    })
     set(res, 'state', state, 600)
     return redirect(
       res,
@@ -143,7 +148,7 @@ export async function login(req, res, url) {
   sessions.delete(digest(cookie(req, 'sid') || ''))
   sessions.set(digest(sid), { user, until: Date.now() + 3600000 })
   set(res, 'sid', sid, 3600)
-  redirect(res, '/')
+  redirect(res, f.destination)
 }
 export function logout(req, res) {
   sessions.delete(digest(cookie(req, 'sid') || ''))

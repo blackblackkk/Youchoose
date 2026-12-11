@@ -13,6 +13,10 @@ Object.assign(process.env, {
   ADMIN_IDS: "98,99",
   ORIGIN: "https://example.org",
   BOT_ENABLED: "false",
+  TG_CLIENT_SECRET: "synthetic-oidc-secret",
+  MERCHANT: "synthetic-merchant",
+  CHECKOUT_ENABLED: "true",
+  PAY_KEY: "synthetic-processing-key",
   DATABASE_URL:
     "postgresql://test:test@aws-1-eu-west-1.pooler.supabase.com:5432/youchoose_test?sslmode=require",
   PORT: "0",
@@ -43,6 +47,40 @@ pg.Client = class {
     return db.query(statement, ...args);
   }
   on() {}
+};
+const realFetch = globalThis.fetch;
+const oidc = generateKeyPairSync("ed25519");
+const webBuyer = 12345;
+let merchantInvoice, merchantPaid = false, merchantWrongAmount = false;
+globalThis.fetch = async (target, options) => {
+  const url = new URL(target);
+  if (url.hostname === "oauth.telegram.org") {
+    if (url.pathname === "/.well-known/jwks.json")
+      return Response.json({ keys: [{ ...oidc.publicKey.export({format:"jwk"}), kid:"local" }] });
+    assert.equal(url.pathname, "/token");
+    assert.equal(options.body.get("grant_type"), "authorization_code");
+    assert(options.body.get("code_verifier"));
+    const enc = (obj) => Buffer.from(JSON.stringify(obj)).toString("base64url");
+    const now = Math.floor(Date.now()/1000);
+    const token = enc({ alg:"EdDSA", kid:"local" }) + "." + enc({
+      iss:"https://oauth.telegram.org", aud:"123", sub:String(webBuyer),
+      id:webBuyer, iat:now, exp:now+3600
+    });
+    return Response.json({ id_token: token + "." + sign(null, Buffer.from(token), oidc.privateKey).toString("base64url") });
+  }
+  if (url.hostname === "api.cryptomus.com") {
+    const input = JSON.parse(options.body);
+    assert.equal(options.headers.merchant, "synthetic-merchant");
+    if (url.pathname.endsWith("/info")) assert.equal(input.uuid, merchantInvoice.uuid);
+    else {
+      assert.equal(input.url_success, "https://example.org/subscribe");
+      merchantInvoice = {...input, uuid:"synthetic-invoice", url:"https://example.org/test-invoice"};
+    }
+    return Response.json({state:0,result:{...merchantInvoice, payment_status:merchantPaid ? "paid" : "pending",
+      payer_currency:"USDT", payment_amount: merchantPaid ? merchantWrongAmount ? "49.99" : "50.00" : "0.00"}});
+  }
+  assert.equal(url.hostname, "127.0.0.1");
+  return realFetch(target, options);
 };
 let server;
 const create = http.createServer;
@@ -94,6 +132,7 @@ try {
     ["/", "web"],
     ["/mini", "mini"],
     ["/admin", "web"],
+    ["/subscribe", "web"],
   ]) {
     const html = await (await fetch(base + path)).text();
     assert(html.includes('data-mode="' + mode + '"'));
@@ -295,6 +334,61 @@ try {
   for (const sex of ["w", "m"])
     assert.deepEqual(await call(99, { op: "previewStaffFeed", sex }), { ads: [] });
   assert.equal(JSON.stringify((await db.query("SELECT data FROM platform WHERE id=1")).rows[0].data), untouched);
+  // Real route/auth/storage flow; all external responses and account data are synthetic.
+  const login = await fetch(base + "/login?return=subscribe", {redirect:"manual"});
+  assert.equal(login.status, 303);
+  const stateParam = new URL(login.headers.get("location")).searchParams.get("state");
+  const callback = await fetch(base + "/callback?state=" + stateParam + "&code=local", {
+    redirect:"manual", headers:{cookie:login.headers.get("set-cookie").split(";")[0]}
+  });
+  assert.equal(callback.status, 303);
+  assert.equal(callback.headers.get("location"), "/subscribe");
+  const cookie = callback.headers.get("set-cookie").split(";")[0];
+  const webCall = async (x, status = 200) => {
+    const r = await fetch(base + "/web/api", {method:"POST",
+      headers:{cookie,origin:"https://example.org","content-type":"application/json"},
+      body:JSON.stringify(x)});
+    const data = await r.json();
+    assert.equal(r.status,status,data.error);
+    return data;
+  };
+  await webCall({op:"quote",plan:"base"},400);
+  const mutate = async (fn) => {
+    const {rows:[{data:s}]} = await db.query("SELECT data FROM platform WHERE id=1");
+    fn(s);
+    await db.query("UPDATE platform SET data=$1 WHERE id=1", [JSON.stringify(s)]);
+  };
+  await call(webBuyer,{op:"read"});
+  await mutate(s=>{
+    Object.assign(s.users.find(u=>u.uid===String(webBuyer)), {sex:"m",name:"Synthetic Buyer",age:28,status:"approved"});
+  });
+  const price = await webCall({op:"quote",plan:"base"});
+  assert.deepEqual(price,{amount:50,days:30});
+  const created = await webCall({op:"invoice",plan:"base",expected:50,days:30});
+  assert.equal(created.billing.orders[0].status,"pending");
+  const billId = created.billing.orders[0].id;
+  await call(99,{op:"reviewPayment",id:billId},400);
+  assert(!(await call(webBuyer,{op:"read"})).access);
+  merchantPaid = true;
+  merchantWrongAmount = true;
+  const ageCheck = () => mutate(s=>{ s.orders.find(o=>o.id===billId).checked=0; });
+  await ageCheck();
+  assert.equal((await webCall({op:"checkPayment"})).billing.orders[0].status,"hold");
+  merchantWrongAmount = false;
+  await ageCheck();
+  const paid = await webCall({op:"checkPayment"});
+  assert.equal(paid.billing.orders[0].review,"pending");
+  assert(!paid.access);
+  const {rows:[{data:waiting}]} = await db.query("SELECT data FROM platform WHERE id=1");
+  const notices = waiting.jobs.filter(j=>j.kind==="staff-payment-review");
+  assert.deepEqual(notices.map(j=>j.uid).sort(), ["98","99"]);
+  assert(notices.every(j=>j.text.includes(billId)));
+  await call(webBuyer,{op:"reviewPayment",id:billId},400);
+  await call(99,{op:"reviewPayment",id:billId});
+  assert((await call(webBuyer,{op:"read"})).access);
+  await call(99,{op:"reviewPayment",id:billId},400);
+  assert.equal((await webCall({op:"read"})).billing.orders[0].review,"granted");
+  console.log("Website login return, synthetic provider confirmation, staff payment notifications and one-time manual access verified");
   console.log(
     "HTTP auth, Mini App, synthetic video, review permissions and removal passed",
   );

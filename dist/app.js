@@ -534,7 +534,11 @@ let S,
   U,
   V,
   page =
-    location.pathname === '/admin' || params.has('admin') ? 'admin' : 'feed',
+    location.pathname === '/admin' || params.has('admin')
+      ? 'admin'
+      : web && location.pathname === '/subscribe'
+        ? 'subscribe'
+        : 'feed',
   section = 'Обзор',
   filter = {},
   goal = '',
@@ -728,6 +732,33 @@ async function request(x) {
     signedOutView = () => {
       document.body.className = 'entry'
       signedOutHeader()
+      if (web && location.pathname === '/subscribe') {
+        M.innerHTML =
+          '<div class="narrow stack"><h1>' +
+          tr('Подписки', 'Subscriptions') +
+          '</h1>' +
+          panel(
+            document.documentElement.dataset.webLogin === 'off'
+              ? '<p>' +
+                  tr(
+                    'Вход на сайте пока не настроен. Оплата недоступна.',
+                    'Web sign-in is not set up yet. Payments are unavailable.',
+                  ) +
+                  '</p>'
+              : '<p>' +
+                  tr(
+                    'Войдите тем же аккаунтом Telegram, с которого прошли проверку.',
+                    'Sign in with the same Telegram account you used for verification.',
+                  ) +
+                  '</p>' +
+                  '<a class="dark" href="/login?return=subscribe">' +
+                  ic('plane') +
+                  tr('Войти через Telegram', 'Sign in with Telegram') +
+                  '</a>',
+          ) +
+          '</div>'
+        return
+      }
       M.innerHTML = welcome(
         tr(
           'Размещайте объявления и знакомьтесь по всему миру.',
@@ -1264,7 +1295,15 @@ function render() {
           'account',
         )) +
     '</div></div>'
-  if (entry) {
+  if (page === 'subscribe' && web && !demo) {
+    M.innerHTML =
+      '<div class="narrow stack"><h1>' +
+      tr('Подписки', 'Subscriptions') +
+      '</h1>' +
+      billingView() +
+      b(tr('В профиль', 'Back to profile'), 'go', 'me', 'outline') +
+      '</div>'
+  } else if (entry) {
     M.innerHTML = welcome(
       u.draft
         ? tr(
@@ -1346,21 +1385,28 @@ function render() {
       '</div>'
   else M.innerHTML = feed()
 }
+const profileAvatarButton = () =>
+  b(
+    '<span class="profile-avatar-edit-icon">' +
+      ic('edit') +
+      '</span>' +
+      '<span><strong>' +
+      tr('Изменить аватар', 'Edit avatar') +
+      '</strong><small>' +
+      tr('Лицо, причёска и стиль', 'Face, hair and style') +
+      '</small></span><span class="profile-avatar-edit-arrow">' +
+      ic('arrow') +
+      '</span>',
+    'editAvatar',
+    '',
+    'profile-avatar-edit',
+  )
 function profile() {
   const u = V.me,
     L = V.limits
   const staffIntro = panel(
     (V.staffProfileReady
-      ? author(u) +
-        '<p>' +
-        e(u.bio) +
-        '</p>' +
-        b(
-          ic('edit') + tr('Изменить аватар', 'Edit avatar'),
-          'editAvatar',
-          '',
-          'avatar-entry outline',
-        )
+      ? author(u) + profileAvatarButton() + '<p>' + e(u.bio) + '</p>'
       : '') +
       '<div class="state">' +
       ic('shield') +
@@ -1389,19 +1435,12 @@ function profile() {
       ? staffIntro
       : panel(
           (u.name
-            ? author(u) + '<p>' + e(u.bio) + '</p>'
+            ? author(u) + profileAvatarButton() + '<p>' + e(u.bio) + '</p>'
             : tr(
                 '<h2>Добро пожаловать в YouChoose</h2>',
                 '<h2>Welcome to YouChoose</h2>',
               )) +
-            (u.name || u.draft
-              ? b(
-                  ic('edit') + tr('Изменить аватар', 'Edit avatar'),
-                  'editAvatar',
-                  '',
-                  'avatar-entry outline',
-                )
-              : '') +
+            (!u.name && u.draft ? profileAvatarButton() : '') +
             '<div class="state">' +
             ic(
               u.draft ? 'camera' : u.status === 'pending' ? 'clock' : 'shield',
@@ -1426,8 +1465,12 @@ function profile() {
                     approved: V.access
                       ? tr('Анкета подтверждена', 'Profile verified')
                       : tr(
-                          'Анкета подтверждена. Теперь можно активировать подписку.',
-                          'Your profile is approved. You can now activate a subscription.',
+                          V.paymentReviewPending
+                            ? 'Платёж или заявка на доступ ждёт проверки администратора.'
+                            : 'Анкета подтверждена. Для входа нужен основной доступ.',
+                          V.paymentReviewPending
+                            ? 'An administrator is reviewing your payment or access request.'
+                            : 'Your profile is approved. Basic access is required.',
                         ),
                   }[u.status],
             ) +
@@ -1455,7 +1498,11 @@ function profile() {
                   '<div class="membership"><div>Основной доступ<strong>',
                   '<div class="membership"><div>Basic access<strong>',
                 ) +
-                (u.sex === 'w' ? tr('Бесплатно', 'Free') : date(u.base)) +
+                (u.sex === 'w'
+                  ? tr('Бесплатно', 'Free')
+                  : u.base > Date.now()
+                    ? date(u.base)
+                    : tr('Не подключён', 'Not active')) +
                 '</strong></div><div>' +
                 ic('sparkle') +
                 ' Premium<strong>' +
@@ -1464,12 +1511,16 @@ function profile() {
                   : tr('Не подключён', 'Not active')) +
                 '</strong></div></div>' +
                 (web
-                  ? b(
-                      tr('Тарифы и оплата', 'Plans and payments'),
-                      'billing',
-                      '',
-                      'gold',
-                    )
+                  ? demo
+                    ? b(
+                        tr('Тарифы и оплата', 'Plans and payments'),
+                        'billing',
+                        '',
+                        'gold',
+                      )
+                    : '<a class="gold" href="/subscribe">' +
+                      tr('Тарифы и оплата', 'Plans and payments') +
+                      '</a>'
                   : '')
               : '') +
             (u.role !== 'user'
@@ -1638,72 +1689,113 @@ function post(a = {}) {
     ),
   )
 }
-function billing() {
+function paymentLabel(o) {
+  if (o.status === 'paid' && o.review === 'pending')
+    return o.amount
+      ? tr('Оплачено · ждёт выдачи доступа', 'Paid · awaiting access approval')
+      : tr(
+          'Заявка на доступ · ждёт решения',
+          'Access request · awaiting approval',
+        )
+  if (o.status === 'paid' && o.review === 'granted')
+    return tr('Доступ выдан', 'Access granted')
+  return statuses[o.status] || e(o.status)
+}
+function billingView() {
   const z = V.billing,
     u = V.me
-  check(
-    u.status === 'approved',
+  if (!z || u.status !== 'approved' || V.staffAccess)
+    return panel(
+      '<p>' +
+        (V.staffAccess
+          ? tr(
+              'Служебный доступ не требует подписки.',
+              'Staff access does not require a subscription.',
+            )
+          : tr(
+              'Подписка доступна после одобрения анкеты.',
+              'Subscriptions are available after profile approval.',
+            )) +
+        '</p>',
+    )
+  return (
+    '<p>' +
     tr(
-      'Оплата доступна после одобрения анкеты модератором',
-      'Payments are available after your profile is approved',
-    ),
-  )
-  modal(
-    tr('Подписки', 'Subscriptions'),
-    tr(
-      '<p>30 дней без автосписания. Premium оплачивается отдельно. Для мужчин требуется действующий основной доступ.</p>',
-      '<p>30 days with no automatic renewal. Premium is billed separately. Men need an active Basic subscription.</p>',
+      '30 дней без автосписания. После подтверждения платежа доступ выдаёт администратор.',
+      '30 days, no automatic renewal. An administrator grants access after payment confirmation.',
     ) +
-      Object.keys(plans)
-        .filter((k) => (k === 'base' ? u.sex === 'm' : V.access))
-        .map((k) =>
-          panel(
-            '<h3>' +
-              plans[k] +
-              ' · ' +
-              money((z[k] * (100 - z.discount)) / 100) +
-              ' USDT</h3>' +
-              (k === 'premium'
-                ? tr('<small>До ', '<small>Up to ') +
-                  z.plus[1] +
-                  tr(' объявлений · Отклики ', ' listings · Replies ') +
-                  (z.plus[0] || tr('без суточного лимита', 'no daily limit')) +
-                  tr(
-                    ' · Действует защита от спама</small>',
-                    ' · Spam protection is on</small>',
-                  )
-                : '') +
-              form(
-                'quote',
-                inp('code', tr('Промокод', 'Promo code'), '', 'text', ''),
-                tr('Рассчитать стоимость', 'Get price'),
-                k,
-              ),
-          ),
+    '</p>' +
+    (!demo && !z.paymentReady
+      ? panel(
+          '<p>' +
+            tr(
+              'Приём платежей пока не подключён.',
+              'Payments are not set up yet.',
+            ) +
+            '</p>',
         )
-        .join('') +
-      z.orders
-        .map(
+      : '') +
+    Object.keys(plans)
+      .filter((k) => (k === 'base' ? u.sex === 'm' : V.access))
+      .map((k) => {
+        const existing = z.orders.some(
           (o) =>
-            '<small>' +
-            date(o.created) +
+            o.plan === k &&
+            (['new', 'pending', 'hold'].includes(o.status) ||
+              (o.status === 'paid' && o.review === 'pending')),
+        )
+        return panel(
+          '<h3>' +
+            plans[k] +
             ' · ' +
+            money((z[k] * (100 - z.discount)) / 100) +
+            ' USDT</h3>' +
+            (existing
+              ? ''
+              : form(
+                  'quote',
+                  inp('code', tr('Промокод', 'Promo code'), '', 'text', ''),
+                  z.paymentReady || demo
+                    ? tr('Рассчитать стоимость', 'Get price')
+                    : tr('Проверить промокод', 'Check promo code'),
+                  k,
+                )),
+        )
+      })
+      .join('') +
+    z.orders
+      .map((o) =>
+        panel(
+          '<strong>' +
             plans[o.plan] +
             ' · ' +
-            o.amount +
-            ' USDT · ' +
-            statuses[o.status] +
+            money(o.amount) +
+            ' USDT</strong><small>' +
+            date(o.created) +
+            ' · ' +
+            paymentLabel(o) +
             '</small>' +
-            (o.url && o.status === 'pending'
-              ? '<a href="' +
+            (z.paymentReady && o.url && o.status === 'pending'
+              ? '<a class="dark" href="' +
                 e(o.url) +
-                tr('">Перейти к оплате</a>', '">Continue to payment</a>')
+                '">' +
+                tr('Перейти к оплате', 'Continue to payment') +
+                '</a>'
               : ''),
-        )
-        .join('') +
-      b(tr('Проверить оплату', 'Check payment'), 'refreshBill'),
+        ),
+      )
+      .join('') +
+    (z.paymentReady &&
+    z.orders.some((o) => ['new', 'pending', 'hold'].includes(o.status))
+      ? b(tr('Проверить оплату', 'Check payment'), 'refreshBill')
+      : '')
   )
 }
+function billing() {
+  if (page === 'subscribe') return close()
+  modal(tr('Подписки', 'Subscriptions'), billingView())
+}
+
 async function record() {
   stop()
   clip = null
@@ -2453,10 +2545,19 @@ function admin() {
               ' · ' +
               o.uid +
               ' · ' +
-              statuses[o.status] +
-              ' · ' +
-              e(o.code) +
-              '</small>',
+              paymentLabel(o) +
+              (o.code ? ' · ' + e(o.code) : '') +
+              '</small><small>' +
+              e(o.id) +
+              '</small>' +
+              (V.staffAccess && o.status === 'paid' && o.review === 'pending'
+                ? b(
+                    tr('Выдать доступ', 'Grant access'),
+                    'confirmReviewPayment',
+                    o.id,
+                    'dark',
+                  )
+                : ''),
           ),
         )
         .join('')
@@ -3007,8 +3108,29 @@ async function click(k, id, el) {
     )
   if (k === 'billing') return billing()
   if (k === 'refreshBill') {
-    await sync()
+    await sync({ op: 'checkPayment' })
     return billing()
+  }
+  if (k === 'confirmReviewPayment')
+    return modal(
+      tr('Выдать доступ?', 'Grant access?'),
+      '<p>' +
+        tr(
+          'Подписка начнётся после подтверждения.',
+          'The subscription starts after confirmation.',
+        ) +
+        '</p>' +
+        b(
+          tr('Подтвердить выдачу', 'Confirm access'),
+          'reviewPayment',
+          id,
+          'dark',
+        ),
+    )
+  if (k === 'reviewPayment') {
+    await sync({ op: 'reviewPayment', id })
+    close()
+    return toast(tr('Доступ выдан', 'Access granted'))
   }
   if (k === 'pay') {
     await sync(quote)
@@ -3329,8 +3451,7 @@ async function submit(f) {
   }
   if (op === 'quote') {
     quote = { op: 'invoice', plan: id, code: x.code }
-    const z = V.billing,
-      c = x.code.trim().toUpperCase()
+    const z = V.billing
     let amount = (z[id] * (100 - z.discount)) / 100,
       days = 30
     {
@@ -3343,6 +3464,16 @@ async function submit(f) {
       quote.expected = amount
       quote.days = days
     }
+    if (!demo && !z.paymentReady && amount)
+      return modal(
+        tr('Оплата недоступна', 'Payments unavailable'),
+        '<p>' +
+          tr(
+            'Приём платежей пока не подключён.',
+            'Payments are not set up yet.',
+          ) +
+          '</p>',
+      )
     return modal(
       tr('Подтверждение', 'Confirmation'),
       plans[id] +
@@ -3360,7 +3491,7 @@ async function submit(f) {
         b(
           amount
             ? tr('Получить счёт', 'Get invoice')
-            : tr('Активировать', 'Activate'),
+            : tr('Отправить заявку', 'Request access'),
           'pay',
           '',
           'dark',
