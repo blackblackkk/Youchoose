@@ -787,11 +787,14 @@ async function record() {
     if (!video.isConnected) return
     stop()
     video.srcObject = null
+    const recording = new Blob(chunks)
+    const prefix = new DataView(await recording.slice(0, 8).arrayBuffer())
+    const type = prefix.getUint32(0) === 0x1a45dfa3 ? 'video/webm' : 'video/mp4'
     const reader = new FileReader()
     await new Promise((resolve, reject) => {
       reader.onload = resolve
       reader.onerror = reject
-      reader.readAsDataURL(new Blob(chunks, { type: recorder.mimeType }))
+      reader.readAsDataURL(recording.slice(0, recording.size, type))
     })
     if (!video.isConnected) return
     clip = reader.result

@@ -110,17 +110,27 @@ function owner(s, uid) {
 }
 await tx((s) => ADMIN_IDS.split(",").forEach((uid) => owner(s, uid)));
 async function validateVideo(video) {
+  // MediaRecorder headers vary across WebViews. Never persist the supplied MIME type.
+  const header =
+    typeof video === "string" && /^data:[^\r\n]{0,512}?;base64,/i.exec(video);
+  check(header, "Не удалось прочитать запись. Запишите видео ещё раз");
+  const payload = video.slice(header[0].length);
+  check(!/[^a-zA-Z0-9+/=]/.test(payload), "Запись повреждена");
+  const bytes = Buffer.from(payload, "base64");
   check(
-    typeof video === "string" &&
-      /^data:video\/(webm|mp4)(;codecs=[^;]{1,80})?;base64,/i.test(video),
-    "Запишите видео повторно",
+    bytes.length >= 12 && bytes.toString("base64") === payload,
+    "Запись повреждена",
   );
+  const type =
+    bytes.readUInt32BE(0) === 0x1a45dfa3
+      ? "webm"
+      : bytes.toString("latin1", 4, 8) === "ftyp"
+        ? "mp4"
+        : null;
+  check(type, "Формат записи не поддерживается. Используйте MP4 или WebM");
   const dir = mkdtempSync("/tmp/yc-");
   try {
-    writeFileSync(
-      dir + "/clip",
-      Buffer.from(video.slice(video.indexOf("base64,") + 7), "base64"),
-    );
+    writeFileSync(dir + "/clip", bytes);
     const { stdout } = await promisify(execFile)(
       "ffprobe",
       [
@@ -150,6 +160,7 @@ async function validateVideo(video) {
       frames.length >= 20 && duration >= 4.3 && duration <= 6.5,
       "Нужно пятисекундное видео",
     );
+    return `data:video/${type};base64,${payload}`;
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -237,7 +248,7 @@ async function handle(uid, x, web, username) {
         "Обновите задание",
       ),
     );
-    await validateVideo(x.video);
+    x.video = await validateVideo(x.video);
   }
   return tx(async (s, db) => {
     const u = owner(s, uid);

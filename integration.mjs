@@ -167,6 +167,26 @@ try {
   await call(1, { ...draft, name: "Updated" });
   await call(1, { op: "profile", token: stale.token, consent: true }, 400);
   const c = await call(1, { op: "challenge" });
+  await call(2, draft);
+  const challenge = await call(2, { op: "challenge" });
+  const profile = { op: "profile", token: challenge.token, consent: true };
+  const mp4 = execFileSync("ffmpeg", [
+    "-loglevel",
+    "error",
+    "-f",
+    "lavfi",
+    "-i",
+    "color=black:s=128x128:r=24",
+    "-t",
+    "5",
+    "-c:v",
+    "libx264",
+    "-movflags",
+    "frag_keyframe+empty_moov+default_base_moof",
+    "-f",
+    "mp4",
+    "pipe:1",
+  ]).toString("base64");
   const video =
     "data:video/webm;base64," +
     execFileSync("ffmpeg", [
@@ -183,6 +203,21 @@ try {
       "pipe:1",
     ]).toString("base64");
   await new Promise((r) => setTimeout(r, 5000));
+  assert.match(
+    (
+      await call(
+        2,
+        {
+          ...profile,
+          video:
+            "data:video/mp4;base64," +
+            Buffer.from("not a real video").toString("base64"),
+        },
+        400,
+      )
+    ).error,
+    /Формат/,
+  );
   const u = (
     await call(1, {
       op: "profile",
@@ -204,6 +239,17 @@ try {
     accept: true,
   });
   assert.equal((await db.query("SELECT * FROM recordings")).rows.length, 0);
+  const ios = (
+    await call(2, {
+      ...profile,
+      video: 'data:video/mp4; codecs="avc1.42E01E";base64,' + mp4,
+    })
+  ).me;
+  assert.equal(ios.status, "pending");
+  assert.equal(
+    (await call(99, { op: "video", id: ios.id })).video,
+    "data:video/mp4;base64," + mp4,
+  );
   assert((await call(1, { op: "read" })).access);
   await call(1, { op: "invoice", plan: "premium" }, 403);
   console.log(
