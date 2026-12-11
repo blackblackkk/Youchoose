@@ -319,7 +319,7 @@ const currencies = Object.fromEntries(
   ),
 )
 
-// A single twisted bundle of fine heart contours, reused across entry and navigation.
+// A single twisted bundle of fine heart contours, used on the entry screen.
 const heart = `<svg class="heart" aria-hidden="true" viewBox="0 0 360 280" fill="none">
 <defs><linearGradient id="silk" x1="0" x2="1" y1=".15" y2=".85">
 <stop stop-color="#747474"/><stop offset=".19" stop-color="#f9f9f9"/><stop offset=".42" stop-color="#a0a0a0"/><stop offset=".58" stop-color="#e7e7e7"/><stop offset=".77" stop-color="#848484"/><stop offset="1" stop-color="#ffffff"/>
@@ -332,6 +332,20 @@ const heart = `<svg class="heart" aria-hidden="true" viewBox="0 0 360 280" fill=
   },
 ).join('')}</g>
 <path fill="#dedede" d="M297 35q0 13 10 13-10 0-10 13 0-13-10-13 10 0 10-13M47 178q0 9 7 9-7 0-7 9 0-9-7-9 7 0 7-9M267 215q0 6 5 6-5 0-5 6 0-6-5-6 5 0 5-6"/>
+</svg>`
+const feedHeart = `<svg class="heart feed-heart" aria-hidden="true" focusable="false" viewBox="0 0 180 164">
+<defs>
+  <linearGradient id="feedHeartFill" x1="20" y1="20" x2="165" y2="145" gradientUnits="userSpaceOnUse">
+    <stop stop-color="#f2f2f2" stop-opacity=".18"/>
+    <stop offset="1" stop-color="#aaaaaa" stop-opacity=".035"/>
+  </linearGradient>
+  <linearGradient id="feedHeartLine" x1="18" y1="20" x2="163" y2="148" gradientUnits="userSpaceOnUse">
+    <stop stop-color="#f8f8f8"/>
+    <stop offset=".58" stop-color="#b9b9b9"/>
+    <stop offset="1" stop-color="#777777"/>
+  </linearGradient>
+</defs>
+<path d="M90 146C85 142 18 98 18 59C18 36 35 20 57 20C71 20 83 27 90 39C97 27 109 20 123 20C145 20 162 36 162 59C162 98 95 142 90 146Z" fill="url(#feedHeartFill)" stroke="url(#feedHeartLine)" stroke-width="2.6" stroke-linejoin="round"/>
 </svg>`
 const logo = '<img class="logo" src="/youchoose.jpg" alt="YouChoose">'
 function welcome(message, action, extra = '') {
@@ -855,7 +869,7 @@ function feed() {
       ? tr('Избранное', 'Saved')
       : tr('Объявления', 'Listings')) +
     '</h1></div>' +
-    heart +
+    feedHeart +
     '</div><div class="tools"><div class="tabs">' +
     ['', ...formats]
       .map((g) =>

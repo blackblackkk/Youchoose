@@ -1598,3 +1598,16 @@ legend small {
     clip-path: inset(50%);
   }
 }
+
+.mast .feed-heart {
+  width: 154px;
+  right: 6%;
+  top: 50%;
+  transform: translateY(-50%);
+}
+@media (max-width: 840px) {
+  .mast .feed-heart {
+    width: clamp(88px, 30vw, 122px);
+    right: 0;
+  }
+}
