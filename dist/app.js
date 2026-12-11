@@ -105,9 +105,19 @@ function applyLanguage() {
 }
 applyLanguage()
 function languagePicker() {
+  const name = tr('Язык интерфейса', 'Interface language')
   return (
-    '<div class="language-picker" role="group" aria-label="' +
-    tr('Язык интерфейса', 'Interface language') +
+    '<details class="language-picker"><summary aria-label="' +
+    name +
+    ': ' +
+    (language === 'ru' ? 'Русский' : 'English') +
+    '"><span>' +
+    language.toUpperCase() +
+    '</span>' +
+    ic('chevron') +
+    '</summary>' +
+    '<div class="language-options" role="group" aria-label="' +
+    name +
     '">' +
     [
       ['ru', 'Русский'],
@@ -117,18 +127,17 @@ function languagePicker() {
         ([id, label]) =>
           '<button type="button" lang="' +
           id +
-          '" aria-label="' +
-          label +
           '" aria-pressed="' +
           (id === language) +
           '" data-act="language" data-id="' +
           id +
           '">' +
-          id.toUpperCase() +
+          label +
+          (id === language ? ic('check') : '') +
           '</button>',
       )
       .join('') +
-    '</div>'
+    '</div></details>'
   )
 }
 function signedOutHeader() {
@@ -3071,12 +3080,26 @@ async function submit(f) {
         : tr('Сохранено', 'Saved'),
   )
 }
+document.addEventListener('keydown', (ev) => {
+  const menu = H.querySelector('.language-picker[open]')
+  if (!menu || ev.key !== 'Escape') return
+  menu.open = false
+  menu.querySelector('summary').focus()
+  ev.preventDefault()
+})
 document.addEventListener('click', async (ev) => {
+  const menu = H.querySelector('.language-picker[open]')
+  if (menu && !menu.contains(ev.target)) menu.open = false
   const el = ev.target.closest('[data-act]')
   if (!el) return
   if (el.dataset.act === 'language') {
     const next = el.dataset.id
-    if (!['ru', 'en'].includes(next) || language === next) return
+    if (!['ru', 'en'].includes(next)) return
+    if (menu) menu.open = false
+    if (language === next) {
+      H.querySelector('.language-picker summary')?.focus()
+      return
+    }
     language = next
     try {
       localStorage.setItem(languageKey, next)
@@ -3085,7 +3108,7 @@ document.addEventListener('click', async (ev) => {
     if (V) render()
     else if (signedOutView) signedOutView()
     else signedOutHeader()
-    H.querySelector('.language-picker [aria-pressed="true"]')?.focus()
+    H.querySelector('.language-picker summary')?.focus()
     return
   }
   el.disabled = true
@@ -3133,6 +3156,7 @@ if (!demo)
       document.hidden ||
       sending ||
       !V ||
+      H.querySelector('.language-picker[open]') ||
       (D.open && !thread) ||
       (page === 'admin' && document.querySelector('main form'))
     )
