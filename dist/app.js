@@ -942,8 +942,8 @@ function profile() {
                   'Complete your profile and record a five-second video to get started. Adults only.',
                 ),
                 pending: tr(
-                  'Анкета на проверке. Оплата подписки доступна только после одобрения модератором.',
-                  'Your profile is under review. You can pay for a subscription once it is approved.',
+                  'Анкета на проверке.',
+                  'Your profile is under review.',
                 ),
                 rejected: tr(u.reason),
                 approved: V.access
@@ -1066,7 +1066,9 @@ function profile() {
               .join(''),
         )
       : '') +
-    panel(tr('<h3>Настройки</h3>', '<h3>Settings</h3>') + settings(u)) +
+    (u.status === 'pending'
+      ? ''
+      : panel(tr('<h3>Настройки</h3>', '<h3>Settings</h3>') + settings(u))) +
     '</div>'
   )
 }
