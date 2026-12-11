@@ -19,6 +19,7 @@ import {
   order,
   settle,
   check,
+  previewStaffFeed,
 } from './core.js'
 const mode = document.documentElement.dataset.mode,
   demo = mode === 'demo',
@@ -343,21 +344,33 @@ function welcome(message, action, extra = '') {
     <h1>YouChoose</h1><p>${message}</p></div>
     <div class="actions">${action}${extra}</div></div>`
 }
-let avatarDraft, avatarBefore, avatarGroup
+let avatarDraft, avatarBefore, avatarGroup, staffAvatarTarget
 const avatarLabel = ({ ru, en }) => tr(ru, en)
-function openAvatar() {
-  avatarBefore = avatarRecipe(V.me.avatar) || defaultAvatar(V.me.draft || V.me)
+function openAvatar(testSex = null) {
+  staffAvatarTarget = testSex
+  avatarBefore = testSex
+    ? staffAvatarDrafts[testSex] || defaultAvatar(staffAvatarPerson(testSex))
+    : avatarRecipe(V.me.avatar) || defaultAvatar(V.me.draft || V.me)
   avatarDraft = { ...avatarBefore }
   avatarGroup = avatarGroups[0].id
   modal(
-    tr('Редактор аватара', 'Avatar editor'),
+    testSex
+      ? tr('Аватар для теста', 'Test avatar')
+      : tr('Редактор аватара', 'Avatar editor'),
     '<div id="avatarEditor" class="avatar-editor">' +
       '<div class="avatar-scroll" role="region" tabindex="0" aria-label="' +
       tr('Настройки аватара', 'Avatar options') +
       '"><div class="avatar-scroll-content stack"></div></div>' +
       '<div class="avatar-footer">' +
       b(tr('Сбросить', 'Reset'), 'avatarReset', '', 'outline') +
-      b(tr('Сохранить аватар', 'Save avatar'), 'avatarSave', '', 'dark') +
+      b(
+        testSex
+          ? tr('Применить для теста', 'Apply in preview')
+          : tr('Сохранить аватар', 'Save avatar'),
+        'avatarSave',
+        '',
+        'dark',
+      ) +
       '</div></div>',
     'avatar-dialog',
   )
@@ -450,7 +463,9 @@ function drawAvatarEditor({ resetScroll = false } = {}) {
     '<div class="avatar-preview">' +
     avatarArt(avatarDraft, tr('Аватар', 'Avatar')) +
     '<small>' +
-    tr('Так вас увидят в приложении', 'How you will appear in the app') +
+    (staffAvatarTarget
+      ? tr('Изменения видны только здесь', 'Changes only apply here')
+      : tr('Так вас увидят в приложении', 'How you will appear in the app')) +
     '</small>' +
     b(
       ic('sparkle') + tr('Случайный образ', 'Randomize'),
@@ -666,6 +681,8 @@ function modal(title, body, variant = '') {
 }
 async function request(x) {
   if (demo) {
+    if (x.op === 'previewStaffFeed')
+      return { ads: previewStaffFeed(S, U, x.sex) }
     if (x.op === 'challenge')
       return {
         task: tr(
@@ -826,11 +843,13 @@ const respond = (a) =>
   existing(a)
     ? b(tr('Открыть чат', 'Open chat'), 'chat', existing(a).id, 'dark')
     : b(tr('Откликнуться ', 'Reply ') + ic('arrow'), 'reply', a.id, 'dark')
-function card(a) {
+function card(a, readOnly = false) {
+  const preview = readOnly === true
   return (
     '<article class="card"><div class="bar">' +
-    b(author(a.author), 'person', a.id, 'plain') +
-    save(a) +
+    (preview
+      ? author(a.author)
+      : b(author(a.author), 'person', a.id, 'plain') + save(a)) +
     '</div>' +
     '<div class="formats">' +
     a.goals
@@ -838,7 +857,9 @@ function card(a) {
       .join('') +
     '</div>' +
     '<div>' +
-    b('<h3>' + e(a.title) + '</h3>', 'ad', a.id, 'plain') +
+    (preview
+      ? '<h3>' + e(a.title) + '</h3>'
+      : b('<h3>' + e(a.title) + '</h3>', 'ad', a.id, 'plain')) +
     '<p>' +
     e(a.body) +
     '</p></div><small class="stamp">' +
@@ -848,10 +869,122 @@ function card(a) {
     (a.city !== a.author.city ? ' · ' + locationText(a) : '') +
     '</small><div class="bar foot">' +
     price(a) +
-    respond(a) +
+    (preview ? '' : respond(a)) +
     '</div></article>'
   )
 }
+let staffPreviewSex = 'm'
+let staffPreviewAds = []
+let staffPreviewCategory = ''
+let staffPreviewVersion = 0
+let staffPreviewLoading = false
+let staffPreviewError = ''
+const staffAvatarDrafts = {}
+const staffAvatarPerson = (sex) => ({ name: 'Preview', sex })
+function staffPreview() {
+  const view = staffPreviewSex
+  const listing = staffPreviewAds.filter(
+    (ad) => !staffPreviewCategory || ad.goals.includes(staffPreviewCategory),
+  )
+  const choices = [
+    ['m', tr('Вид для мужчин', 'Men’s view')],
+    ['w', tr('Вид для женщин', 'Women’s view')],
+  ]
+  return (
+    '<div class="stack staff-preview">' +
+    '<div class="bar staff-preview-heading"><h1>' +
+    tr('Предпросмотр лент', 'Feed preview') +
+    '</h1>' +
+    b(tr('В управление', 'Back to admin'), 'go', 'admin', 'outline') +
+    '</div>' +
+    panel(
+      '<div class="staff-preview-controls"><div class="stack"><div class="wrap">' +
+        choices
+          .map(([sex, label]) =>
+            b(
+              label,
+              'staffPreviewView',
+              sex,
+              sex === view ? 'selected' : 'outline',
+            ),
+          )
+          .join('') +
+        '</div><small>' +
+        tr(
+          'Только просмотр. Твой профиль и объявления не меняются.',
+          'Read only. Your profile and listings stay unchanged.',
+        ) +
+        '</small></div><div class="staff-avatar-sample">' +
+        avatarArt(
+          staffAvatarDrafts[view] || defaultAvatar(staffAvatarPerson(view)),
+          tr('Аватар', 'Avatar'),
+        ) +
+        b(tr('Тест аватара', 'Test avatar'), 'staffAvatar', '', 'dark') +
+        '</div></div>',
+    ) +
+    '<div class="wrap">' +
+    ['', ...formats]
+      .map((category) =>
+        b(
+          category ? tr(category) : tr('Все', 'All'),
+          'staffPreviewCategory',
+          category,
+          category === staffPreviewCategory ? 'selected' : 'outline',
+        ),
+      )
+      .join('') +
+    '</div>' +
+    (staffPreviewLoading
+      ? '<p role="status">' + tr('Загружаю ленту…', 'Loading feed…') + '</p>'
+      : staffPreviewError
+        ? empty(e(staffPreviewError)) +
+          b(tr('Повторить', 'Try again'), 'staffPreviewView', view)
+        : listing.length
+          ? '<div class="grid">' +
+            listing.map((ad) => card(ad, true)).join('') +
+            '</div>'
+          : empty(
+              tr(
+                'В этой ленте пока нет объявлений.',
+                'No listings in this feed yet.',
+              ),
+            ) +
+            '<a class="staff-demo-link" href="' +
+            (view === 'w' ? '/demo?woman' : '/demo') +
+            '" target="_blank" rel="noopener">' +
+            tr(
+              'Демо с вымышленными объявлениями',
+              'Demo with fictional listings',
+            ) +
+            '</a>') +
+    '</div>'
+  )
+}
+async function loadStaffPreview(sex) {
+  if (!V?.staffAccess || !['m', 'w'].includes(sex)) return
+  const n = ++staffPreviewVersion
+  const changed = staffPreviewSex !== sex || page !== 'staffPreview'
+  close()
+  page = 'staffPreview'
+  staffPreviewSex = sex
+  if (changed) staffPreviewCategory = ''
+  staffPreviewAds = []
+  staffPreviewError = ''
+  staffPreviewLoading = true
+  render()
+  try {
+    const { ads } = await request({ op: 'previewStaffFeed', sex })
+    if (n === staffPreviewVersion) staffPreviewAds = ads
+  } catch (err) {
+    if (n === staffPreviewVersion && !err.shown) staffPreviewError = err.message
+  } finally {
+    if (n === staffPreviewVersion) {
+      staffPreviewLoading = false
+      if (page === 'staffPreview' && V?.staffAccess) render()
+    }
+  }
+}
+
 function feed() {
   if (V.staffAccess && !V.staffProfileReady)
     return (
@@ -1092,7 +1225,9 @@ function render() {
       if (dx < 0 || dx + active.offsetWidth > tabs.clientWidth)
         tabs.scrollLeft += dx + (active.offsetWidth - tabs.clientWidth) / 2
     }
-  } else if (page === 'me' || !V.access) M.innerHTML = profile()
+  } else if (page === 'staffPreview' && V.staffAccess)
+    M.innerHTML = staffPreview()
+  else if (page === 'me' || !V.access) M.innerHTML = profile()
   else if (page === 'chats')
     M.innerHTML =
       tr(
@@ -2194,6 +2329,14 @@ function admin() {
       'feed',
     ) +
     (!demo && V.staffAccess
+      ? b(
+          tr('Предпросмотр лент', 'Feed preview'),
+          'openStaffPreview',
+          '',
+          'dark',
+        )
+      : '') +
+    (!demo && V.staffAccess
       ? '<a href="/demo" target="_blank" rel="noopener">' +
         tr('Демо-лента', 'Demo feed') +
         '</a>'
@@ -2410,6 +2553,20 @@ async function click(k, id) {
     A = V.admin,
     a = ad(id)
   if (k === 'close') return close()
+  if (k === 'openStaffPreview')
+    return loadStaffPreview(V.me.sex === 'w' ? 'w' : 'm')
+  if (k === 'staffPreviewView') return loadStaffPreview(id)
+  if (
+    k === 'staffPreviewCategory' &&
+    page === 'staffPreview' &&
+    V.staffAccess
+  ) {
+    if (id && !formats.includes(id)) return
+    staffPreviewCategory = id
+    return render()
+  }
+  if (k === 'staffAvatar' && page === 'staffPreview' && V.staffAccess)
+    return openAvatar(staffPreviewSex)
   if (k === 'editAvatar') return openAvatar()
   if (k === 'avatarGroup' && avatarGroups.some(({ id: key }) => key === id)) {
     avatarGroup = id
@@ -2432,7 +2589,12 @@ async function click(k, id) {
     return
   }
   if (k === 'avatarRandom') {
-    avatarDraft = randomAvatar(avatarDraft, V.me.draft || V.me)
+    avatarDraft = randomAvatar(
+      avatarDraft,
+      staffAvatarTarget
+        ? staffAvatarPerson(staffAvatarTarget)
+        : V.me.draft || V.me,
+    )
     drawAvatarEditor()
     $('#avatarEditor [data-act="avatarRandom"]')?.focus({ preventScroll: true })
     return
@@ -2444,6 +2606,16 @@ async function click(k, id) {
     return
   }
   if (k === 'avatarSave') {
+    if (staffAvatarTarget) {
+      if (V.staffAccess && page === 'staffPreview')
+        staffAvatarDrafts[staffAvatarTarget] = { ...avatarDraft }
+      staffAvatarTarget = null
+      close()
+      render()
+      return toast(
+        tr('Аватар применён только в тесте', 'Avatar applied in preview only'),
+      )
+    }
     await sync({ op: 'saveAvatar', avatar: avatarDraft })
     close()
     toast(tr('Аватар сохранён', 'Avatar saved'))
@@ -2484,6 +2656,9 @@ async function click(k, id) {
           '</small>'
         : '') +
         b(tr('Мой профиль', 'My profile'), 'go', 'me') +
+        (V.staffAccess && !demo
+          ? b(tr('Предпросмотр лент', 'Feed preview'), 'openStaffPreview')
+          : '') +
         (u.role !== 'user'
           ? b(tr('Панель управления', 'Admin panel'), 'go', 'admin')
           : '') +
@@ -3247,6 +3422,7 @@ if (!demo)
       sending ||
       !V ||
       H.querySelector('.language-picker[open]') ||
+      page === 'staffPreview' ||
       (D.open && !thread) ||
       (page === 'admin' && document.querySelector('main form'))
     )

@@ -1744,3 +1744,34 @@ dialog.avatar-dialog .avatar-footer button {
 .demo-strip + .tools {
   margin-top: 12px;
 }
+
+.staff-preview-heading,
+.staff-preview-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.staff-avatar-sample {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.staff-avatar-sample .avatar {
+  width: 52px;
+  height: 52px;
+}
+.staff-preview .card p {
+  -webkit-line-clamp: unset;
+}
+.staff-demo-link {
+  justify-self: center;
+  text-decoration: underline;
+}
+@media (max-width: 720px) {
+  .staff-preview-controls {
+    align-items: flex-start;
+  }
+}

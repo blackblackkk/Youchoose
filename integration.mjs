@@ -288,6 +288,13 @@ try {
   assert.match(demoHtml, /data-mode="demo"/);
   assert.doesNotMatch(demoHtml, /telegram-web-app\.js/);
   assert.match(await (await fetch(base + "/mini")).text(), /data-mode="mini"/);
+  const untouched = JSON.stringify((await db.query("SELECT data FROM platform WHERE id=1")).rows[0].data);
+  await call(0, { op: "previewStaffFeed", sex: "w" }, 401);
+  await call(1, { op: "previewStaffFeed", sex: "w" }, 403);
+  await call(99, { op: "previewStaffFeed", sex: "unknown" }, 400);
+  for (const sex of ["w", "m"])
+    assert.deepEqual(await call(99, { op: "previewStaffFeed", sex }), { ads: [] });
+  assert.equal(JSON.stringify((await db.query("SELECT data FROM platform WHERE id=1")).rows[0].data), untouched);
   console.log(
     "HTTP auth, Mini App, synthetic video, review permissions and removal passed",
   );

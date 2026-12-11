@@ -138,6 +138,59 @@ const visible = (s, u, a) => {
     .slice(0, limits(s, author)[1])
     .includes(a)
 }
+// A virtual viewer, never stored or used for writes. Return only listing-card fields.
+export function previewStaffFeed(s, actor, sex) {
+  check(staffAccess(actor), 'Нет доступа')
+  check(sex === 'm' || sex === 'w', 'Проверьте данные')
+  const viewer = { ...actor, staffProfile: { name: 'Preview', age: 18, sex } }
+  return s.ads
+    .filter((ad) => ad.owner !== actor.id && visible(s, viewer, ad))
+    .sort((a, b) => b.bump - a.bump)
+    .map(
+      ({
+        title,
+        body,
+        goals,
+        currency,
+        amount,
+        city,
+        country,
+        bump,
+        owner,
+      }) => {
+        const {
+          name,
+          age,
+          city: authorCity,
+          country: authorCountry,
+          online,
+          premium,
+          avatar,
+          profileVerified,
+        } = publicUser(by(s, owner))
+        return {
+          title,
+          body,
+          goals,
+          currency,
+          amount,
+          city,
+          country,
+          bump,
+          author: {
+            name,
+            age,
+            city: authorCity,
+            country: authorCountry,
+            online,
+            premium,
+            avatar,
+            profileVerified,
+          },
+        }
+      },
+    )
+}
 export function notify(s, u, text, kind = 'service', key = '', extra = {}) {
   if (!u || !(kind === 'promo' ? u.promo : u.alerts) || u.banned) return
   if (key && s.jobs.some((j) => j.key === key)) return

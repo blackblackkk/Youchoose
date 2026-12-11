@@ -13,7 +13,7 @@ import { fileURLToPath } from "node:url";
 import { storage } from "./store.mjs";
 import { verifyTelegramSignature } from "./telegram-auth.mjs";
 import { startBot, reminders } from "./bot.mjs";
-import { person, run, snapshot, rights, order, settle } from "./dist/core.js";
+import { person, run, snapshot, rights, order, settle, staffAccess, previewStaffFeed } from "./dist/core.js";
 const { BOT_TOKEN, ADMIN_IDS, ORIGIN, DATABASE_URL, MERCHANT, PAY_KEY } =
   process.env;
 const required = [
@@ -218,6 +218,19 @@ async function sync(o) {
   return job;
 }
 async function handle(uid, x, web, username) {
+  if (x.op === "previewStaffFeed") {
+    return tx((s) => {
+      const saved = s.users.find((u) => u.uid === uid);
+      // Resolve ownership exactly as normal requests do, but don't update the stored account.
+      const actor = saved && {
+        ...saved,
+        role: ADMIN_IDS.split(",").includes(uid) ? "owner" :
+          saved.role === "owner" ? "user" : saved.role,
+      };
+      check(staffAccess(actor), "Нет доступа", 403);
+      return { ads: previewStaffFeed(s, actor, x.sex) };
+    });
+  }
   if (x.op === "quote") {
     check(web, "Недоступно", 403);
     return tx((s) => {
