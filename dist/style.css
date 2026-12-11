@@ -18,15 +18,16 @@
   box-sizing: border-box;
 }
 :root {
-  --paper: #f8f6f3;
-  --ink: #271b20;
-  --muted: #786b6e;
-  --wine: #310e1b;
-  --red: #69203a;
-  --gold: #865924;
-  --line: #eae3de;
-  --soft: #f4f0ed;
-  --light: #f5d6ad;
+  color-scheme: light;
+  --paper: #f5f5f5;
+  --ink: #141414;
+  --muted: #626262;
+  --black: #080808;
+  --accent: #262626;
+  --secondary: #464646;
+  --line: #dddddd;
+  --soft: #ebebeb;
+  --silver: #e9e9e9;
   --gutter: clamp(16px, 4vw, 48px);
   --bottom: max(
     env(safe-area-inset-bottom),
@@ -34,8 +35,8 @@
   );
   --top: var(--tg-content-safe-area-inset-top, 0px);
   --sky:
-    radial-gradient(ellipse at 74% 100%, #7d2841 0%, transparent 55%),
-    linear-gradient(140deg, var(--wine) 30%, #481427);
+    radial-gradient(ellipse at 74% 100%, #383838 0%, transparent 55%),
+    linear-gradient(140deg, var(--black) 30%, #1b1b1b);
 }
 body {
   margin: 0;
@@ -88,10 +89,10 @@ a:active {
   }
   .card:hover,
   .conversation:hover {
-    box-shadow: 0 10px 28px #410e2010;
+    box-shadow: 0 10px 28px #1a1a1a10;
   }
   .plain:hover {
-    color: var(--red);
+    color: var(--accent);
   }
 }
 button:disabled {
@@ -113,7 +114,7 @@ button[aria-busy]::after {
   }
 }
 :focus-visible {
-  outline: 2px solid #bc884e;
+  outline: 2px solid #707070;
   outline-offset: 3px;
 }
 svg {
@@ -155,7 +156,7 @@ h3 {
 p {
   white-space: pre-wrap;
   line-height: 1.6;
-  color: #62575b;
+  color: #5a5a5a;
   font-size: 15px;
 }
 small,
@@ -212,7 +213,7 @@ header > div,
   margin: auto;
 }
 header {
-  background: var(--wine);
+  background: var(--black);
   color: white;
   padding-top: var(--top);
 }
@@ -247,7 +248,7 @@ main {
 }
 header button {
   background: transparent;
-  color: #e5cdd1;
+  color: #d2d2d2;
 }
 nav {
   gap: 3px;
@@ -260,8 +261,8 @@ nav .on {
   color: white;
 }
 nav .plus {
-  color: var(--wine);
-  background: var(--light);
+  color: var(--black);
+  background: var(--silver);
   margin-inline: 8px;
 }
 .account {
@@ -289,8 +290,8 @@ nav .plus {
   width: 37px;
   height: 37px;
   box-shadow:
-    0 0 0 2px var(--wine),
-    0 0 0 3px #f4dbb278;
+    0 0 0 2px var(--black),
+    0 0 0 3px #dddddd78;
 }
 .listing header,
 .entry header {
@@ -330,7 +331,7 @@ nav .plus {
   display: flex;
   align-items: center;
   gap: 8px;
-  color: var(--light);
+  color: var(--silver);
   text-transform: uppercase;
   letter-spacing: 0.16em;
   font-size: 12px;
@@ -364,12 +365,12 @@ nav .plus {
 }
 .tabs button {
   background: transparent;
-  color: #67585c;
+  color: #5b5b5b;
 }
 .tabs .selected,
 .selected,
 .dark {
-  background: var(--wine);
+  background: var(--black);
   color: white;
 }
 .outline {
@@ -377,7 +378,7 @@ nav .plus {
   border: 1px solid var(--line);
 }
 .filter {
-  color: var(--wine);
+  color: var(--black);
 }
 .grid {
   gap: 18px;
@@ -386,7 +387,7 @@ nav .plus {
 .panel {
   min-width: 0;
   background: white;
-  box-shadow: 0 3px 12px #44212b04;
+  box-shadow: 0 3px 12px #29292904;
   border-radius: 23px;
   border: 1px solid var(--line);
   padding: 26px;
@@ -438,14 +439,14 @@ nav .plus {
   width: 9px;
   height: 9px;
   border: 2px solid white;
-  background: #4f9473;
+  background: #252525;
 }
 .verified {
   display: inline-grid;
   place-items: center;
   vertical-align: 1px;
   color: white;
-  background: #9c7245;
+  background: #232323;
   border-radius: 50%;
   width: 15px;
   height: 15px;
@@ -456,14 +457,14 @@ nav .plus {
   stroke-width: 3;
 }
 .premium {
-  color: var(--gold);
+  color: var(--secondary);
   font-size: 11px;
   white-space: nowrap;
 }
 .premium svg {
   width: 14px;
   height: 14px;
-  fill: #ba8b52;
+  fill: #4a4a4a;
   stroke: none;
 }
 .round {
@@ -477,11 +478,11 @@ nav .plus {
 [data-act='save'] {
   border: 1px solid var(--line);
   background: white;
-  color: #65555b;
+  color: #595959;
 }
 .saved svg {
-  fill: var(--red);
-  color: var(--red);
+  fill: var(--accent);
+  color: var(--accent);
 }
 .tag {
   display: inline-flex;
@@ -494,13 +495,13 @@ nav .plus {
   font-weight: 700;
 }
 .single {
-  background: #f8edf0;
-  color: #873751;
+  background: #e9e9e9;
+  color: #4a4a4a;
 }
 .regular,
 .gold {
-  background: #faf1e1;
-  color: var(--gold);
+  background: #f2f2f2;
+  color: var(--secondary);
 }
 .card p {
   margin-top: 7px;
@@ -543,9 +544,9 @@ nav .plus {
 .empty i {
   display: inline-grid;
   place-items: center;
-  border: 1px solid #e6d6c6;
-  background: #fff9ed;
-  color: var(--gold);
+  border: 1px solid #d8d8d8;
+  background: #f9f9f9;
+  color: var(--secondary);
   width: 62px;
   height: 62px;
   border-radius: 50%;
@@ -560,14 +561,15 @@ nav .plus {
   justify-self: center;
 }
 .danger {
-  color: #a32641;
-  background: #fdf1f3;
+  border: 1px dashed #767676;
+  color: #292929;
+  background: #f2f2f2;
 }
 .entry,
 .splash {
   background:
-    radial-gradient(ellipse at 54% 37%, #822e49 0%, transparent 52%),
-    linear-gradient(165deg, #310e1b, #471123 55%, #220b14);
+    radial-gradient(ellipse at 54% 37%, #292929 0%, transparent 52%),
+    linear-gradient(165deg, #080808, #111111 55%, #050505);
   color: white;
   min-height: 100dvh;
 }
@@ -580,7 +582,7 @@ nav .plus {
 .splash img {
   width: 150px;
   mix-blend-mode: screen;
-  animation: breathe 1s ease-in-out infinite alternate;
+  animation: breathe 1.8s ease-in-out infinite alternate;
 }
 @keyframes breathe {
   to {
@@ -597,7 +599,7 @@ nav .plus {
   padding: 4px 11px;
   border: 1px solid #ffffff45;
   border-radius: 100px;
-  color: #ffdfba;
+  color: #f0f0f0;
   font-size: 12px;
   letter-spacing: 0.08em;
 }
@@ -611,7 +613,7 @@ nav .plus {
   padding: 12px 0 calc(32px + var(--bottom));
 }
 .intro .heart {
-  width: min(100%, 47vh, 410px);
+  width: min(100%, 40vh, 365px);
   display: block;
   margin: auto;
 }
@@ -625,7 +627,7 @@ nav .plus {
   max-width: 330px;
   margin: auto;
   font-size: 17px;
-  color: #f1dfe1;
+  color: #e8e8e8;
   text-wrap: balance;
 }
 .actions {
@@ -637,30 +639,30 @@ nav .plus {
 }
 .actions button,
 .actions a {
-  color: var(--wine);
-  background: #fff8ee;
+  color: var(--black);
+  background: #fafafa;
   min-height: 56px;
   font-size: 16px;
   gap: 12px;
 }
 .actions small {
-  color: #e2c6c6;
+  color: #c8c8c8;
   font-size: 13px;
 }
 .actions small svg {
   width: 16px;
   margin-right: 3px;
-  color: var(--light);
+  color: var(--silver);
 }
 .actions .link {
   background: none;
-  color: #f1d9d8;
+  color: #dcdcdc;
   min-height: 36px;
   font-size: 14px;
   padding: 5px;
 }
 dialog {
-  background: #fffdfb;
+  background: #ffffff;
   color: var(--ink);
   width: min(524px, 94vw);
   max-width: 100%;
@@ -670,10 +672,10 @@ dialog {
   border: 0;
   overscroll-behavior: contain;
   overflow-wrap: anywhere;
-  box-shadow: 0 24px 80px #23041429;
+  box-shadow: 0 24px 80px #0c0c0c29;
 }
 dialog::backdrop {
-  background: #16071085;
+  background: #0b0b0b85;
   backdrop-filter: blur(8px);
 }
 body:has(dialog[open]) {
@@ -704,11 +706,11 @@ output {
   top: calc(14px + var(--top));
   left: 50%;
   transform: translateX(-50%);
-  background: var(--wine);
+  background: var(--black);
   color: white;
   font-size: 14px;
   border: 1px solid #ffffff42;
-  box-shadow: 0 6px 20px #2c0e1c20;
+  box-shadow: 0 6px 20px #15151520;
   border-radius: 18px;
   width: max-content;
   max-width: 88vw;
@@ -737,7 +739,7 @@ input,
 select,
 textarea {
   width: 100%;
-  border: 1px solid #e4dcd7;
+  border: 1px solid #dddddd;
   background: white;
   border-radius: 14px;
   min-width: 0;
@@ -751,8 +753,8 @@ input:focus,
 select:focus,
 textarea:focus {
   outline: none;
-  border-color: #976277;
-  box-shadow: 0 0 0 3px #7f475016;
+  border-color: #626262;
+  box-shadow: 0 0 0 3px #54545416;
 }
 textarea {
   min-height: 100px;
@@ -762,7 +764,7 @@ input[type='checkbox'] {
   width: 19px;
   height: 19px;
   min-height: 0;
-  accent-color: var(--red);
+  accent-color: var(--accent);
   margin: 0;
   flex: none;
 }
@@ -782,9 +784,9 @@ fieldset .choice {
   font-weight: 700;
 }
 fieldset .choice:has(:checked) {
-  background: #fbf0f3;
-  border-color: #ac7689;
-  color: var(--red);
+  background: #f3f3f3;
+  border-color: #777777;
+  color: var(--accent);
 }
 form > .dark {
   min-height: 50px;
@@ -792,7 +794,7 @@ form > .dark {
 }
 .steps {
   font-size: 13px;
-  color: var(--red);
+  color: var(--accent);
   font-weight: 700;
 }
 .steps::before {
@@ -803,17 +805,17 @@ form > .dark {
   border-radius: 10px;
   background: linear-gradient(
     90deg,
-    var(--red) 49%,
+    var(--accent) 49%,
     transparent 49% 51%,
-    #e8dfdb 51%
+    #e1e1e1 51%
   );
 }
 .steps.done::before {
   background: linear-gradient(
     90deg,
-    #ae8053 49%,
+    #656565 49%,
     transparent 49% 51%,
-    var(--red) 51%
+    var(--accent) 51%
   );
 }
 video {
@@ -823,7 +825,7 @@ video {
   aspect-ratio: 1;
   object-fit: cover;
   border-radius: 50%;
-  background: #27191e;
+  background: #1c1c1c;
 }
 form[data-op='profile'] {
   gap: 12px;
@@ -834,7 +836,7 @@ form[data-op='profile'] p {
 form[data-op='profile'] .bar button {
   font-size: 13px;
   background: none;
-  color: var(--red);
+  color: var(--accent);
   min-height: 36px;
   padding: 6px;
 }
@@ -842,7 +844,7 @@ form[data-op='profile'] .bar button {
   text-align: center;
   font-size: 15px;
   line-height: 1.35;
-  color: var(--red);
+  color: var(--accent);
   text-wrap: balance;
 }
 .lens {
@@ -859,32 +861,32 @@ form[data-op='profile'] .bar button {
   border-radius: 50%;
   position: absolute;
   inset: 0;
-  border: 2px solid #d6b995;
+  border: 2px solid #bdbdbd;
 }
 .lens.recording::before {
-  border: 3px solid #b42c50;
-  border-left-color: #f6ddd5;
+  border: 3px solid #181818;
+  border-left-color: #e2e2e2;
   animation: rotate 1.5s linear infinite;
 }
 .lens video {
   width: 100%;
   height: 100%;
-  background: radial-gradient(circle at 44% 34%, #66263c, var(--wine));
+  background: radial-gradient(circle at 44% 34%, #3b3b3b, var(--black));
 }
 .lens svg {
   position: absolute;
   z-index: 1;
   width: 40px;
   height: 40px;
-  color: #f4d5b3;
+  color: #d9d9d9;
   stroke-width: 1.2;
 }
 .lens.live svg {
   display: none;
 }
 [data-act='record'] {
-  color: var(--red);
-  background: #f7ebee;
+  color: var(--accent);
+  background: #eeeeee;
 }
 .history {
   height: 42dvh;
@@ -905,7 +907,7 @@ form[data-op='profile'] .bar button {
   white-space: pre-wrap;
 }
 .bubble.mine {
-  background: var(--wine);
+  background: var(--black);
   color: white;
   border-radius: 18px 18px 4px 18px;
   margin-left: auto;
@@ -996,7 +998,7 @@ dialog .wrap:has([data-act^='report']) button {
 .meter i {
   display: block;
   height: 100%;
-  background: linear-gradient(90deg, #672439, #c79862);
+  background: linear-gradient(90deg, #202020, #737373);
   border-radius: 10px;
 }
 @media (max-width: 1000px) {
@@ -1048,7 +1050,7 @@ dialog .wrap:has([data-act^='report']) button {
     position: fixed;
     z-index: 5;
     inset: auto 0 0;
-    background: #fffdfbf5;
+    background: #fffffff5;
     backdrop-filter: blur(16px);
     border-top: 1px solid var(--line);
     padding: 8px 4px calc(8px + var(--bottom));
@@ -1061,13 +1063,13 @@ dialog .wrap:has([data-act^='report']) button {
     background: none;
     gap: 4px;
     min-width: 0;
-    color: #776c70;
+    color: #6f6f6f;
     font-size: 11px;
     padding: 5px 1px;
     width: 20%;
   }
   nav .on {
-    color: var(--red);
+    color: var(--accent);
   }
   nav svg {
     width: 22px;
@@ -1077,13 +1079,13 @@ dialog .wrap:has([data-act^='report']) button {
     stroke-width: 2.2;
   }
   nav .plus {
-    background: var(--wine);
-    color: var(--light);
+    background: var(--black);
+    color: var(--silver);
     width: 48px;
     height: 48px;
     border-radius: 50%;
     margin: 0 5px;
-    box-shadow: 0 5px 12px #581b3226;
+    box-shadow: 0 5px 12px #2a2a2a26;
   }
   .plus span,
   .filter span {
@@ -1196,7 +1198,7 @@ dialog .wrap:has([data-act^='report']) button {
     position: absolute;
     top: 9px;
     left: calc(50% - 18px);
-    background: #e5dedb;
+    background: #dfdfdf;
   }
   dialog .stack {
     gap: 14px;
@@ -1277,15 +1279,15 @@ dialog .wrap:has([data-act^='report']) button {
   align-items: center;
   gap: 10px;
   font-size: 14px;
-  color: var(--red);
-  background: #faf1f3;
+  color: var(--accent);
+  background: #f3f3f3;
   padding: 12px 14px;
   border-radius: 14px;
 }
 .quotas {
   display: grid;
   gap: 9px;
-  color: #62575b;
+  color: #5a5a5a;
   font-size: 14px;
 }
 .quotas strong {
@@ -1303,7 +1305,7 @@ dialog .wrap:has([data-act^='report']) button {
 .membership > div + div {
   border-left: 1px solid var(--line);
   padding-left: 14px;
-  color: var(--gold);
+  color: var(--secondary);
 }
 .membership svg {
   width: 14px;

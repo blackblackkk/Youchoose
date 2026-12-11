@@ -21,7 +21,7 @@ const mode = document.documentElement.dataset.mode,
   H = $('header')
 tg?.ready()
 tg?.expand()
-if (tg?.isVersionAtLeast?.('6.9')) tg.setHeaderColor('#310e1b')
+if (tg?.isVersionAtLeast?.('6.9')) tg.setHeaderColor('#080808')
 
 const e = (x) =>
     String(x ?? '').replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';'),
@@ -160,7 +160,7 @@ const currencies = Object.fromEntries(
 // A single twisted bundle of fine heart contours, reused across entry and navigation.
 const heart = `<svg class="heart" aria-hidden="true" viewBox="0 0 360 280" fill="none">
 <defs><linearGradient id="silk" x1="0" x2="1" y1=".15" y2=".85">
-<stop stop-color="#b77553"/><stop offset=".19" stop-color="#fff3cd"/><stop offset=".42" stop-color="#c38561"/><stop offset=".58" stop-color="#ffdeb4"/><stop offset=".77" stop-color="#b8765b"/><stop offset="1" stop-color="#ffe2b1"/>
+<stop stop-color="#747474"/><stop offset=".19" stop-color="#f9f9f9"/><stop offset=".42" stop-color="#a0a0a0"/><stop offset=".58" stop-color="#e7e7e7"/><stop offset=".77" stop-color="#848484"/><stop offset="1" stop-color="#ffffff"/>
 </linearGradient></defs>
 <g stroke="url(#silk)" stroke-width=".92">${Array.from(
   { length: 42 },
@@ -169,7 +169,7 @@ const heart = `<svg class="heart" aria-hidden="true" viewBox="0 0 360 280" fill=
     return `<path opacity="${0.58 + 0.35 * Math.cos(f * 6.28)}" transform="translate(180 140) rotate(${-23 + f * 62}) scale(${1 - f * 0.41} ${1 - f * 0.17})" d="M0 -52 C-42 -154 -186 -89 -108 17 C-77 60 -27 92 0 122 C30 90 84 54 110 12 C177 -98 42 -151 0 -52Z"/>`
   },
 ).join('')}</g>
-<path fill="#ffe5c4" d="M297 35q0 13 10 13-10 0-10 13 0-13-10-13 10 0 10-13M47 178q0 9 7 9-7 0-7 9 0-9-7-9 7 0 7-9M267 215q0 6 5 6-5 0-5 6 0-6-5-6 5 0 5-6"/>
+<path fill="#dedede" d="M297 35q0 13 10 13-10 0-10 13 0-13-10-13 10 0 10-13M47 178q0 9 7 9-7 0-7 9 0-9-7-9 7 0 7-9M267 215q0 6 5 6-5 0-5 6 0-6-5-6 5 0 5-6"/>
 </svg>`
 const logo = '<img class="logo" src="/youchoose.jpg" alt="YouChoose">'
 function welcome(message, action, extra = '') {
@@ -183,11 +183,11 @@ function avatar(p) {
     0,
   )
   const [bg, ink] = [
-    ['#e3c2b2', '#703d3d'],
-    ['#c8d3c7', '#334b46'],
-    ['#dccbda', '#52374d'],
-    ['#e5d2af', '#714e37'],
-    ['#c2cfdb', '#2f4055'],
+    ['#e2e2e2', '#3e3e3e'],
+    ['#d1d1d1', '#434343'],
+    ['#e8e8e8', '#505050'],
+    ['#bdbdbd', '#343434'],
+    ['#f0f0f0', '#5e5e5e'],
   ][seed % 5]
   const female = p?.sex === 'w'
   const hair = female
@@ -200,7 +200,7 @@ function avatar(p) {
   return `<svg class="avatar" viewBox="0 0 80 80" aria-label="Аватар" style="background:${bg}"><g fill="${ink}" transform="${seed % 2 ? 'translate(80 0) scale(-1 1)' : ''}">
  <path d="${hair}"/><path d="M4 81C6 66 23 64 29 54L30 45C9 25 29 4 47 13Q57 17 56 31L60 38L56 40L55 43L53 44L55 45L53 51Q52 53 44 51L44 58Q48 62 59 66Q71 70 76 81Z"/>
  <path stroke="${bg}" stroke-width="1.2" fill="none" d="M44 51Q38 49 35 44M50 32l4 1M21 62Q29 68 45 60"/>
- ${female ? '<circle cx="34" cy="39" r="2" fill="#ffdfae"/><path fill="#ffdfae" d="M34 41l1.5 6-1.5 2-1.5-2Z"/>' : ''}
+ ${female ? '<circle cx="34" cy="39" r="2" fill="#f4f4f4"/><path fill="#f4f4f4" d="M34 41l1.5 6-1.5 2-1.5-2Z"/>' : ''}
  </g></svg>`
 }
 const params = new URLSearchParams(location.search)
