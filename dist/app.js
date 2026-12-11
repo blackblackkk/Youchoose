@@ -790,7 +790,7 @@ const mine = () => V.ads.filter((a) => a.owner === V.me.id),
   ad = (id) =>
     V.ads.find((a) => a.id === id) || V.admin.ads?.find((a) => a.id === id)
 const locationText = (p) => e(p.city) + ', ' + e(p.country)
-function author(p) {
+function author(p, showPremium = true) {
   return (
     '<div class="person">' +
     '<span class="portrait ' +
@@ -813,7 +813,7 @@ function author(p) {
         ic('check') +
         '</span>') +
     '</strong> ' +
-    (p.premium === true
+    (showPremium && p.premium === true
       ? '<span class="premium">' + ic('sparkle') + ' Premium</span>'
       : '') +
     '<small>' +
@@ -860,20 +860,27 @@ const respond = (a) =>
 function card(a, readOnly = false) {
   const mock = readOnly === 'demo'
   const preview = readOnly === true || mock
+  const premium = a.author.subscribedPremium === true
+  const byline = author(a.author, false)
   return (
-    '<article class="card"><div class="bar">' +
+    '<article class="card' +
+    (premium ? ' card-premium' : '') +
+    '"><div class="bar">' +
     (mock
-      ? b(author(a.author), 'staffDemoListing', a.id, 'plain') +
+      ? b(byline, 'staffDemoListing', a.id, 'plain') +
         '<button type="button" class="round demo-card-disabled" disabled aria-label="' +
         tr('Избранное недоступно в демо', 'Saving is disabled in this demo') +
         '">' +
         ic('save') +
         '</button>'
       : preview
-        ? author(a.author)
-        : b(author(a.author), 'person', a.id, 'plain') + save(a)) +
+        ? byline
+        : b(byline, 'person', a.id, 'plain') + save(a)) +
     '</div>' +
     '<div class="formats">' +
+    (premium
+      ? '<span class="tag listing-premium">' + ic('sparkle') + 'Premium</span>'
+      : '') +
     a.goals
       .map((g) => tag(tr(g), g === formats[0] ? 'single' : 'regular'))
       .join('') +

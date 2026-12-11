@@ -19,6 +19,11 @@ for (const staff of [owner, admin]) {
   assert.equal(w.length, 20)
   assert.equal(m[0].author.name, 'Алиса')
   assert.equal(w[0].author.name, 'Марк')
+  for (const feed of [m, w])
+    assert.equal(
+      feed.filter(({ author }) => author.subscribedPremium).length,
+      4,
+    )
   assert(!('id' in m[0]))
   assert(!('id' in w[0].author) && !('bio' in w[0].author))
   assert.throws(() => previewStaffFeed(s, staff, 'unknown'))

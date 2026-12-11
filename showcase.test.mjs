@@ -19,3 +19,37 @@ for (const sex of ['m', 'w']) {
 console.log(
   'Showcase verified: 20 unique fictional authors and 10 listings per format in each view',
 )
+
+// A staff account gets operational privileges, not a public subscription mark.
+for (const sex of ['m', 'w']) {
+  const { state, viewer } = makeShowcase(sex)
+  const original = snapshot(state, viewer, true).ads
+  assert.equal(
+    original.filter(({ author }) => author.subscribedPremium).length,
+    4,
+  )
+  const premium = state.users.find(({ id }) => id === original[0].owner)
+  const regular = state.users.find(({ id }) => id === original[2].owner)
+  assert(
+    original[0].author.subscribedPremium &&
+      !original[2].author.subscribedPremium,
+  )
+  premium.premium = Date.now() - 1
+  regular.role = 'owner'
+  const updated = snapshot(state, viewer, true).ads
+  assert.deepEqual(
+    updated.map(({ id }) => id),
+    original.map(({ id }) => id),
+  )
+  assert.equal(
+    updated.find(({ owner }) => owner === premium.id).author.subscribedPremium,
+    false,
+  )
+  assert.equal(
+    updated.find(({ owner }) => owner === regular.id).author.subscribedPremium,
+    false,
+  )
+}
+console.log(
+  'Premium label follows active subscriptions without elevating staff or changing feed order',
+)

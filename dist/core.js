@@ -96,7 +96,8 @@ export const active = (u) =>
   !u.banned &&
   (staffAccess(u) ||
     (u.status === 'approved' && (u.sex === 'w' || u.base > Date.now())))
-const plus = (u) => staffAccess(u) || u.premium > Date.now()
+const hasPremium = (u) => u.premium > Date.now()
+const plus = (u) => staffAccess(u) || hasPremium(u)
 function limits(s, u) {
   return u.limits || s.settings[plus(u) ? 'plus' : u.sex] || s.settings.w
 }
@@ -114,6 +115,7 @@ const publicUser = (u) => {
     created: u.created,
     online: u.last > Date.now() - 300000,
     premium: plus(u),
+    subscribedPremium: hasPremium(u),
     avatar: avatarRecipe(u.avatar, p.sex) || undefined,
     profileVerified: videoVerified(u),
   }
@@ -166,6 +168,7 @@ export function previewStaffFeed(s, actor, sex) {
           country: authorCountry,
           online,
           premium,
+          subscribedPremium,
           avatar,
           profileVerified,
         } = publicUser(by(s, owner))
@@ -186,6 +189,7 @@ export function previewStaffFeed(s, actor, sex) {
             country: authorCountry,
             online,
             premium,
+            subscribedPremium,
             avatar,
             profileVerified,
           },
