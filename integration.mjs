@@ -281,6 +281,13 @@ try {
   assert.equal((await call(2, { op: "read" })).me.avatar, undefined);
   assert.equal((await db.query("SELECT COUNT(*) AS n FROM recordings")).rows[0].n, 0);
   assert.equal((await fetch(base + "/avatar.js")).status, 200);
+  const demo = await fetch(base + "/demo?woman");
+  assert.equal(demo.status, 200);
+  assert.match(demo.headers.get("x-robots-tag"), /noindex/);
+  const demoHtml = await demo.text();
+  assert.match(demoHtml, /data-mode="demo"/);
+  assert.doesNotMatch(demoHtml, /telegram-web-app\.js/);
+  assert.match(await (await fetch(base + "/mini")).text(), /data-mode="mini"/);
   console.log(
     "HTTP auth, Mini App, synthetic video, review permissions and removal passed",
   );

@@ -319,6 +319,7 @@ const assets = new Map(
     "app.js",
     "core.js",
     "avatar.js",
+    "showcase.js",
     "style.css",
     "youchoose.jpg",
     "feed-heart.webp",
@@ -367,6 +368,12 @@ http
                       : "image/jpeg",
           );
           return res.end(assets.get(path));
+        }
+        if (path === "/demo") {
+          res.setHeader("X-Frame-Options", "DENY");
+          res.setHeader("X-Robots-Tag", "noindex, nofollow");
+          res.setHeader("Content-Type", "text/html; charset=utf-8");
+          return res.end(html);
         }
         if (["/", "/mini", "/admin"].includes(path)) {
           if (path !== "/mini") res.setHeader("X-Frame-Options", "DENY");

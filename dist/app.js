@@ -1,3 +1,4 @@
+import { makeShowcase } from './showcase.js'
 import {
   avatarArt,
   avatarFields,
@@ -498,6 +499,7 @@ function avatar(p) {
  </g></svg>`
 }
 const params = new URLSearchParams(location.search)
+const showcase = demo && location.pathname === '/demo'
 let S,
   U,
   V,
@@ -516,6 +518,12 @@ let S,
   adminFilter = {},
   sending = false
 function seed() {
+  if (showcase) {
+    const { state, viewer } = makeShowcase(params.has('woman') ? 'w' : 'm')
+    S = state
+    U = viewer
+    return
+  }
   S = fresh()
   U = person(S, '100')
   Object.assign(U, {
@@ -894,7 +902,24 @@ function feed() {
       : tr('Объявления', 'Listings')) +
     '</h1></div>' +
     feedHeart +
-    '</div><div class="tools"><div class="tabs">' +
+    '</div>' +
+    (showcase
+      ? '<div class="demo-strip"><span><strong>' +
+        tr('Демо', 'Demo') +
+        '</strong> · ' +
+        tr(
+          'Все объявления и профили вымышлены',
+          'All listings and profiles are fictional',
+        ) +
+        '</span><a href="' +
+        (params.has('woman') ? '/demo' : '/demo?woman') +
+        '">' +
+        (params.has('woman')
+          ? tr('Вид для мужчин', 'Men’s view')
+          : tr('Вид для женщин', 'Women’s view')) +
+        '</a></div>'
+      : '') +
+    '<div class="tools"><div class="tabs">' +
     ['', ...formats]
       .map((g) =>
         b(tr(g) || tr('Все', 'All'), 'goal', g, g === goal ? 'selected' : ''),
@@ -2168,6 +2193,11 @@ function admin() {
       'go',
       'feed',
     ) +
+    (!demo && V.staffAccess
+      ? '<a href="/demo" target="_blank" rel="noopener">' +
+        tr('Демо-лента', 'Demo feed') +
+        '</a>'
+      : '') +
     (V.rights.review && section !== 'Проверки' && A.profiles.length
       ? b(
           tr('Видеопроверки · ', 'Video reviews · ') + A.profiles.length,
@@ -2445,11 +2475,19 @@ async function click(k, id) {
   if (k === 'menu')
     return modal(
       'YouChoose',
-      b(tr('Мой профиль', 'My profile'), 'go', 'me') +
+      (showcase
+        ? '<small>' +
+          tr(
+            'Это вымышленный аккаунт. Изменения не сохраняются после закрытия.',
+            'This is a fictional account. Changes reset on close.',
+          ) +
+          '</small>'
+        : '') +
+        b(tr('Мой профиль', 'My profile'), 'go', 'me') +
         (u.role !== 'user'
           ? b(tr('Панель управления', 'Admin panel'), 'go', 'admin')
           : '') +
-        (demo
+        (demo && !showcase
           ? tr(
               '<small>Демо с вымышленными данными. Изменения сбрасываются при обновлении. Платежи и рассылки имитируются.</small><a href="/">Войти как мужчина</a><a href="/?woman">Войти как женщина</a><a href="/?admin">Панель владельца</a>',
               '<small>Demo with fictional data. Changes reset on reload. Payments and broadcasts are simulated.</small><a href="/">Sign in as a man</a><a href="/?woman">Sign in as a woman</a><a href="/?admin">Owner panel</a>',
@@ -2478,7 +2516,15 @@ async function click(k, id) {
   }
   if (k === 'profile') return edit()
   if (k === 'verification') return V.staffAccess ? edit() : verification()
-  if (k === 'record') return record()
+  if (k === 'record')
+    return showcase
+      ? toast(
+          tr(
+            'В демо камера не используется',
+            'The camera is disabled in this demo',
+          ),
+        )
+      : record()
   if (k === 'mockVideo' && demo) {
     challenge = { task: tr('Тестовая запись', 'Test recording') }
     clip = 'demo'

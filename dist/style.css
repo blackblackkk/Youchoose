@@ -1720,3 +1720,27 @@ dialog.avatar-dialog .avatar-footer button {
 .avatar-random svg {
   width: 15px;
 }
+
+.demo-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 5px 12px;
+  margin-top: 16px;
+  padding: 8px 11px;
+  border: 1px solid #dedede;
+  border-radius: 12px;
+  background: #fff;
+  color: #4c4c4c;
+  font-size: 13px;
+}
+.demo-strip a {
+  min-height: 36px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  padding: 3px 4px;
+}
+.demo-strip + .tools {
+  margin-top: 12px;
+}
