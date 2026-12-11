@@ -4,6 +4,7 @@ WORKDIR /app
 COPY package*.json ./
 RUN npm ci --omit=dev
 COPY dist dist
+COPY certs certs
 COPY server.mjs web.mjs bot.mjs store.mjs import.mjs ./
 USER node
 ENV HOST=0.0.0.0

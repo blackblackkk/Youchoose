@@ -1,124 +1,148 @@
 // Exercise the real HTTP handlers with an isolated PostgreSQL engine and synthetic videos.
-import { PGlite } from '@electric-sql/pglite'
-import pg from 'pg'
-import http from 'node:http'
-import { createHmac } from 'node:crypto'
-import { execFileSync } from 'node:child_process'
-import assert from 'node:assert/strict'
+import { PGlite } from "@electric-sql/pglite";
+import pg from "pg";
+import http from "node:http";
+import { createHmac } from "node:crypto";
+import { execFileSync } from "node:child_process";
+import assert from "node:assert/strict";
 Object.assign(process.env, {
-  BOT_TOKEN: '123:test',
-  ADMIN_IDS: '99',
-  ORIGIN: 'https://example.org',
-  BOT_ENABLED: 'false',
-  DATABASE_URL: 'postgresql://test:test@localhost/youchoose_test',
-  PORT: '0',
-  HOST: '127.0.0.1',
-})
-const db = new PGlite()
-let healthUnavailable = false
+  BOT_TOKEN: "123:test",
+  ADMIN_IDS: "99",
+  ORIGIN: "https://example.org",
+  BOT_ENABLED: "false",
+  DATABASE_URL:
+    "postgresql://test:test@aws-1-eu-west-1.pooler.supabase.com:5432/youchoose_test?sslmode=require",
+  PORT: "0",
+  HOST: "127.0.0.1",
+});
+const db = new PGlite();
+const PostgreSQLClient = pg.Client;
+let healthUnavailable = false;
 pg.Client = class {
+  constructor(config) {
+    const client = new PostgreSQLClient(config);
+    assert.equal(
+      client.connectionParameters.host,
+      "aws-1-eu-west-1.pooler.supabase.com",
+    );
+    assert.match(client.ssl.ca, /-----BEGIN CERTIFICATE-----/);
+    assert.notEqual(client.ssl.rejectUnauthorized, false);
+  }
   connect() {
-    return db.waitReady
+    return db.waitReady;
   }
   query(statement, ...args) {
-    if (typeof statement === 'object') {
-      if (healthUnavailable) return Promise.reject(Error('synthetic database failure'))
-      return db.query(statement.text, ...args)
+    if (typeof statement === "object") {
+      if (healthUnavailable)
+        return Promise.reject(Error("synthetic database failure"));
+      return db.query(statement.text, ...args);
     }
-    return db.query(statement, ...args)
+    return db.query(statement, ...args);
   }
   on() {}
-}
-let server
-const create = http.createServer
-http.createServer = (...args) => (server = create(...args))
-await import('./server.mjs')
-if (!server.listening) await new Promise((r) => server.once('listening', r))
-const base = 'http://127.0.0.1:' + server.address().port
+};
+let server;
+const create = http.createServer;
+http.createServer = (...args) => (server = create(...args));
+await import("./server.mjs");
+if (!server.listening) await new Promise((r) => server.once("listening", r));
+const base = "http://127.0.0.1:" + server.address().port;
 const auth = (id) => {
   const q = new URLSearchParams({
     auth_date: Math.floor(Date.now() / 1000),
     user: JSON.stringify({ id }),
-  })
-  const secret = createHmac('sha256', 'WebAppData')
+  });
+  const secret = createHmac("sha256", "WebAppData")
     .update(process.env.BOT_TOKEN)
-    .digest()
+    .digest();
   q.set(
-    'hash',
-    createHmac('sha256', secret)
-      .update([...q].map((x) => x.join('=')).join('\n'))
-      .digest('hex'),
-  )
-  return q.toString()
-}
+    "hash",
+    createHmac("sha256", secret)
+      .update([...q].map((x) => x.join("=")).join("\n"))
+      .digest("hex"),
+  );
+  return q.toString();
+};
 async function call(id, x, status = 200) {
-  const r = await fetch(base + '/api', {
-    method: 'POST',
-    headers: { Authorization: id ? auth(id) : 'invalid' },
+  const r = await fetch(base + "/api", {
+    method: "POST",
+    headers: { Authorization: id ? auth(id) : "invalid" },
     body: JSON.stringify(x),
-  })
-  const v = await r.json()
-  assert.equal(r.status, status, v.error)
-  return v
+  });
+  const v = await r.json();
+  assert.equal(r.status, status, v.error);
+  return v;
 }
 try {
+  const tables = await db.query(
+    "SELECT relrowsecurity FROM pg_class WHERE relname IN ('platform','recordings')",
+  );
+  assert.deepEqual(
+    tables.rows.map((row) => row.relrowsecurity),
+    [true, true],
+  );
   for (const unavailable of [false, true, false]) {
-    healthUnavailable = unavailable
-    const response = await fetch(base + '/healthz')
-    assert.equal(response.status, unavailable ? 503 : 200)
-    assert.deepEqual(await response.json(), { ok: !unavailable })
+    healthUnavailable = unavailable;
+    const response = await fetch(base + "/healthz");
+    assert.equal(response.status, unavailable ? 503 : 200);
+    assert.deepEqual(await response.json(), { ok: !unavailable });
   }
   for (const [path, mode] of [
-    ['/', 'web'],
-    ['/mini', 'mini'],
-    ['/admin', 'web'],
+    ["/", "web"],
+    ["/mini", "mini"],
+    ["/admin", "web"],
   ]) {
-    const html = await (await fetch(base + path)).text()
-    assert(html.includes('data-mode="' + mode + '"'))
+    const html = await (await fetch(base + path)).text();
+    assert(html.includes('data-mode="' + mode + '"'));
   }
-  await call(0, { op: 'read' }, 401)
-  const c = await call(1, { op: 'challenge' })
+  await call(0, { op: "read" }, 401);
+  const c = await call(1, { op: "challenge" });
   const video =
-    'data:video/webm;base64,' +
-    execFileSync('ffmpeg', [
-      '-loglevel',
-      'error',
-      '-f',
-      'lavfi',
-      '-i',
-      'color=black:s=128x128:r=24',
-      '-t',
-      '5',
-      '-f',
-      'webm',
-      'pipe:1',
-    ]).toString('base64')
-  await new Promise((r) => setTimeout(r, 5000))
+    "data:video/webm;base64," +
+    execFileSync("ffmpeg", [
+      "-loglevel",
+      "error",
+      "-f",
+      "lavfi",
+      "-i",
+      "color=black:s=128x128:r=24",
+      "-t",
+      "5",
+      "-f",
+      "webm",
+      "pipe:1",
+    ]).toString("base64");
+  await new Promise((r) => setTimeout(r, 5000));
   const u = (
     await call(1, {
-      op: 'profile',
+      op: "profile",
       token: c.token,
       video,
       consent: true,
-      sex: 'w',
+      sex: "w",
       age: 25,
-      name: 'Test',
-      country: 'RU',
-      city: 'Test',
-      bio: 'Test',
+      name: "Test",
+      country: "RU",
+      city: "Test",
+      bio: "Test",
     })
-  ).me
-  await call(2, { op: 'video', id: u.id }, 403)
-  assert.equal((await call(99, { op: 'video', id: u.id })).video, video)
-  await call(99, { op: 'verify', id: u.id, revision: u.revision, accept: true })
-  assert.equal((await db.query('SELECT * FROM recordings')).rows.length, 0)
-  assert((await call(1, { op: 'read' })).access)
-  await call(1, { op: 'invoice', plan: 'premium' }, 403)
+  ).me;
+  await call(2, { op: "video", id: u.id }, 403);
+  assert.equal((await call(99, { op: "video", id: u.id })).video, video);
+  await call(99, {
+    op: "verify",
+    id: u.id,
+    revision: u.revision,
+    accept: true,
+  });
+  assert.equal((await db.query("SELECT * FROM recordings")).rows.length, 0);
+  assert((await call(1, { op: "read" })).access);
+  await call(1, { op: "invoice", plan: "premium" }, 403);
   console.log(
-    'HTTP auth, Mini App, synthetic video, review permissions and removal passed',
-  )
-  process.exit(0)
+    "HTTP auth, Mini App, synthetic video, review permissions and removal passed",
+  );
+  process.exit(0);
 } catch (e) {
-  console.error(e)
-  process.exit(1)
+  console.error(e);
+  process.exit(1);
 }
