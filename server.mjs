@@ -304,10 +304,17 @@ async function handle(uid, x, web, username) {
   });
 }
 const assets = new Map(
-  ["app.js", "core.js", "style.css", "youchoose.jpg"].map((n) => [
-    "/" + n,
-    readFileSync("dist/" + n),
-  ]),
+  [
+    "app.js",
+    "core.js",
+    "style.css",
+    "youchoose.jpg",
+    "Manrope_400Regular.woff",
+    "Manrope_700Bold.woff",
+    "PlayfairDisplay_400Regular.woff",
+    "playfair-display-OFL.txt",
+    "manrope-OFL.txt",
+  ].map((n) => ["/" + n, readFileSync("dist/" + n)]),
 );
 const html = readFileSync("dist/index.html", "utf8");
 http
@@ -338,7 +345,11 @@ http
               ? "text/javascript"
               : path.endsWith(".css")
                 ? "text/css"
-                : "image/jpeg",
+                : path.endsWith(".woff")
+                  ? "font/woff"
+                  : path.endsWith(".txt")
+                    ? "text/plain"
+                    : "image/jpeg",
           );
           return res.end(assets.get(path));
         }

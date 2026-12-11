@@ -21,6 +21,8 @@ const mode = document.documentElement.dataset.mode,
   H = $('header')
 tg?.ready()
 tg?.expand()
+if (tg?.isVersionAtLeast?.('6.9')) tg.setHeaderColor('#310e1b')
+
 const e = (x) =>
     String(x ?? '').replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';'),
   date = (t) => (t ? new Date(t).toLocaleDateString('ru-RU') : '—'),
@@ -31,7 +33,16 @@ const e = (x) =>
     }),
   money = (n) => Number(n).toLocaleString('ru-RU')
 const icons = {
-  feed: 'M3 4h18v6H3zM3 14h18v6H3z',
+  feed: 'M4 3h6v10H3V4q0-1 1-1ZM14 3h6q1 0 1 1v4h-7ZM3 17h7v4H4q-1 0-1-1ZM14 12h7v8q0 1-1 1h-6Z',
+  globe:
+    'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M2 12h20M12 2c-6 6-6 14 0 20 6-6 6-14 0-20',
+  check: 'M5 12l5 5 9-10',
+  chevron: 'm7 10 5 5 5-5',
+  shield: 'M12 2l8 3v6q0 7-8 11-8-4-8-11V5ZM8.5 12l2.5 2.5 5-5',
+  sparkle: 'M12 2Q12 12 2 12Q12 12 12 22Q12 12 22 12Q12 12 12 2Z',
+  camera:
+    'M4 6h3l2-3h6l2 3h3a2 2 0 012 2v10a2 2 0 01-2 2H4a2 2 0 01-2-2V8a2 2 0 012-2M16 13a4 4 0 11-8 0 4 4 0 118 0',
+  plane: 'M21 3 2 11l8 3 3 7 8-18ZM10 14 21 3',
   save: 'M6 3h12v18l-6-4-6 4z',
   add: 'M12 4v16M4 12h16',
   chat: 'M21 11a9 9 0 0 1-13 8L3 21l1.5-5A9 9 0 1 1 21 11Z',
@@ -58,7 +69,8 @@ const b = (label, action, id = '', cls = '') =>
     label +
     '</button>',
   tag = (x, c = '') => '<span class="tag ' + c + '">' + e(x) + '</span>',
-  empty = (x) => '<div class="empty"><p>' + x + '</p></div>',
+  empty = (x, k = 'sparkle') =>
+    '<div class="empty"><i>' + ic(k) + '</i><p>' + x + '</p></div>',
   wrap = (x) => '<div class="wrap">' + x + '</div>',
   panel = (x) => '<section class="panel stack">' + x + '</section>',
   pair = (a, b) => '<div class="pair">' + a + b + '</div>'
@@ -144,24 +156,52 @@ const currencies = Object.fromEntries(
     (c) => [c, c],
   ),
 )
+
+// A single twisted bundle of fine heart contours, reused across entry and navigation.
+const heart = `<svg class="heart" aria-hidden="true" viewBox="0 0 360 280" fill="none">
+<defs><linearGradient id="silk" x1="0" x2="1" y1=".15" y2=".85">
+<stop stop-color="#b77553"/><stop offset=".19" stop-color="#fff3cd"/><stop offset=".42" stop-color="#c38561"/><stop offset=".58" stop-color="#ffdeb4"/><stop offset=".77" stop-color="#b8765b"/><stop offset="1" stop-color="#ffe2b1"/>
+</linearGradient></defs>
+<g stroke="url(#silk)" stroke-width=".92">${Array.from(
+  { length: 42 },
+  (_, i) => {
+    const f = i / 41
+    return `<path opacity="${0.58 + 0.35 * Math.cos(f * 6.28)}" transform="translate(180 140) rotate(${-23 + f * 62}) scale(${1 - f * 0.41} ${1 - f * 0.17})" d="M0 -52 C-42 -154 -186 -89 -108 17 C-77 60 -27 92 0 122 C30 90 84 54 110 12 C177 -98 42 -151 0 -52Z"/>`
+  },
+).join('')}</g>
+<path fill="#ffe5c4" d="M297 35q0 13 10 13-10 0-10 13 0-13-10-13 10 0 10-13M47 178q0 9 7 9-7 0-7 9 0-9-7-9 7 0 7-9M267 215q0 6 5 6-5 0-5 6 0-6-5-6 5 0 5-6"/>
+</svg>`
+const logo = '<img class="logo" src="/youchoose.jpg" alt="YouChoose">'
+function welcome(message, action, extra = '') {
+  return `<div class="welcome"><div class="intro">${heart}
+    <h1>YouChoose</h1><p>${message}</p></div>
+    <div class="actions">${action}${extra}</div></div>`
+}
 function avatar(p) {
-  const female = p?.sex === 'w',
-    tone = ['#dfcdb9', '#c9d4d0', '#d3cde0', '#dfc8c0', '#cbd4df'][
-      (p?.name?.charCodeAt(0) || 0) % 5
-    ]
-  return (
-    '<svg class="avatar" viewBox="0 0 80 80" aria-label="Аватар"><rect width="80" height="80" fill="' +
-    tone +
-    '"/>' +
-    (female
-      ? '<path fill="#292321" d="M12 70Q17 58 16 36C16 1 62 0 63 35Q62 55 69 70Z"/>'
-      : '') +
-    '<path fill="#dda784" d="M32 44h16v16l10 5-18 13-18-13 10-5z"/><ellipse cx="40" cy="35" rx="16" ry="20" fill="#efbf9e"/><path fill="#292321" d="' +
-    (female
-      ? 'M22 40Q15 10 40 11Q64 12 57 42Q52 24 46 21Q37 33 22 40'
-      : 'M23 39Q14 13 32 14Q46 3 57 16Q63 22 56 39L52 26Q40 30 28 25Z') +
-    '"/><path d="M31 36h3m12 0h3m-12 9q3 2 6 0" fill="none" stroke="#483129" stroke-width="1.6" stroke-linecap="round"/><path fill="#252525" d="M8 80Q10 63 31 59L40 66 49 59Q70 63 72 80Z"/></svg>'
+  const seed = Array.from(p?.name || '').reduce(
+    (n, c) => n + c.charCodeAt(0),
+    0,
   )
+  const [bg, ink] = [
+    ['#e3c2b2', '#703d3d'],
+    ['#c8d3c7', '#334b46'],
+    ['#dccbda', '#52374d'],
+    ['#e5d2af', '#714e37'],
+    ['#c2cfdb', '#2f4055'],
+  ][seed % 5]
+  const female = p?.sex === 'w'
+  const hair = female
+    ? [
+        'M23 27C4 22 12 0 28 9L35 17Z',
+        'M22 28Q5 40 11 67L36 58Z',
+        'M28 17Q6 21 16 53T3 73L39 66Z',
+      ][seed % 3]
+    : 'M22 39Q14 19 29 13Q39 8 50 11L60 9Q62 20 54 24Z'
+  return `<svg class="avatar" viewBox="0 0 80 80" aria-label="Аватар" style="background:${bg}"><g fill="${ink}" transform="${seed % 2 ? 'translate(80 0) scale(-1 1)' : ''}">
+ <path d="${hair}"/><path d="M4 81C6 66 23 64 29 54L30 45C9 25 29 4 47 13Q57 17 56 31L60 38L56 40L55 43L53 44L55 45L53 51Q52 53 44 51L44 58Q48 62 59 66Q71 70 76 81Z"/>
+ <path stroke="${bg}" stroke-width="1.2" fill="none" d="M44 51Q38 49 35 44M50 32l4 1M21 62Q29 68 45 60"/>
+ ${female ? '<circle cx="34" cy="39" r="2" fill="#ffdfae"/><path fill="#ffdfae" d="M34 41l1.5 6-1.5 2-1.5-2Z"/>' : ''}
+ </g></svg>`
 }
 const params = new URLSearchParams(location.search)
 let S,
@@ -309,6 +349,8 @@ function modal(title, body) {
     '</h2>' +
     body +
     '</div>'
+  D.setAttribute('aria-labelledby', 'dialog-heading')
+  D.querySelector('h2').id = 'dialog-heading'
   D.showModal()
   D.scrollTop = 0
 }
@@ -336,22 +378,22 @@ async function request(x) {
   if (r.status === 401) {
     close()
     H.innerHTML = ''
-    M.innerHTML =
-      '<div class="narrow">' +
-      panel(
-        '<h1>YouChoose</h1><p>Закрытая лента знакомств · 18+</p>' +
-          (web
-            ? '<a class="dark" href="/login">Войти через Telegram</a>'
-            : '<p>' +
-              e(
-                v.error ||
-                  'Откройте YouChoose кнопкой под ответом бота на /start.',
-              ) +
-              '</p>'),
-      ) +
-      '</div>'
+    document.body.className = 'entry'
+    H.innerHTML =
+      '<div><div class="brand">' +
+      logo +
+      '</div><span class="age">18+</span></div>'
+    M.innerHTML = welcome(
+      'Размещайте объявления и знакомьтесь по всему миру.',
+      web
+        ? '<a href="/login">' + ic('plane') + ' Войти через Telegram</a>'
+        : '<p>' +
+            e(v.error || 'Откройте приложение через /start в боте.') +
+            '</p>',
+      '<small>' + ic('shield') + ' Анкеты проходят ручную проверку</small>',
+    )
     V = null
-    throw Error(web ? 'Требуется вход' : v.error || 'Требуется вход')
+    throw Object.assign(new Error('Требуется вход'), { shown: true })
   }
   if (r.status === 403) {
     close()
@@ -384,13 +426,24 @@ const locationText = (p) => e(p.city) + ', ' + e(p.country)
 function author(p) {
   return (
     '<div class="person">' +
+    '<span class="portrait ' +
+    (p.online ? 'online' : '') +
+    '">' +
     avatar(p) +
+    '</span>' +
     '<div><strong>' +
     e(p.name) +
     ', ' +
     p.age +
-    ' <span class="verified">✓</span></strong> ' +
-    (p.premium === true ? tag('Premium', 'gold') : '') +
+    ((p.status && p.status !== 'approved') || p.task
+      ? ''
+      : ' <span class="verified" aria-label="Анкета подтверждена">' +
+        ic('check') +
+        '</span>') +
+    '</strong> ' +
+    (p.premium === true
+      ? '<span class="premium">' + ic('sparkle') + ' Premium</span>'
+      : '') +
     '<small>' +
     ic('pin') +
     ' ' +
@@ -416,7 +469,10 @@ const ago = (t) => {
 }
 const save = (a) =>
   b(
-    ic('save') + '<span class="sr">В избранное</span>',
+    ic('save') +
+      '<span class="sr">' +
+      (V.me.saved.includes(a.id) ? 'Убрать из избранного' : 'В избранное') +
+      '</span>',
     'save',
     a.id,
     'round ' + (V.me.saved.includes(a.id) ? 'saved' : ''),
@@ -433,12 +489,16 @@ function card(a) {
     b(author(a.author), 'person', a.id, 'plain') +
     save(a) +
     '</div>' +
-    wrap(a.goals.map((g) => tag(g)).join('')) +
+    '<div class="formats">' +
+    a.goals
+      .map((g) => tag(g, g === formats[0] ? 'single' : 'regular'))
+      .join('') +
+    '</div>' +
     '<div>' +
     b('<h3>' + e(a.title) + '</h3>', 'ad', a.id, 'plain') +
     '<p>' +
     e(a.body) +
-    '</p></div><small>' +
+    '</p></div><small class="stamp">' +
     ic('clock') +
     ' ' +
     ago(a.bump) +
@@ -468,9 +528,23 @@ function feed() {
       (!filter.days || a.bump > Date.now() - filter.days * day),
   )
   return (
-    '<div class="bar"><h1>' +
+    '<div class="mast"><div><div class="eyebrow">' +
+    ic(page === 'saved' ? 'save' : 'globe') +
+    (page === 'saved'
+      ? 'Ваша коллекция'
+      : e(
+          [filter.city, filter.country].filter(Boolean).join(', ') ||
+            'Весь мир',
+        )) +
+    '</div><h1>' +
     (page === 'saved' ? 'Избранное' : 'Объявления') +
-    '</h1>' +
+    '</h1></div>' +
+    heart +
+    '</div><div class="tools"><div class="tabs">' +
+    ['', ...formats]
+      .map((g) => b(g || 'Все', 'goal', g, g === goal ? 'selected' : ''))
+      .join('') +
+    '</div>' +
     b(
       ic('filter') +
         '<span>Фильтры</span>' +
@@ -479,12 +553,18 @@ function feed() {
       '',
       'outline filter',
     ) +
-    '</div><div class="wrap tabs">' +
-    ['', ...formats]
-      .map((g) => b(g || 'Все', 'goal', g, g === goal ? 'selected' : ''))
-      .join('') +
     '</div><div class="grid">' +
-    (list.map(card).join('') || empty('Здесь пока нет объявлений')) +
+    (list.map(card).join('') ||
+      (goal || Object.values(filter).some(Boolean)
+        ? empty('По этим фильтрам ничего не нашлось', 'filter') +
+          b('Сбросить фильтры', 'reset')
+        : page === 'saved'
+          ? empty(
+              'Нажмите на закладку в объявлении, чтобы сохранить его здесь.',
+              'save',
+            )
+          : empty('Здесь пока нет объявлений. Создайте первое.', 'feed') +
+            b('Создать объявление', 'post', '', 'dark'))) +
     '</div>'
   )
 }
@@ -492,14 +572,19 @@ function render() {
   if (!V) return
   const u = V.me,
     n = V.threads.reduce((a, t) => a + unread(t), 0)
+  const entry =
+    !V.access &&
+    (page !== 'admin' || u.role === 'user') &&
+    !u.name &&
+    u.status === 'new'
+  document.body.className = entry
+    ? 'entry'
+    : V.access && ['feed', 'saved'].includes(page)
+      ? 'listing'
+      : ''
   H.innerHTML =
     '<div>' +
-    b(
-      '<img class="logo" src="/youchoose.jpg" alt="YouChoose">',
-      'go',
-      'feed',
-      'brand',
-    ) +
+    b(logo, 'go', 'feed', 'brand') +
     (V.access
       ? '<nav>' +
         [
@@ -521,37 +606,77 @@ function render() {
           .join('') +
         '</nav>'
       : '') +
-    b(
-      avatar(u) +
-        '<span>' +
-        (demo ? 'Демо' : e(u.name || 'Профиль')) +
-        '</span>',
-      'menu',
-      '',
-      'account',
-    ) +
+    (entry && !demo
+      ? '<span class="age">18+</span>'
+      : b(
+          (entry ? '<span class="age">18+</span>' : avatar(u)) +
+            '<span>' +
+            (entry ? '' : demo ? 'Демо' : e(u.name || 'Профиль')) +
+            '</span>' +
+            ic('chevron'),
+          'menu',
+          '',
+          'account',
+        )) +
     '</div>'
-  if (page === 'admin' && u.role !== 'user') M.innerHTML = admin()
-  else if (page === 'me' || !V.access) M.innerHTML = profile()
+  if (entry) {
+    M.innerHTML = welcome(
+      u.draft
+        ? 'Анкета сохранена. Осталось записать короткое видео для модератора.'
+        : 'Размещайте объявления и знакомьтесь по всему миру.',
+      u.draft
+        ? b('Продолжить верификацию' + ic('arrow'), 'verification') +
+            b('Изменить анкету', 'profile', '', 'link')
+        : b('Создать анкету' + ic('arrow'), 'profile'),
+      '<small>' +
+        ic('shield') +
+        ' ' +
+        (u.draft
+          ? 'Видео увидит только модератор'
+          : 'Видеопроверка после заполнения анкеты') +
+        '</small>' +
+        (u.role !== 'user'
+          ? b('Панель управления', 'go', 'admin', 'link')
+          : '') +
+        b('Настройки', 'settingsMenu', '', 'link'),
+    )
+  } else if (page === 'admin' && u.role !== 'user') {
+    const scroll = $('.admin')?.scrollLeft || 0
+    M.innerHTML = admin()
+    const tabs = $('.admin')
+    tabs.scrollLeft = scroll
+    const active = tabs.querySelector('.selected')
+    if (active) {
+      const dx =
+        active.getBoundingClientRect().left - tabs.getBoundingClientRect().left
+      if (dx < 0 || dx + active.offsetWidth > tabs.clientWidth)
+        tabs.scrollLeft += dx + (active.offsetWidth - tabs.clientWidth) / 2
+    }
+  } else if (page === 'me' || !V.access) M.innerHTML = profile()
   else if (page === 'chats')
     M.innerHTML =
       '<div class="narrow stack"><h1>Чаты</h1>' +
       (V.threads
         .map((t) =>
-          panel(
-            '<div class="bar">' +
+          b(
+            '<span class="bar">' +
               author(t.peer) +
-              (unread(t) ? tag(unread(t) + ' новых', 'gold') : '') +
-              '</div><strong>' +
+              (unread(t)
+                ? tag(unread(t), 'gold')
+                : '<time>' + ago(t.messages.at(-1).at) + '</time>') +
+              '</span><strong class="truncate">' +
               e(t.title) +
-              '</strong><p class="truncate">' +
+              '</strong><span class="truncate">' +
               e(t.messages.at(-1).text) +
-              '</p>' +
-              b('Открыть чат', 'chat', t.id),
+              '</span>',
+            'chat',
+            t.id,
+            'conversation panel',
           ),
         )
         .join('') ||
-        empty('Откликнитесь на объявление, чтобы начать диалог.')) +
+        empty('Откликнитесь на объявление, чтобы начать диалог.', 'chat') +
+          b('К объявлениям', 'go', 'feed', 'dark')) +
       '</div>'
   else M.innerHTML = feed()
 }
@@ -564,20 +689,23 @@ function profile() {
       (u.name
         ? author(u) + '<p>' + e(u.bio) + '</p>'
         : '<h2>Добро пожаловать в YouChoose</h2>') +
-        '<p>' +
+        '<div class="state">' +
+        ic(u.draft ? 'camera' : u.status === 'pending' ? 'clock' : 'shield') +
+        '<span>' +
         e(
           u.draft
             ? 'Анкета сохранена. Для отправки модератору пройдите видеопроверку.'
             : {
                 new: 'Для входа заполните анкету и запишите пятисекундный видеокружок. Только для совершеннолетних.',
-                pending: 'Модератор проверяет ваш видеокружок.',
+                pending:
+                  'Анкета на проверке. Модератор проверит видео, и здесь появится результат.',
                 rejected: u.reason,
                 approved: V.access
                   ? 'Анкета подтверждена'
                   : 'Анкета подтверждена. Доступ пока не активирован.',
               }[u.status],
         ) +
-        '</p>' +
+        '</span></div>' +
         (u.draft
           ? b('Продолжить верификацию', 'verification', '', 'dark')
           : '') +
@@ -590,27 +718,36 @@ function profile() {
             )
           : b('Обновить статус', 'refresh')) +
         (u.status === 'approved'
-          ? '<small>Основной доступ · ' +
+          ? '<div class="membership"><div>Основной доступ<strong>' +
             (u.sex === 'w' ? 'Бесплатно' : date(u.base)) +
-            '<br>Premium · ' +
-            date(u.premium) +
-            '</small>' +
+            '</strong></div><div>' +
+            ic('sparkle') +
+            ' Premium<strong>' +
+            (u.premium ? date(u.premium) : 'Не подключён') +
+            '</strong></div></div>' +
             (web ? b('Тарифы и оплата', 'billing', '', 'gold') : '')
           : '') +
         (u.role !== 'user' ? b('Панель управления', 'go', 'admin') : ''),
     ) +
     (V.access
       ? panel(
-          '<h2>Мои объявления</h2><small>Отклики за сутки · ' +
-            V.used +
-            ' / ' +
-            (L[0] || '∞') +
-            ' · Активных объявлений до ' +
-            L[1] +
-            ' · Публикаций за 30 дней до ' +
-            L[2] +
-            '</small>' +
-            b('Создать объявление', 'post', '', 'dark') +
+          '<h2>Мои объявления</h2><div class="quotas">' +
+            [
+              ['Отклики за сутки', V.used + ' / ' + (L[0] || '∞')],
+              ['Активные объявления', 'До ' + L[1]],
+              ['Публикации за 30 дней', 'До ' + L[2]],
+            ]
+              .map(
+                ([label, n]) =>
+                  '<div class="bar"><span>' +
+                  label +
+                  '</span><strong>' +
+                  n +
+                  '</strong></div>',
+              )
+              .join('') +
+            '</div>' +
+            b(ic('add') + 'Создать объявление', 'post', '', 'dark') +
             mine()
               .map(
                 (a) =>
@@ -638,18 +775,18 @@ function profile() {
               .join(''),
         )
       : '') +
-    panel(
-      '<strong>Настройки</strong>' +
-        V.blocked
-          .map((p) => b('Разблокировать · ' + e(p.name), 'unblock', p.id))
-          .join('') +
-        (web && !demo ? b('Выйти', 'logout') : '') +
-        (u.role === 'user'
-          ? b('Удалить аккаунт', 'delete', '', 'danger')
-          : '') +
-        '<small>В боте /on включает служебные уведомления, /news — рассылки, /off отключает всё.</small>',
-    ) +
+    panel('<h3>Настройки</h3>' + settings(u)) +
     '</div>'
+  )
+}
+function settings(u) {
+  return (
+    V.blocked
+      .map((p) => b('Разблокировать · ' + e(p.name), 'unblock', p.id))
+      .join('') +
+    (web && !demo ? b('Выйти', 'logout') : '') +
+    (u.role === 'user' ? b('Удалить аккаунт', 'delete', '', 'danger') : '') +
+    '<small>Команды бота</small><div class="quotas"><div class="bar">Уведомления <strong>/on</strong></div><div class="bar">Рассылки <strong>/news</strong></div><div class="bar">Отключить всё <strong>/off</strong></div></div>'
   )
 }
 const geo = (p = {}, optional = false) =>
@@ -662,10 +799,16 @@ function post(a = {}) {
     a.id ? 'Изменить объявление' : 'Новое объявление',
     form(
       'post',
-      inp('title', 'Заголовок', a.title, 'text', 'required maxlength="90"') +
+      inp(
+        'title',
+        'Заголовок',
+        a.title,
+        'text',
+        'required maxlength="90" placeholder="Например, вечер в Петербурге"',
+      ) +
         area('body', 'Описание', a.body, 1200) +
         geo(a.id ? a : V.me) +
-        '<fieldset><legend>Формат знакомства</legend>' +
+        '<fieldset><legend>Формат знакомства <small>Можно оба</small></legend>' +
         formats.map((g) => tick('goals', g, a.goals?.includes(g), g)).join('') +
         '</fieldset>' +
         pair(
@@ -756,6 +899,7 @@ async function record() {
       return
     }
     stream = input
+    video.parentElement.classList.add('live')
     video.srcObject = input
     video.controls = false
     await video.play()
@@ -768,6 +912,7 @@ async function record() {
     if (!video.isConnected) return
     recorder.start()
     let start = Date.now()
+    video.parentElement.classList.add('recording')
     const counter = setInterval(
       () =>
         (status.textContent =
@@ -779,6 +924,7 @@ async function record() {
     )
     await new Promise((r) => setTimeout(r, 5000))
     clearInterval(counter)
+    video.parentElement.classList.remove('recording')
     if (!video.isConnected) return
     await new Promise((resolve) => {
       recorder.onstop = resolve
@@ -807,6 +953,9 @@ async function record() {
   } catch (err) {
     if (!video.isConnected) return
     stop()
+    video.parentElement.classList.remove('live', 'recording')
+    video.removeAttribute('src')
+    video.load()
     status.textContent =
       'Не удалось записать видео. Проверьте доступ к камере и откройте приложение в поддерживаемом браузере.'
   } finally {
@@ -819,13 +968,13 @@ function edit() {
     'Ваша анкета',
     form(
       'saveDraft',
-      '<small>Шаг 1 из 2 · Расскажите о себе</small>' +
+      '<div class="steps">Шаг 1 из 2 · Расскажите о себе</div>' +
         inp(
           'name',
           'Имя или псевдоним',
           u.name,
           'text',
-          'required maxlength="40"',
+          'required maxlength="40" placeholder="Как к вам обращаться?"',
         ) +
         pair(
           inp('age', 'Возраст', u.age, 'number', 'required min="18" max="110"'),
@@ -857,7 +1006,7 @@ function verification() {
     'Видеопроверка',
     form(
       'profile',
-      '<small>Шаг 2 из 2 · Анкета сохранена</small>' +
+      '<div class="steps done">Шаг 2 из 2 · Анкета сохранена</div>' +
         '<div class="bar"><strong>' +
         e(u.name) +
         ', ' +
@@ -865,11 +1014,13 @@ function verification() {
         '</strong>' +
         b('Изменить', 'profile') +
         '</div>' +
-        '<p>Запишите 5 секунд без звука. Выполните задание, которое появится над камерой.</p>' +
-        '<strong id="camera" aria-live="polite">Смотрите в камеру при хорошем освещении</strong><video playsinline muted></video>' +
+        '<p>Запишите 5 секунд без звука. Повторите действие из подсказки над камерой.</p>' +
+        '<strong id="camera" aria-live="polite">Смотрите в камеру при хорошем освещении</strong><div class="lens">' +
+        ic('camera') +
+        '<video playsinline muted></video></div>' +
         b('Записать видеокружок', 'record') +
         (demo ? b('Использовать тестовую запись', 'mockVideo') : '') +
-        '<small>Запись увидит только модератор. После решения она удалится из рабочей базы. До одобрения новой анкеты доступ к ленте будет закрыт.</small>' +
+        '<small>Видео увидит только модератор. После проверки запись удалится из рабочей базы. Лента откроется после одобрения анкеты.</small>' +
         tick(
           'consent',
           'Согласен на проверку видео и показ анкеты через объявления.',
@@ -900,7 +1051,7 @@ function bubbles(t) {
 }
 function drawChat(t) {
   modal(
-    e(t.peer.name),
+    avatar(t.peer) + e(t.peer.name),
     '<small>' +
       e(t.title) +
       '</small><div class="history">' +
@@ -931,8 +1082,8 @@ function updateChat(t, bottom = false) {
   else if (!$('#composer form'))
     $('#composer').innerHTML = form(
       'send',
-      area('text', 'Сообщение', '', 2000),
-      'Отправить',
+      '<textarea aria-label="Сообщение" name="text" placeholder="Сообщение…" required maxlength="2000"></textarea>',
+      ic('plane') + '<span class="sr">Отправить</span>',
       t.id,
     )
 }
@@ -1412,6 +1563,7 @@ async function click(k, id) {
     close()
     return sync()
   }
+  if (k === 'settingsMenu') return modal('Настройки', settings(u))
   if (k === 'menu')
     return modal(
       'YouChoose',
@@ -1497,8 +1649,14 @@ async function click(k, id) {
           ? '<p>' +
             e(a.body) +
             '</p>' +
-            locationText(a) +
-            wrap(a.goals.map((g) => tag(g)).join('')) +
+            (a.city !== a.author.city || a.country !== a.author.country
+              ? '<small>' + ic('pin') + ' ' + locationText(a) + '</small>'
+              : '') +
+            '<div class="formats">' +
+            a.goals
+              .map((g) => tag(g, g === formats[0] ? 'single' : 'regular'))
+              .join('') +
+            '</div>' +
             price(a) +
             b('Профиль автора', 'person', id)
           : '<p>' +
@@ -1865,7 +2023,7 @@ document.addEventListener('click', async (ev) => {
   try {
     await click(el.dataset.act, el.dataset.id)
   } catch (err) {
-    toast(err.message)
+    if (!err.shown) toast(err.message)
   } finally {
     el.disabled = false
   }
@@ -1874,16 +2032,27 @@ document.addEventListener('submit', async (ev) => {
   ev.preventDefault()
   if (sending) return
   sending = true
+  const submitter = ev.submitter
+  if (submitter) submitter.setAttribute('aria-busy', 'true')
   try {
     await submit(ev.target)
   } catch (err) {
-    toast(err.message)
+    if (!err.shown) toast(err.message)
   } finally {
+    if (submitter) submitter.removeAttribute('aria-busy')
     sending = false
   }
 })
 if (demo) seed()
-sync().catch((err) => toast(err.message))
+sync().catch((err) => {
+  if (!err.shown) {
+    if ($('.splash'))
+      M.innerHTML =
+        empty('Не удалось загрузить YouChoose. Проверьте подключение.') +
+        '<a href="">Повторить</a>'
+    else toast(err.message)
+  }
+})
 if (!demo)
   setInterval(async () => {
     if (
@@ -1900,6 +2069,6 @@ if (!demo)
       if (id && id === thread) updateChat(V.threads.find((t) => t.id === id))
     } catch (err) {
       if (id) close()
-      toast(err.message)
+      if (!err.shown) toast(err.message)
     }
   }, 5000)
