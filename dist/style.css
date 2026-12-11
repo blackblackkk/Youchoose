@@ -1367,3 +1367,47 @@ legend small {
 #profile-upload-status:empty {
   display: none;
 }
+
+.header-tools {
+  display: flex;
+  align-items: center;
+  gap: clamp(8px, 1.5vw, 18px);
+  flex: none;
+}
+.language-picker {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid #ffffff50;
+  border-radius: 999px;
+}
+.language-picker button {
+  min-height: 36px;
+  min-width: 37px;
+  padding: 0 7px;
+  border-radius: 999px;
+  color: #e8e8e8;
+  font-size: 11px;
+  font-weight: 700;
+}
+.language-picker button[aria-pressed='true'] {
+  color: #080808;
+  background: #f5f5f5;
+}
+.language-picker button:focus-visible {
+  outline: 2px solid #bdbdbd;
+  outline-offset: 3px;
+}
+@media (max-width: 420px) {
+  .header-tools {
+    min-width: 0;
+    flex-shrink: 1;
+  }
+  .language-picker {
+    flex: none;
+  }
+  .header-tools .account {
+    min-width: 0;
+  }
+}

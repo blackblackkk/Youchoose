@@ -23,15 +23,127 @@ tg?.ready()
 tg?.expand()
 if (tg?.isVersionAtLeast?.('6.9')) tg.setHeaderColor('#080808')
 
+const languageKey = 'youchoose.language'
+let language = 'ru'
+try {
+  if (localStorage.getItem(languageKey) === 'en') language = 'en'
+} catch {}
+const labelsEN = new Map(
+  Object.entries({
+    Объявления: 'Listings',
+    Рассылки: 'Broadcasts',
+    Обзор: 'Overview',
+    Проверки: 'Reviews',
+    Жалобы: 'Reports',
+    Участники: 'Members',
+    Тарифы: 'Plans',
+    Промокоды: 'Promo codes',
+    Финансы: 'Finances',
+    Журнал: 'Audit log',
+    'Разовые встречи': 'One-time meetups',
+    Содержание: 'Ongoing arrangements',
+    'Видео нужно записать заново': 'Please record a new video',
+    'Не видно лица': 'Face not visible',
+    'Задание не выполнено': 'Prompt was not followed',
+    'Исправьте описание': 'Update the description',
+    Владелец: 'Owner',
+    Администратор: 'Admin',
+    Модератор: 'Moderator',
+    Поддержка: 'Support',
+    Маркетолог: 'Marketer',
+    Участник: 'Member',
+    'Поверните голову вправо и моргните': 'Turn your head right and blink',
+    'Поверните голову влево и моргните': 'Turn your head left and blink',
+    'Поднимите два пальца рядом с лицом и моргните':
+      'Hold up two fingers next to your face and blink',
+    'Коснитесь подбородка и моргните': 'Touch your chin and blink',
+    'Не удалось подтвердить подпись Telegram':
+      'Could not verify the Telegram signature',
+    'Не удалось подтвердить подпись Telegram. Откройте приложение кнопкой под ответом бота на /start.':
+      'Telegram signature could not be verified. Send /start to the bot and use the button in its reply.',
+    'Заполните анкету и подтвердите согласие':
+      'Complete your profile and confirm consent',
+    'Сначала заполните анкету': 'Complete your profile first',
+    'Обновите задание': 'Refresh the recording prompt',
+    'Запишите новое видео': 'Record a new video',
+    'Видео слишком большое': 'The video is too large',
+    'Запись повреждена': 'The recording is damaged',
+    'Нужно пятисекундное видео': 'Please record a five-second video',
+    'Не удалось прочитать запись. Запишите видео ещё раз':
+      'Could not read the recording. Record it again.',
+    'Формат записи не поддерживается. Используйте MP4 или WebM':
+      'Unsupported recording format. Use MP4 or WebM.',
+    'Заявка недоступна или уже обработана':
+      'This request is unavailable or has already been processed',
+    'Видео не найдено. Попросите записать его заново.':
+      'Video not found. Ask the member to record it again.',
+    'Доступ приостановлен': 'Access suspended',
+    'Нет доступа': 'Access denied',
+    'Проверьте данные': 'Check the details',
+    'Приём оплаты не настроен': 'Payments are not configured',
+    Недоступно: 'Unavailable',
+    'Запрос не выполнен. Проверьте подключение и настройки.':
+      'Request failed. Check your connection and settings.',
+    'Подпись Telegram устарела. Откройте мини-приложение заново.':
+      'Your Telegram session expired. Reopen the Mini App.',
+    'Откройте приложение заново в Telegram.': 'Reopen the app in Telegram.',
+  }),
+)
+const tr = (ru, en = labelsEN.get(ru)) => (language === 'en' ? (en ?? ru) : ru)
+let signedOutView
+function applyLanguage() {
+  document.documentElement.lang = language
+  document.title = tr('YouChoose · Объявления', 'YouChoose · Listings')
+}
+applyLanguage()
+function languagePicker() {
+  return (
+    '<div class="language-picker" role="group" aria-label="' +
+    tr('Язык интерфейса', 'Interface language') +
+    '">' +
+    [
+      ['ru', 'Русский'],
+      ['en', 'English'],
+    ]
+      .map(
+        ([id, label]) =>
+          '<button type="button" lang="' +
+          id +
+          '" aria-label="' +
+          label +
+          '" aria-pressed="' +
+          (id === language) +
+          '" data-act="language" data-id="' +
+          id +
+          '">' +
+          id.toUpperCase() +
+          '</button>',
+      )
+      .join('') +
+    '</div>'
+  )
+}
+function signedOutHeader() {
+  H.innerHTML =
+    '<div><div class="brand">' +
+    logo +
+    '</div><div class="header-tools"><span class="age">18+</span>' +
+    languagePicker() +
+    '</div></div>'
+}
+
 const e = (x) =>
     String(x ?? '').replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';'),
-  date = (t) => (t ? new Date(t).toLocaleDateString('ru-RU') : '—'),
+  date = (t) =>
+    t
+      ? new Date(t).toLocaleDateString(language === 'en' ? 'en-GB' : 'ru-RU')
+      : '—',
   time = (t) =>
-    new Date(t).toLocaleString('ru-RU', {
+    new Date(t).toLocaleString(language === 'en' ? 'en-GB' : 'ru-RU', {
       dateStyle: 'short',
       timeStyle: 'short',
     }),
-  money = (n) => Number(n).toLocaleString('ru-RU')
+  money = (n) => Number(n).toLocaleString(language === 'en' ? 'en-GB' : 'ru-RU')
 const icons = {
   feed: 'M4 3h6v10H3V4q0-1 1-1ZM14 3h6q1 0 1 1v4h-7ZM3 17h7v4H4q-1 0-1-1ZM14 12h7v8q0 1-1 1h-6Z',
   globe:
@@ -137,19 +249,51 @@ const inp = (k, l, v = '', type = 'text', attrs = 'required') =>
     '<button class="dark">' +
     label +
     '</button></form>'
-const sexes = { w: 'Женщина', m: 'Мужчина' },
-  plans = { base: 'Основной', premium: 'Premium' },
+const sexes = {
+    get w() {
+      return tr('Женщина', 'Female')
+    },
+    get m() {
+      return tr('Мужчина', 'Male')
+    },
+  },
+  plans = {
+    get base() {
+      return tr('Основной', 'Basic')
+    },
+    premium: 'Premium',
+  },
   statuses = {
-    new: 'Новая',
-    approved: 'Одобрено',
-    pending: 'На проверке',
-    rejected: 'Отклонено',
-    archived: 'В архиве',
-    removed: 'Снято',
-    paid: 'Оплачено',
-    closed: 'Закрыто',
-    hold: 'Нужна сверка',
-    refunded: 'Возврат',
+    get new() {
+      return tr('Новая', 'New')
+    },
+    get approved() {
+      return tr('Одобрено', 'Approved')
+    },
+    get pending() {
+      return tr('На проверке', 'Under review')
+    },
+    get rejected() {
+      return tr('Отклонено', 'Rejected')
+    },
+    get archived() {
+      return tr('В архиве', 'Archived')
+    },
+    get removed() {
+      return tr('Снято', 'Unlisted')
+    },
+    get paid() {
+      return tr('Оплачено', 'Paid')
+    },
+    get closed() {
+      return tr('Закрыто', 'Closed')
+    },
+    get hold() {
+      return tr('Нужна сверка', 'Needs reconciliation')
+    },
+    get refunded() {
+      return tr('Возврат', 'Refunded')
+    },
   }
 const currencies = Object.fromEntries(
   ['USD', 'EUR', 'RUB', 'AED', ...Intl.supportedValuesOf('currency')].map(
@@ -197,7 +341,7 @@ function avatar(p) {
         'M28 17Q6 21 16 53T3 73L39 66Z',
       ][seed % 3]
     : 'M22 39Q14 19 29 13Q39 8 50 11L60 9Q62 20 54 24Z'
-  return `<svg class="avatar" viewBox="0 0 80 80" aria-label="Аватар" style="background:${bg}"><g fill="${ink}" transform="${seed % 2 ? 'translate(80 0) scale(-1 1)' : ''}">
+  return `<svg class="avatar" viewBox="0 0 80 80" aria-label="${tr('Аватар', 'Avatar')}" style="background:${bg}"><g fill="${ink}" transform="${seed % 2 ? 'translate(80 0) scale(-1 1)' : ''}">
  <path d="${hair}"/><path d="M4 81C6 66 23 64 29 54L30 45C9 25 29 4 47 13Q57 17 56 31L60 38L56 40L55 43L53 44L55 45L53 51Q52 53 44 51L44 58Q48 62 59 66Q71 70 76 81Z"/>
  <path stroke="${bg}" stroke-width="1.2" fill="none" d="M44 51Q38 49 35 44M50 32l4 1M21 62Q29 68 45 60"/>
  ${female ? '<circle cx="34" cy="39" r="2" fill="#f4f4f4"/><path fill="#f4f4f4" d="M34 41l1.5 6-1.5 2-1.5-2Z"/>' : ''}
@@ -343,7 +487,13 @@ D.oncancel = (ev) => {
 function modal(title, body) {
   close()
   D.innerHTML =
-    b(ic('x') + '<span class="sr">Закрыть</span>', 'close', '', 'round close') +
+    b(
+      ic('x') +
+        tr('<span class="sr">Закрыть</span>', '<span class="sr">Close</span>'),
+      'close',
+      '',
+      'round close',
+    ) +
     '<div class="stack"><h2>' +
     title +
     '</h2>' +
@@ -357,7 +507,13 @@ function modal(title, body) {
 async function request(x) {
   if (demo) {
     if (x.op === 'challenge')
-      return { task: 'Поверните голову вправо и моргните', token: 'demo' }
+      return {
+        task: tr(
+          'Поверните голову вправо и моргните',
+          'Turn your head right and blink',
+        ),
+        token: 'demo',
+      }
     if (x.op === 'invoice') settle(S, order(S, U, x))
     else run(S, U, x, web)
     if (x.op === 'delete') {
@@ -377,31 +533,51 @@ async function request(x) {
   const v = await r.json()
   if (r.status === 401) {
     close()
-    H.innerHTML = ''
-    document.body.className = 'entry'
-    H.innerHTML =
-      '<div><div class="brand">' +
-      logo +
-      '</div><span class="age">18+</span></div>'
-    M.innerHTML = welcome(
-      'Размещайте объявления и знакомьтесь по всему миру.',
-      web
-        ? '<a href="/login">' + ic('plane') + ' Войти через Telegram</a>'
-        : '<p>' +
-            e(v.error || 'Откройте приложение через /start в боте.') +
-            '</p>',
-      '<small>' + ic('shield') + ' Анкеты проходят ручную проверку</small>',
-    )
+    signedOutView = () => {
+      document.body.className = 'entry'
+      signedOutHeader()
+      M.innerHTML = welcome(
+        tr(
+          'Размещайте объявления и знакомьтесь по всему миру.',
+          'Post listings and meet people around the world.',
+        ),
+        web
+          ? '<a href="/login">' +
+              ic('plane') +
+              tr(' Войти через Telegram</a>', ' Sign in with Telegram</a>')
+          : '<p>' +
+              e(
+                tr(v.error) ||
+                  tr(
+                    'Откройте приложение через /start в боте.',
+                    'Send /start to the bot and open the app.',
+                  ),
+              ) +
+              '</p>',
+        '<small>' +
+          ic('shield') +
+          tr(
+            ' Анкеты проходят ручную проверку</small>',
+            ' Profiles are reviewed by a moderator</small>',
+          ),
+      )
+    }
+    signedOutView()
     V = null
-    throw Object.assign(new Error('Требуется вход'), { shown: true })
+    throw Object.assign(new Error(tr('Требуется вход', 'Sign-in required')), {
+      shown: true,
+    })
   }
   if (r.status === 403) {
     close()
     V = null
-    H.innerHTML = ''
-    M.textContent = v.error
+    signedOutView = () => {
+      signedOutHeader()
+      M.textContent = tr(v.error)
+    }
+    signedOutView()
   }
-  if (!r.ok) throw Error(v.error)
+  if (!r.ok) throw Error(tr(v.error))
   return v
 }
 let seq = 0
@@ -437,7 +613,10 @@ function author(p) {
     p.age +
     ((p.status && p.status !== 'approved') || p.task
       ? ''
-      : ' <span class="verified" aria-label="Анкета подтверждена">' +
+      : tr(
+          ' <span class="verified" aria-label="Анкета подтверждена">',
+          ' <span class="verified" aria-label="Profile verified">',
+        ) +
         ic('check') +
         '</span>') +
     '</strong> ' +
@@ -460,18 +639,20 @@ const price = (a) =>
 const ago = (t) => {
   let m = Math.max(0, Math.floor((Date.now() - t) / 60000))
   return m < 1
-    ? 'Сейчас'
+    ? tr('Сейчас', 'Just now')
     : m < 60
-      ? m + ' мин назад'
+      ? m + tr(' мин назад', ' min ago')
       : m < 1440
-        ? Math.floor(m / 60) + ' ч назад'
+        ? Math.floor(m / 60) + tr(' ч назад', ' h ago')
         : date(t)
 }
 const save = (a) =>
   b(
     ic('save') +
       '<span class="sr">' +
-      (V.me.saved.includes(a.id) ? 'Убрать из избранного' : 'В избранное') +
+      (V.me.saved.includes(a.id)
+        ? tr('Убрать из избранного', 'Remove from saved')
+        : tr('В избранное', 'Save')) +
       '</span>',
     'save',
     a.id,
@@ -481,8 +662,8 @@ const existing = (a) =>
   V.threads.find((t) => t.ad === a.id && t.from === V.me.id)
 const respond = (a) =>
   existing(a)
-    ? b('Открыть чат', 'chat', existing(a).id, 'dark')
-    : b('Откликнуться ' + ic('arrow'), 'reply', a.id, 'dark')
+    ? b(tr('Открыть чат', 'Open chat'), 'chat', existing(a).id, 'dark')
+    : b(tr('Откликнуться ', 'Reply ') + ic('arrow'), 'reply', a.id, 'dark')
 function card(a) {
   return (
     '<article class="card"><div class="bar">' +
@@ -491,7 +672,7 @@ function card(a) {
     '</div>' +
     '<div class="formats">' +
     a.goals
-      .map((g) => tag(g, g === formats[0] ? 'single' : 'regular'))
+      .map((g) => tag(tr(g), g === formats[0] ? 'single' : 'regular'))
       .join('') +
     '</div>' +
     '<div>' +
@@ -531,23 +712,27 @@ function feed() {
     '<div class="mast"><div><div class="eyebrow">' +
     ic(page === 'saved' ? 'save' : 'globe') +
     (page === 'saved'
-      ? 'Ваша коллекция'
+      ? tr('Ваша коллекция', 'Your collection')
       : e(
           [filter.city, filter.country].filter(Boolean).join(', ') ||
-            'Весь мир',
+            tr('Весь мир', 'Worldwide'),
         )) +
     '</div><h1>' +
-    (page === 'saved' ? 'Избранное' : 'Объявления') +
+    (page === 'saved'
+      ? tr('Избранное', 'Saved')
+      : tr('Объявления', 'Listings')) +
     '</h1></div>' +
     heart +
     '</div><div class="tools"><div class="tabs">' +
     ['', ...formats]
-      .map((g) => b(g || 'Все', 'goal', g, g === goal ? 'selected' : ''))
+      .map((g) =>
+        b(tr(g) || tr('Все', 'All'), 'goal', g, g === goal ? 'selected' : ''),
+      )
       .join('') +
     '</div>' +
     b(
       ic('filter') +
-        '<span>Фильтры</span>' +
+        tr('<span>Фильтры</span>', '<span>Filters</span>') +
         (Object.values(filter).some(Boolean) ? ' •' : ''),
       'filters',
       '',
@@ -556,15 +741,34 @@ function feed() {
     '</div><div class="grid">' +
     (list.map(card).join('') ||
       (goal || Object.values(filter).some(Boolean)
-        ? empty('По этим фильтрам ничего не нашлось', 'filter') +
-          b('Сбросить фильтры', 'reset')
+        ? empty(
+            tr(
+              'По этим фильтрам ничего не нашлось',
+              'No listings match these filters',
+            ),
+            'filter',
+          ) + b(tr('Сбросить фильтры', 'Clear filters'), 'reset')
         : page === 'saved'
           ? empty(
-              'Нажмите на закладку в объявлении, чтобы сохранить его здесь.',
+              tr(
+                'Нажмите на закладку в объявлении, чтобы сохранить его здесь.',
+                'Bookmark a listing to save it here.',
+              ),
               'save',
             )
-          : empty('Здесь пока нет объявлений. Создайте первое.', 'feed') +
-            b('Создать объявление', 'post', '', 'dark'))) +
+          : empty(
+              tr(
+                'Здесь пока нет объявлений. Создайте первое.',
+                'No listings yet. Create the first one.',
+              ),
+              'feed',
+            ) +
+            b(
+              tr('Создать объявление', 'Create listing'),
+              'post',
+              '',
+              'dark',
+            ))) +
     '</div>'
   )
 }
@@ -588,11 +792,11 @@ function render() {
     (V.access
       ? '<nav>' +
         [
-          ['feed', 'Лента'],
-          ['save', 'Избранное'],
-          ['add', 'Создать'],
-          ['chat', 'Чаты' + (n ? ' · ' + n : '')],
-          ['me', 'Профиль'],
+          ['feed', tr('Лента', 'Feed')],
+          ['save', tr('Избранное', 'Saved')],
+          ['add', tr('Создать', 'Create')],
+          ['chat', tr('Чаты', 'Chats') + (n ? ' · ' + n : '')],
+          ['me', tr('Профиль', 'Profile')],
         ]
           .map(([k, l], i) => {
             const dest = ['feed', 'saved', 'post', 'chats', 'me'][i]
@@ -606,39 +810,59 @@ function render() {
           .join('') +
         '</nav>'
       : '') +
+    '<div class="header-tools">' +
+    languagePicker() +
     (entry && !demo
       ? '<span class="age">18+</span>'
       : b(
           (entry ? '<span class="age">18+</span>' : avatar(u)) +
             '<span>' +
-            (entry ? '' : demo ? 'Демо' : e(u.name || 'Профиль')) +
+            (entry
+              ? ''
+              : demo
+                ? tr('Демо', 'Demo')
+                : e(u.name || tr('Профиль', 'Profile'))) +
             '</span>' +
             ic('chevron'),
           'menu',
           '',
           'account',
         )) +
-    '</div>'
+    '</div></div>'
   if (entry) {
     M.innerHTML = welcome(
       u.draft
-        ? 'Анкета сохранена. Осталось записать короткое видео для модератора.'
-        : 'Размещайте объявления и знакомьтесь по всему миру.',
+        ? tr(
+            'Анкета сохранена. Осталось записать короткое видео для модератора.',
+            'Profile saved. Record a short video for the moderator.',
+          )
+        : tr(
+            'Размещайте объявления и знакомьтесь по всему миру.',
+            'Post listings and meet people around the world.',
+          ),
       u.draft
-        ? b('Продолжить верификацию' + ic('arrow'), 'verification') +
-            b('Изменить анкету', 'profile', '', 'link')
-        : b('Создать анкету' + ic('arrow'), 'profile'),
+        ? b(
+            tr('Продолжить верификацию', 'Continue verification') + ic('arrow'),
+            'verification',
+          ) + b(tr('Изменить анкету', 'Edit profile'), 'profile', '', 'link')
+        : b(tr('Создать анкету', 'Create profile') + ic('arrow'), 'profile'),
       '<small>' +
         ic('shield') +
         ' ' +
         (u.draft
-          ? 'Видео увидит только модератор'
-          : 'Видеопроверка после заполнения анкеты') +
+          ? tr(
+              'Видео увидит только модератор',
+              'Only moderators can see the video',
+            )
+          : tr(
+              'Видеопроверка после заполнения анкеты',
+              'Complete your profile before recording a video',
+            )) +
         '</small>' +
         (u.role !== 'user'
-          ? b('Панель управления', 'go', 'admin', 'link')
+          ? b(tr('Панель управления', 'Admin panel'), 'go', 'admin', 'link')
           : '') +
-        b('Настройки', 'settingsMenu', '', 'link'),
+        b(tr('Настройки', 'Settings'), 'settingsMenu', '', 'link'),
     )
   } else if (page === 'admin' && u.role !== 'user') {
     const scroll = $('.admin')?.scrollLeft || 0
@@ -655,7 +879,10 @@ function render() {
   } else if (page === 'me' || !V.access) M.innerHTML = profile()
   else if (page === 'chats')
     M.innerHTML =
-      '<div class="narrow stack"><h1>Чаты</h1>' +
+      tr(
+        '<div class="narrow stack"><h1>Чаты</h1>',
+        '<div class="narrow stack"><h1>Chats</h1>',
+      ) +
       (V.threads
         .map((t) =>
           b(
@@ -675,8 +902,13 @@ function render() {
           ),
         )
         .join('') ||
-        empty('Откликнитесь на объявление, чтобы начать диалог.', 'chat') +
-          b('К объявлениям', 'go', 'feed', 'dark')) +
+        empty(
+          tr(
+            'Откликнитесь на объявление, чтобы начать диалог.',
+            'Reply to a listing to start a chat.',
+          ),
+          'chat',
+        ) + b(tr('К объявлениям', 'Browse listings'), 'go', 'feed', 'dark')) +
       '</div>'
   else M.innerHTML = feed()
 }
@@ -684,58 +916,106 @@ function profile() {
   const u = V.me,
     L = V.limits
   return (
-    '<div class="narrow stack"><h1>Мой профиль</h1>' +
+    tr(
+      '<div class="narrow stack"><h1>Мой профиль</h1>',
+      '<div class="narrow stack"><h1>My profile</h1>',
+    ) +
     panel(
       (u.name
         ? author(u) + '<p>' + e(u.bio) + '</p>'
-        : '<h2>Добро пожаловать в YouChoose</h2>') +
+        : tr(
+            '<h2>Добро пожаловать в YouChoose</h2>',
+            '<h2>Welcome to YouChoose</h2>',
+          )) +
         '<div class="state">' +
         ic(u.draft ? 'camera' : u.status === 'pending' ? 'clock' : 'shield') +
         '<span>' +
         e(
           u.draft
-            ? 'Анкета сохранена. Для отправки модератору пройдите видеопроверку.'
+            ? tr(
+                'Анкета сохранена. Для отправки модератору пройдите видеопроверку.',
+                'Profile saved. Record a video to submit it for review.',
+              )
             : {
-                new: 'Для входа заполните анкету и запишите пятисекундный видеокружок. Только для совершеннолетних.',
-                pending:
+                new: tr(
+                  'Для входа заполните анкету и запишите пятисекундный видеокружок. Только для совершеннолетних.',
+                  'Complete your profile and record a five-second video to get started. Adults only.',
+                ),
+                pending: tr(
                   'Анкета на проверке. Оплата подписки доступна только после одобрения модератором.',
-                rejected: u.reason,
+                  'Your profile is under review. You can pay for a subscription once it is approved.',
+                ),
+                rejected: tr(u.reason),
                 approved: V.access
-                  ? 'Анкета подтверждена'
-                  : 'Анкета подтверждена. Теперь можно активировать подписку.',
+                  ? tr('Анкета подтверждена', 'Profile verified')
+                  : tr(
+                      'Анкета подтверждена. Теперь можно активировать подписку.',
+                      'Your profile is approved. You can now activate a subscription.',
+                    ),
               }[u.status],
         ) +
         '</span></div>' +
         (u.draft
-          ? b('Продолжить верификацию', 'verification', '', 'dark')
+          ? b(
+              tr('Продолжить верификацию', 'Continue verification'),
+              'verification',
+              '',
+              'dark',
+            )
           : '') +
         (u.status !== 'pending'
           ? b(
-              u.name || u.draft ? 'Изменить анкету' : 'Создать анкету',
+              u.name || u.draft
+                ? tr('Изменить анкету', 'Edit profile')
+                : tr('Создать анкету', 'Create profile'),
               'profile',
               '',
               u.draft ? '' : 'dark',
             )
-          : b('Обновить статус', 'refresh')) +
+          : b(tr('Обновить статус', 'Refresh status'), 'refresh')) +
         (u.status === 'approved'
-          ? '<div class="membership"><div>Основной доступ<strong>' +
-            (u.sex === 'w' ? 'Бесплатно' : date(u.base)) +
+          ? tr(
+              '<div class="membership"><div>Основной доступ<strong>',
+              '<div class="membership"><div>Basic access<strong>',
+            ) +
+            (u.sex === 'w' ? tr('Бесплатно', 'Free') : date(u.base)) +
             '</strong></div><div>' +
             ic('sparkle') +
             ' Premium<strong>' +
-            (u.premium ? date(u.premium) : 'Не подключён') +
+            (u.premium ? date(u.premium) : tr('Не подключён', 'Not active')) +
             '</strong></div></div>' +
-            (web ? b('Тарифы и оплата', 'billing', '', 'gold') : '')
+            (web
+              ? b(
+                  tr('Тарифы и оплата', 'Plans and payments'),
+                  'billing',
+                  '',
+                  'gold',
+                )
+              : '')
           : '') +
-        (u.role !== 'user' ? b('Панель управления', 'go', 'admin') : ''),
+        (u.role !== 'user'
+          ? b(tr('Панель управления', 'Admin panel'), 'go', 'admin')
+          : ''),
     ) +
     (V.access
       ? panel(
-          '<h2>Мои объявления</h2><div class="quotas">' +
+          tr(
+            '<h2>Мои объявления</h2><div class="quotas">',
+            '<h2>My listings</h2><div class="quotas">',
+          ) +
             [
-              ['Отклики за сутки', V.used + ' / ' + (L[0] || '∞')],
-              ['Активные объявления', 'До ' + L[1]],
-              ['Публикации за 30 дней', 'До ' + L[2]],
+              [
+                tr('Отклики за сутки', 'Replies per day'),
+                V.used + ' / ' + (L[0] || '∞'),
+              ],
+              [
+                tr('Активные объявления', 'Active listings'),
+                tr('До ', 'Up to ') + L[1],
+              ],
+              [
+                tr('Публикации за 30 дней', 'Listings in 30 days'),
+                tr('До ', 'Up to ') + L[2],
+              ],
             ]
               .map(
                 ([label, n]) =>
@@ -747,7 +1027,12 @@ function profile() {
               )
               .join('') +
             '</div>' +
-            b(ic('add') + 'Создать объявление', 'post', '', 'dark') +
+            b(
+              ic('add') + tr('Создать объявление', 'Create listing'),
+              'post',
+              '',
+              'dark',
+            ) +
             mine()
               .map(
                 (a) =>
@@ -755,70 +1040,119 @@ function profile() {
                   e(a.title) +
                   '</h3><small>' +
                   statuses[a.status] +
-                  (a.hidden ? ' · Скрыто' : '') +
-                  ' · До ' +
+                  (a.hidden ? tr(' · Скрыто', ' · Hidden') : '') +
+                  tr(' · До ', ' · Up to ') +
                   date(a.until) +
-                  ' · Просмотры ' +
+                  tr(' · Просмотры ', ' · Views ') +
                   a.views +
-                  ' · Отклики ' +
+                  tr(' · Отклики ', ' · Replies ') +
                   a.replies +
                   '</small>' +
                   e(a.reason) +
                   wrap(
-                    b('Изменить', 'post', a.id) +
-                      b(a.hidden ? 'Показать' : 'Скрыть', 'hide', a.id) +
-                      b('Поднять', 'bump', a.id) +
-                      b('В архив', 'archive', a.id),
+                    b(tr('Изменить', 'Edit'), 'post', a.id) +
+                      b(
+                        a.hidden
+                          ? tr('Показать', 'Show')
+                          : tr('Скрыть', 'Hide'),
+                        'hide',
+                        a.id,
+                      ) +
+                      b(tr('Поднять', 'Bump'), 'bump', a.id) +
+                      b(tr('В архив', 'Archive'), 'archive', a.id),
                   ) +
                   '</div>',
               )
               .join(''),
         )
       : '') +
-    panel('<h3>Настройки</h3>' + settings(u)) +
+    panel(tr('<h3>Настройки</h3>', '<h3>Settings</h3>') + settings(u)) +
     '</div>'
   )
 }
 function settings(u) {
   return (
     V.blocked
-      .map((p) => b('Разблокировать · ' + e(p.name), 'unblock', p.id))
+      .map((p) =>
+        b(tr('Разблокировать · ', 'Unblock · ') + e(p.name), 'unblock', p.id),
+      )
       .join('') +
-    (web && !demo ? b('Выйти', 'logout') : '') +
-    (u.role === 'user' ? b('Удалить аккаунт', 'delete', '', 'danger') : '') +
-    '<small>Команды бота</small><div class="quotas"><div class="bar">Уведомления <strong>/on</strong></div><div class="bar">Рассылки <strong>/news</strong></div><div class="bar">Отключить всё <strong>/off</strong></div></div>'
+    (web && !demo ? b(tr('Выйти', 'Sign out'), 'logout') : '') +
+    (u.role === 'user'
+      ? b(tr('Удалить аккаунт', 'Delete account'), 'delete', '', 'danger')
+      : '') +
+    tr(
+      '<small>Команды бота</small><div class="quotas"><div class="bar">Уведомления <strong>/on</strong></div><div class="bar">Рассылки <strong>/news</strong></div><div class="bar">Отключить всё <strong>/off</strong></div></div>',
+      '<small>Bot commands</small><div class="quotas"><div class="bar">Notifications <strong>/on</strong></div><div class="bar">Broadcasts <strong>/news</strong></div><div class="bar">Turn everything off <strong>/off</strong></div></div>',
+    )
   )
 }
 const geo = (p = {}, optional = false) =>
   pair(
-    inp('country', 'Страна', p.country, 'text', optional ? '' : 'required'),
-    inp('city', 'Город', p.city, 'text', optional ? '' : 'required'),
+    inp(
+      'country',
+      tr('Страна', 'Country'),
+      p.country,
+      'text',
+      optional ? '' : 'required',
+    ),
+    inp(
+      'city',
+      tr('Город', 'City'),
+      p.city,
+      'text',
+      optional ? '' : 'required',
+    ),
   )
 function post(a = {}) {
   modal(
-    a.id ? 'Изменить объявление' : 'Новое объявление',
+    a.id
+      ? tr('Изменить объявление', 'Edit listing')
+      : tr('Новое объявление', 'New listing'),
     form(
       'post',
       inp(
         'title',
-        'Заголовок',
+        tr('Заголовок', 'Title'),
         a.title,
         'text',
-        'required maxlength="90" placeholder="Например, вечер в Петербурге"',
+        tr(
+          'required maxlength="90" placeholder="Например, вечер в Петербурге"',
+          'required maxlength="90" placeholder="For example, an evening in St. Petersburg"',
+        ),
       ) +
-        area('body', 'Описание', a.body, 1200) +
+        area('body', tr('Описание', 'Description'), a.body, 1200) +
         geo(a.id ? a : V.me) +
-        '<fieldset><legend>Формат знакомства <small>Можно оба</small></legend>' +
-        formats.map((g) => tick('goals', g, a.goals?.includes(g), g)).join('') +
+        tr(
+          '<fieldset><legend>Формат знакомства <small>Можно оба</small></legend>',
+          '<fieldset><legend>Type of connection <small>You can select both</small></legend>',
+        ) +
+        formats
+          .map((g) => tick('goals', tr(g), a.goals?.includes(g), g))
+          .join('') +
         '</fieldset>' +
         pair(
-          inp('amount', 'Бюджет', a.amount, 'number', 'required min="1"'),
-          sel('currency', 'Валюта', currencies, a.currency || 'USD'),
+          inp(
+            'amount',
+            tr('Бюджет', 'Budget'),
+            a.amount,
+            'number',
+            'required min="1"',
+          ),
+          sel(
+            'currency',
+            tr('Валюта', 'Currency'),
+            currencies,
+            a.currency || 'USD',
+          ),
         ) +
-        '<small>Публикация на ' +
+        tr('<small>Публикация на ', '<small>Listed for ') +
         V.limits[3] +
-        ' дней после ручной проверки. Изменения тоже проходят проверку.</small>',
-      'Отправить на проверку',
+        tr(
+          ' дней после ручной проверки. Изменения тоже проходят проверку.</small>',
+          ' days after approval. Edits are reviewed too.</small>',
+        ),
+      tr('Отправить на проверку', 'Submit for review'),
       a.id,
     ),
   )
@@ -828,11 +1162,17 @@ function billing() {
     u = V.me
   check(
     u.status === 'approved',
-    'Оплата доступна после одобрения анкеты модератором',
+    tr(
+      'Оплата доступна после одобрения анкеты модератором',
+      'Payments are available after your profile is approved',
+    ),
   )
   modal(
-    'Подписки',
-    '<p>30 дней без автосписания. Premium оплачивается отдельно. Для мужчин требуется действующий основной доступ.</p>' +
+    tr('Подписки', 'Subscriptions'),
+    tr(
+      '<p>30 дней без автосписания. Premium оплачивается отдельно. Для мужчин требуется действующий основной доступ.</p>',
+      '<p>30 days with no automatic renewal. Premium is billed separately. Men need an active Basic subscription.</p>',
+    ) +
       Object.keys(plans)
         .filter((k) => (k === 'base' ? u.sex === 'm' : V.access))
         .map((k) =>
@@ -843,16 +1183,19 @@ function billing() {
               money((z[k] * (100 - z.discount)) / 100) +
               ' USDT</h3>' +
               (k === 'premium'
-                ? '<small>До ' +
+                ? tr('<small>До ', '<small>Up to ') +
                   z.plus[1] +
-                  ' объявлений · Отклики ' +
-                  (z.plus[0] || 'без суточного лимита') +
-                  ' · Действует защита от спама</small>'
+                  tr(' объявлений · Отклики ', ' listings · Replies ') +
+                  (z.plus[0] || tr('без суточного лимита', 'no daily limit')) +
+                  tr(
+                    ' · Действует защита от спама</small>',
+                    ' · Spam protection is on</small>',
+                  )
                 : '') +
               form(
                 'quote',
-                inp('code', 'Промокод', '', 'text', ''),
-                'Рассчитать стоимость',
+                inp('code', tr('Промокод', 'Promo code'), '', 'text', ''),
+                tr('Рассчитать стоимость', 'Get price'),
                 k,
               ),
           ),
@@ -871,11 +1214,13 @@ function billing() {
             statuses[o.status] +
             '</small>' +
             (o.url && o.status === 'pending'
-              ? '<a href="' + e(o.url) + '">Перейти к оплате</a>'
+              ? '<a href="' +
+                e(o.url) +
+                tr('">Перейти к оплате</a>', '">Continue to payment</a>')
               : ''),
         )
         .join('') +
-      b('Проверить оплату', 'refreshBill'),
+      b(tr('Проверить оплату', 'Check payment'), 'refreshBill'),
   )
 }
 async function record() {
@@ -913,7 +1258,8 @@ async function record() {
     const recorder = new MediaRecorder(input, { videoBitsPerSecond: 800000 }),
       chunks = []
     recorder.ondataavailable = (ev) => chunks.push(ev.data)
-    status.textContent = challenge.task + ' · Приготовьтесь'
+    status.textContent =
+      tr(challenge.task) + tr(' · Приготовьтесь', ' · Get ready')
     await new Promise((r) => setTimeout(r, 2200))
     if (!video.isConnected) return
     recorder.start()
@@ -922,10 +1268,10 @@ async function record() {
     const counter = setInterval(
       () =>
         (status.textContent =
-          challenge.task +
+          tr(challenge.task) +
           ' · ' +
           Math.max(1, 5 - Math.floor((Date.now() - start) / 1000)) +
-          ' с'),
+          tr(' с', ' s')),
       150,
     )
     await new Promise((r) => setTimeout(r, 5000))
@@ -957,9 +1303,11 @@ async function record() {
     video.src = clip
     video.controls = true
     video.pause()
-    status.textContent =
-      'Кружок записан, но ещё не отправлен. Подтвердите согласие и нажмите «Отправить».'
-    button.textContent = 'Перезаписать'
+    status.textContent = tr(
+      'Кружок записан, но ещё не отправлен. Подтвердите согласие и нажмите «Отправить».',
+      'The video is recorded but not yet sent. Give consent and tap Submit.',
+    )
+    button.textContent = tr('Перезаписать', 'Record again')
     $('#submitProfile').disabled = false
   } catch (err) {
     if (!video.isConnected) return
@@ -970,7 +1318,10 @@ async function record() {
     status.textContent =
       err.message === 'Камера не сохранила видео. Попробуйте записать ещё раз.'
         ? err.message
-        : 'Не удалось записать видео. Проверьте доступ к камере и запишите кружок заново.'
+        : tr(
+            'Не удалось записать видео. Проверьте доступ к камере и запишите кружок заново.',
+            'Could not record the video. Check camera access and record again.',
+          )
   } finally {
     button.disabled = false
   }
@@ -978,37 +1329,55 @@ async function record() {
 function edit() {
   const u = V.me.draft || V.me
   modal(
-    'Ваша анкета',
+    tr('Ваша анкета', 'Your profile'),
     form(
       'saveDraft',
-      '<div class="steps">Шаг 1 из 2 · Расскажите о себе</div>' +
+      tr(
+        '<div class="steps">Шаг 1 из 2 · Расскажите о себе</div>',
+        '<div class="steps">Step 1 of 2 · Tell us about yourself</div>',
+      ) +
         inp(
           'name',
-          'Имя или псевдоним',
+          tr('Имя или псевдоним', 'Name or nickname'),
           u.name,
           'text',
-          'required maxlength="40" placeholder="Как к вам обращаться?"',
+          tr(
+            'required maxlength="40" placeholder="Как к вам обращаться?"',
+            'required maxlength="40" placeholder="What should we call you?"',
+          ),
         ) +
         pair(
-          inp('age', 'Возраст', u.age, 'number', 'required min="18" max="110"'),
+          inp(
+            'age',
+            tr('Возраст', 'Age'),
+            u.age,
+            'number',
+            'required min="18" max="110"',
+          ),
           sel(
             'sex',
-            'Пол',
+            tr('Пол', 'Gender'),
             V.me.sex ? { [V.me.sex]: sexes[V.me.sex] } : sexes,
             u.sex,
           ),
         ) +
         geo(u) +
-        area('bio', 'О себе', u.bio, 500) +
+        area('bio', tr('О себе', 'About you'), u.bio, 500) +
         tick(
           'adult',
-          'Мне исполнилось 18 лет. Согласен на сохранение анкеты.',
+          tr(
+            'Мне исполнилось 18 лет. Согласен на сохранение анкеты.',
+            'I am 18 or older and agree to have my profile saved.',
+          ),
           false,
           '1',
           'required',
         ) +
-        '<small>Анкета сохранится как черновик. На следующем шаге понадобится камера.</small>',
-      'Сохранить и продолжить',
+        tr(
+          '<small>Анкета сохранится как черновик. На следующем шаге понадобится камера.</small>',
+          '<small>Your profile will be saved as a draft. You’ll need your camera for the next step.</small>',
+        ),
+      tr('Сохранить и продолжить', 'Save and continue'),
     ),
   )
 }
@@ -1016,32 +1385,55 @@ function verification() {
   const u = V.me.draft
   if (!u) return edit()
   modal(
-    'Видеопроверка',
+    tr('Видеопроверка', 'Video verification'),
     form(
       'profile',
-      '<div class="steps done">Шаг 2 из 2 · Анкета сохранена</div>' +
+      tr(
+        '<div class="steps done">Шаг 2 из 2 · Анкета сохранена</div>',
+        '<div class="steps done">Step 2 of 2 · Profile saved</div>',
+      ) +
         '<div class="bar"><strong>' +
         e(u.name) +
         ', ' +
         u.age +
         '</strong>' +
-        b('Изменить', 'profile') +
+        b(tr('Изменить', 'Edit'), 'profile') +
         '</div>' +
-        '<p>Запишите 5 секунд без звука. Повторите действие из подсказки над камерой.</p>' +
-        '<strong id="camera" aria-live="polite">Смотрите в камеру при хорошем освещении</strong><div class="lens">' +
+        tr(
+          '<p>Запишите 5 секунд без звука. Повторите действие из подсказки над камерой.</p>',
+          '<p>Record five seconds without audio. Follow the prompt above the camera.</p>',
+        ) +
+        tr(
+          '<strong id="camera" aria-live="polite">Смотрите в камеру при хорошем освещении</strong><div class="lens">',
+          '<strong id="camera" aria-live="polite">Look at the camera in good lighting</strong><div class="lens">',
+        ) +
         ic('camera') +
         '<video playsinline muted></video></div>' +
-        b('Записать видеокружок', 'record') +
-        (demo ? b('Использовать тестовую запись', 'mockVideo') : '') +
-        '<small>Видео увидит только модератор. После проверки запись удалится из рабочей базы. Лента откроется после одобрения анкеты.</small>' +
+        b(tr('Записать видеокружок', 'Record video'), 'record') +
+        (demo
+          ? b(
+              tr('Использовать тестовую запись', 'Use test recording'),
+              'mockVideo',
+            )
+          : '') +
+        tr(
+          '<small>Видео увидит только модератор. После проверки запись удалится из рабочей базы. Лента откроется после одобрения анкеты.</small>',
+          '<small>Only moderators can view your video. It is deleted from the active database after review. The feed becomes available once your profile is approved.</small>',
+        ) +
         tick(
           'consent',
-          'Согласен на проверку видео и показ анкеты через объявления.',
+          tr(
+            'Согласен на проверку видео и показ анкеты через объявления.',
+            'I agree to video review and to my profile being shown through listings.',
+          ),
           false,
           '1',
           'required',
         ) +
-        '<button id="submitProfile" class="dark" disabled>Отправить на проверку</button>' +
+        tr(
+          '<button id="submitProfile" class="dark" disabled>Отправить на проверку</button>',
+          '<button id="submitProfile" class="dark" disabled>Submit for review</button>',
+        ) +
         '<p id="profile-upload-status" role="status" aria-live="polite"></p>',
       '',
       '',
@@ -1058,7 +1450,7 @@ function bubbles(t) {
         e(m.text) +
         '<small>' +
         time(m.at) +
-        (m.seen ? ' · Прочитано' : '') +
+        (m.seen ? tr(' · Прочитано', ' · Read') : '') +
         '</small></div>',
     )
     .join('')
@@ -1072,8 +1464,8 @@ function drawChat(t) {
       bubbles(t) +
       '</div><div id="composer"></div>' +
       wrap(
-        b('Пожаловаться', 'reportChat', t.id) +
-          b('Заблокировать', 'blockChat', t.id, 'danger'),
+        b(tr('Пожаловаться', 'Report'), 'reportChat', t.id) +
+          b(tr('Заблокировать', 'Block'), 'blockChat', t.id, 'danger'),
       ),
   )
   thread = t.id
@@ -1091,13 +1483,22 @@ function updateChat(t, bottom = false) {
   const can = t.to === V.me.id || t.messages.some((m) => m.from !== V.me.id)
   if (!can)
     $('#composer').innerHTML =
-      '<small>Отклик отправлен. Дождитесь ответа автора.</small>' +
-      (demo ? b('Имитировать ответ', 'mockAnswer', t.id) : '')
+      tr(
+        '<small>Отклик отправлен. Дождитесь ответа автора.</small>',
+        '<small>Reply sent. Wait for the author to respond.</small>',
+      ) +
+      (demo
+        ? b(tr('Имитировать ответ', 'Simulate reply'), 'mockAnswer', t.id)
+        : '')
   else if (!$('#composer form'))
     $('#composer').innerHTML = form(
       'send',
-      '<textarea aria-label="Сообщение" name="text" placeholder="Сообщение…" required maxlength="2000"></textarea>',
-      ic('plane') + '<span class="sr">Отправить</span>',
+      tr(
+        '<textarea aria-label="Сообщение" name="text" placeholder="Сообщение…" required maxlength="2000"></textarea>',
+        '<textarea aria-label="Message" name="text" placeholder="Message…" required maxlength="2000"></textarea>',
+      ),
+      ic('plane') +
+        tr('<span class="sr">Отправить</span>', '<span class="sr">Send</span>'),
       t.id,
     )
 }
@@ -1131,11 +1532,11 @@ const stat = (items) =>
   '</div>'
 const limitFields = (key, L) =>
   [
-    'Отклики за сутки (0 = без лимита)',
-    'Активные объявления',
-    'Публикации за 30 дней',
-    'Срок объявления, дней',
-    'Поднятие через, ч',
+    tr('Отклики за сутки (0 = без лимита)', 'Replies per day (0 = unlimited)'),
+    tr('Активные объявления', 'Active listings'),
+    tr('Публикации за 30 дней', 'Listings in 30 days'),
+    tr('Срок объявления, дней', 'Listing duration, days'),
+    tr('Поднятие через, ч', 'Bump interval, hours'),
   ]
     .map((l, i) => inp(key + i, l, L[i], 'number', 'required min="0"'))
     .join('')
@@ -1172,38 +1573,49 @@ function admin() {
       wrap(
         [1, 7, 30]
           .map((n) =>
-            b(n + ' дн.', 'period', n, n === period ? 'selected' : ''),
+            b(
+              n + tr(' дн.', ' d'),
+              'period',
+              n,
+              n === period ? 'selected' : '',
+            ),
           )
-          .join('') + b('Фильтры', 'analytics'),
+          .join('') + b(tr('Фильтры', 'Filters'), 'analytics'),
       ) +
       stat([
-        ['Участники', users.length],
-        ['Мужчины', users.filter((p) => p.sex === 'm').length],
-        ['Женщины', users.filter((p) => p.sex === 'w').length],
+        [tr('Участники', 'Members'), users.length],
+        [tr('Мужчины', 'Men'), users.filter((p) => p.sex === 'm').length],
+        [tr('Женщины', 'Women'), users.filter((p) => p.sex === 'w').length],
         [
-          'Онлайн · 5 мин',
+          tr('Онлайн · 5 мин', 'Online · last 5 min'),
           users.filter((p) => p.last > Date.now() - 300000).length,
         ],
-        ['Активные за период', users.filter((p) => p.last >= since).length],
-        ['Новые', days.reduce((a, b) => a + b, 0)],
         [
-          'Основная подписка',
+          tr('Активные за период', 'Active in period'),
+          users.filter((p) => p.last >= since).length,
+        ],
+        [tr('Новые', 'New'), days.reduce((a, b) => a + b, 0)],
+        [
+          tr('Основная подписка', 'Basic subscription'),
           users.filter((p) => p.base > Date.now() && p.sex === 'm').length,
         ],
         ['Premium', users.filter((p) => p.premium > Date.now()).length],
-        ['Доход · USDT', revenue(orders)],
+        [tr('Доход · USDT', 'Revenue · USDT'), revenue(orders)],
         [
-          'На проверке · все',
+          tr('На проверке · все', 'Under review · total'),
           A.profiles.length +
             A.ads.filter((a) => a.status === 'pending').length,
         ],
-        ['Жалобы · все', A.reports.filter((r) => r.open).length],
-        ['Объявления', users.reduce((n, p) => n + p.ads, 0)],
-        ['Отклики · все', A.totals.replies],
-        ['Опубликовано · все', A.totals.ads],
+        [
+          tr('Жалобы · все', 'Reports · total'),
+          A.reports.filter((r) => r.open).length,
+        ],
+        [tr('Объявления', 'Listings'), users.reduce((n, p) => n + p.ads, 0)],
+        [tr('Отклики · все', 'Replies · total'), A.totals.replies],
+        [tr('Опубликовано · все', 'Published · total'), A.totals.ads],
       ]) +
       panel(
-        '<h3>Регистрации по дням</h3>' +
+        tr('<h3>Регистрации по дням</h3>', '<h3>Daily sign-ups</h3>') +
           days
             .map(
               (n, i) =>
@@ -1221,23 +1633,37 @@ function admin() {
   if (section === 'Проверки')
     body =
       wrap(
-        b('Обновить заявки', 'refresh') +
-          tag('На проверке: ' + A.profiles.length),
+        b(tr('Обновить заявки', 'Refresh requests'), 'refresh') +
+          tag(tr('На проверке: ', 'Under review: ') + A.profiles.length),
       ) +
       (V.me.status === 'pending'
         ? panel(
-            '<strong>Ваша анкета отправлена на проверку</strong><small>Своё видео нельзя проверить с этого аккаунта. Заявка видна другому модератору.</small>',
+            tr(
+              '<strong>Ваша анкета отправлена на проверку</strong><small>Своё видео нельзя проверить с этого аккаунта. Заявка видна другому модератору.</small>',
+              '<strong>Your profile was submitted for review</strong><small>You cannot review your own video. Another moderator can see the request.</small>',
+            ),
           )
         : V.me.draft
           ? panel(
-              '<strong>Ваша анкета ещё не отправлена</strong><small>Отправьте кружок после записи. Своё видео проверяет другой модератор.</small>' +
-                b('Продолжить верификацию', 'verification', '', 'dark'),
+              tr(
+                '<strong>Ваша анкета ещё не отправлена</strong><small>Отправьте кружок после записи. Своё видео проверяет другой модератор.</small>',
+                '<strong>Your profile has not been submitted</strong><small>Submit your video after recording it. Another moderator will review it.</small>',
+              ) +
+                b(
+                  tr('Продолжить верификацию', 'Continue verification'),
+                  'verification',
+                  '',
+                  'dark',
+                ),
             )
           : '') +
       (A.profiles.length
         ? ''
         : empty(
-            'Нет заявок с видео. Анкета появится здесь после отправки видеокружка. Свою заявку подтверждает другой модератор.',
+            tr(
+              'Нет заявок с видео. Анкета появится здесь после отправки видеокружка. Свою заявку подтверждает другой модератор.',
+              'No video requests. Profiles appear here after the video is submitted. Another moderator must approve your own request.',
+            ),
           )) +
       A.profiles
         .map((p) =>
@@ -1246,7 +1672,12 @@ function admin() {
               '<p>' +
               e(p.bio) +
               '</p>' +
-              b('Открыть видеокружок', 'verify', p.id, 'dark'),
+              b(
+                tr('Открыть видеокружок', 'Open verification video'),
+                'verify',
+                p.id,
+                'dark',
+              ),
           ),
         )
         .join('')
@@ -1267,12 +1698,12 @@ function admin() {
             price(a) +
             locationText(a) +
             ' · ' +
-            a.goals.map(e).join(', ') +
+            a.goals.map((g) => e(tr(g))).join(', ') +
             ' · ' +
             statuses[a.status] +
             (a.status === 'pending'
-              ? b('Рассмотреть', 'moderate', a.id)
-              : b('Снять публикацию', 'removeAd', a.id)),
+              ? b(tr('Рассмотреть', 'Review'), 'moderate', a.id)
+              : b(tr('Снять публикацию', 'Unlist'), 'removeAd', a.id)),
         ),
       )
       .join('')
@@ -1281,15 +1712,23 @@ function admin() {
       .map((r) =>
         panel(
           '<strong>' +
-            e(A.ads.find((a) => a.id === r.ad)?.title || 'Объявление удалено') +
-            '</strong><small>На участника ' +
+            e(
+              A.ads.find((a) => a.id === r.ad)?.title ||
+                tr('Объявление удалено', 'Listing deleted'),
+            ) +
+            tr(
+              '</strong><small>На участника ',
+              '</strong><small>Against member ',
+            ) +
             e(r.owner) +
             ' · ' +
             time(r.at) +
             '</small><p>' +
             e(r.reason) +
             '</p>' +
-            (r.open ? b('Закрыть жалобу', 'resolve', r.id) : 'Закрыто'),
+            (r.open
+              ? b(tr('Закрыть жалобу', 'Close report'), 'resolve', r.id)
+              : tr('Закрыто', 'Closed')),
         ),
       )
       .join('')
@@ -1297,8 +1736,17 @@ function admin() {
     body =
       form(
         'lookup',
-        inp('q', 'Имя, Telegram ID или @username', lookup, 'search', ''),
-        'Найти',
+        inp(
+          'q',
+          tr(
+            'Имя, Telegram ID или @username',
+            'Name, Telegram ID, or @username',
+          ),
+          lookup,
+          'search',
+          '',
+        ),
+        tr('Найти', 'Search'),
       ) +
       A.users
         .filter((p) =>
@@ -1312,15 +1760,17 @@ function admin() {
             '<div class="bar"><strong>' +
               e(p.name || p.uid) +
               '</strong>' +
-              b('Открыть', 'user', p.id) +
+              b(tr('Открыть', 'Open'), 'user', p.id) +
               '</div><small>' +
               p.uid +
               ' · ' +
-              roles[p.role] +
+              tr(roles[p.role]) +
               ' · ' +
-              (p.banned ? 'Заблокирован' : statuses[p.status]) +
+              (p.banned ? tr('Заблокирован', 'Blocked') : statuses[p.status]) +
               ' · ' +
-              (p.last ? time(p.last) : 'Нет активности') +
+              (p.last
+                ? time(p.last)
+                : tr('Нет активности', 'No recent activity')) +
               '</small>',
           ),
         )
@@ -1331,26 +1781,41 @@ function admin() {
       form(
         'settings',
         pair(
-          inp('base', 'Мужчины · 30 дней, $', z.base, 'number'),
-          inp('premium', 'Premium отдельно, $', z.premium, 'number'),
+          inp(
+            'base',
+            tr('Мужчины · 30 дней, $', 'Men · 30 days, $'),
+            z.base,
+            'number',
+          ),
+          inp(
+            'premium',
+            tr('Premium отдельно, $', 'Premium, separate, $'),
+            z.premium,
+            'number',
+          ),
         ) +
-          inp('discount', 'Общая скидка, %', z.discount, 'number') +
+          inp(
+            'discount',
+            tr('Общая скидка, %', 'Global discount, %'),
+            z.discount,
+            'number',
+          ) +
           ['w', 'm', 'plus']
             .map(
               (k, i) =>
                 '<h3>' +
-                ['Женщины', 'Мужчины', 'Premium'][i] +
+                [tr('Женщины', 'Women'), tr('Мужчины', 'Men'), 'Premium'][i] +
                 '</h3>' +
                 limitFields(k, z[k]),
             )
             .join(''),
-        'Сохранить настройки',
+        tr('Сохранить настройки', 'Save settings'),
       ),
     )
   }
   if (section === 'Промокоды')
     body =
-      b('Создать промокод', 'coupon', '', 'dark') +
+      b(tr('Создать промокод', 'Create promo code'), 'coupon', '', 'dark') +
       A.codes
         .map((c) =>
           panel(
@@ -1362,34 +1827,40 @@ function admin() {
               c.fixed +
               ' · +' +
               c.days +
-              ' дн. · ' +
+              tr(' дн. · ', ' d · ') +
               c.used +
               '/' +
               c.max +
-              ' · До ' +
+              tr(' · До ', ' · Up to ') +
               date(c.until) +
               '</small>' +
-              b(c.enabled ? 'Отключить' : 'Включить', 'toggleCode', c.code),
+              b(
+                c.enabled
+                  ? tr('Отключить', 'Disable')
+                  : tr('Включить', 'Enable'),
+                'toggleCode',
+                c.code,
+              ),
           ),
         )
         .join('')
   if (section === 'Рассылки')
     body =
-      b('Создать рассылку', 'campaign', '', 'dark') +
+      b(tr('Создать рассылку', 'Create broadcast'), 'campaign', '', 'dark') +
       A.campaigns
         .map((c) =>
           panel(
             '<strong>' +
-              (c.test ? 'Тест' : sexes[c.sex] || 'Все') +
+              (c.test ? tr('Тест', 'Test') : sexes[c.sex] || tr('Все', 'All')) +
               ' · ' +
               time(c.at) +
               '</strong><p>' +
               e(c.text) +
-              '</p><small>Отправлено ' +
+              tr('</p><small>Отправлено ', '</p><small>Sent ') +
               c.sent +
-              ' из ' +
+              tr(' из ', ' of ') +
               c.total +
-              ' · Ошибок ' +
+              tr(' · Ошибок ', ' · Failed ') +
               c.failed +
               '</small>',
           ),
@@ -1398,13 +1869,13 @@ function admin() {
   if (section === 'Финансы')
     body =
       stat([
-        ['Всего USDT', revenue(A.orders)],
+        [tr('Всего USDT', 'Total USDT'), revenue(A.orders)],
         ...Object.keys(plans).map((k) => [
           plans[k],
           revenue(A.orders.filter((o) => o.plan === k)),
         ]),
       ]) +
-      b('Экспорт CSV для Excel', 'export') +
+      b(tr('Экспорт CSV для Excel', 'Export CSV for Excel'), 'export') +
       A.orders
         .map((o) =>
           panel(
@@ -1439,17 +1910,27 @@ function admin() {
       )
       .join('')
   return (
-    '<div class="stack"><div class="bar"><h1>Управление</h1>' +
-    b('В приложение', 'go', 'feed') +
+    tr(
+      '<div class="stack"><div class="bar"><h1>Управление</h1>',
+      '<div class="stack"><div class="bar"><h1>Admin</h1>',
+    ) +
+    b(tr('В приложение', 'Back to app'), 'go', 'feed') +
     (V.rights.review && section !== 'Проверки' && A.profiles.length
-      ? b('Видеопроверки · ' + A.profiles.length, 'section', 'Проверки', 'dark')
+      ? b(
+          tr('Видеопроверки · ', 'Video reviews · ') + A.profiles.length,
+          'section',
+          'Проверки',
+          'dark',
+        )
       : '') +
     '</div><div class="wrap admin">' +
     tabs
-      .map((k) => b(k, 'section', k, k === section ? 'selected' : 'outline'))
+      .map((k) =>
+        b(tr(k), 'section', k, k === section ? 'selected' : 'outline'),
+      )
       .join('') +
     '</div>' +
-    (body || empty('Здесь пока пусто')) +
+    (body || empty(tr('Здесь пока пусто', 'Nothing here yet'))) +
     '</div>'
   )
 }
@@ -1464,41 +1945,50 @@ function userPanel(p) {
       e(p.username) +
       ' · ' +
       locationText(p) +
-      '<br>Регистрация ' +
+      tr('<br>Регистрация ', '<br>Registration ') +
       date(p.created) +
-      ' · Активность ' +
+      tr(' · Активность ', ' · Activity ') +
       (p.last ? time(p.last) : '—') +
-      '<br>Основной до ' +
+      tr('<br>Основной до ', '<br>Basic until ') +
       date(p.base) +
-      ' · Premium до ' +
+      tr(' · Premium до ', ' · Premium until ') +
       date(p.premium) +
-      '<br>Объявления ' +
+      tr('<br>Объявления ', '<br>Listings ') +
       p.ads +
-      ' · Диалоги ' +
+      tr(' · Диалоги ', ' · Chats ') +
       p.chats +
-      ' · Жалобы ' +
+      tr(' · Жалобы ', ' · Reports ') +
       p.reports +
       '</small>' +
       form(
         'note',
-        inp('note', 'Внутренняя заметка', p.note, 'text', ''),
-        'Сохранить',
+        inp(
+          'note',
+          tr('Внутренняя заметка', 'Internal note'),
+          p.note,
+          'text',
+          '',
+        ),
+        tr('Сохранить', 'Save'),
         id,
       ) +
       form(
         'direct',
-        area('text', 'Личное сообщение через бота'),
-        'Отправить',
+        area(
+          'text',
+          tr('Личное сообщение через бота', 'Direct message via bot'),
+        ),
+        tr('Отправить', 'Send'),
         id,
       ) +
       (R.manage
         ? form(
             'grant',
             pair(
-              sel('plan', 'Тариф', plans),
-              inp('days', 'Дней', 30, 'number'),
+              sel('plan', tr('Тариф', 'Plan'), plans),
+              inp('days', tr('Дней', 'Days'), 30, 'number'),
             ),
-            'Продлить доступ',
+            tr('Продлить доступ', 'Extend access'),
             id,
           ) +
           form(
@@ -1507,14 +1997,28 @@ function userPanel(p) {
               'l',
               p.limits || V.admin.settings[p.sex] || V.admin.settings.w,
             ),
-            'Сохранить личные лимиты',
+            tr('Сохранить личные лимиты', 'Save custom limits'),
             id,
           ) +
-          b('Вернуть общие лимиты', 'resetLimits', id) +
+          b(
+            tr('Вернуть общие лимиты', 'Restore default limits'),
+            'resetLimits',
+            id,
+          ) +
           wrap(
-            b('Повторная проверка', 'recheck', id) +
-              b(p.banned ? 'Разблокировать' : 'Заморозить', 'ban', id) +
-              b('Удалить', 'erase', id, 'danger'),
+            b(
+              tr('Повторная проверка', 'Request another review'),
+              'recheck',
+              id,
+            ) +
+              b(
+                p.banned
+                  ? tr('Разблокировать', 'Unblock')
+                  : tr('Заморозить', 'Suspend'),
+                'ban',
+                id,
+              ) +
+              b(tr('Удалить', 'Delete'), 'erase', id, 'danger'),
           )
         : '') +
       (R.team && p.role !== 'owner'
@@ -1522,13 +2026,15 @@ function userPanel(p) {
             'role',
             sel(
               'role',
-              'Роль',
+              tr('Роль', 'Role'),
               Object.fromEntries(
-                Object.entries(roles).filter(([k]) => k !== 'owner'),
+                Object.entries(roles)
+                  .filter(([k]) => k !== 'owner')
+                  .map(([k, label]) => [k, tr(label)]),
               ),
               p.role,
             ),
-            'Назначить',
+            tr('Назначить', 'Assign'),
             id,
           )
         : '') +
@@ -1547,30 +2053,71 @@ function userPanel(p) {
         .join(''),
   )
 }
-const allSex = { '': 'Все', m: 'Мужчины', w: 'Женщины' }
+const allSex = {
+  get ''() {
+    return tr('Все', 'All')
+  },
+  get m() {
+    return tr('Мужчины', 'Men')
+  },
+  get w() {
+    return tr('Женщины', 'Women')
+  },
+}
 function campaign() {
   modal(
-    'Рассылка через бота',
+    tr('Рассылка через бота', 'Bot broadcast'),
     form(
       'campaign',
-      '<small>Только подписавшиеся через /news. Для теста включите /on.</small>' +
-        sel('sex', 'Получатели', allSex) +
-        sel('segment', 'Группа', {
-          '': 'Все',
+      tr(
+        '<small>Только подписавшиеся через /news. Для теста включите /on.</small>',
+        '<small>For users who opted in with /news. Enable /on to test.</small>',
+      ) +
+        sel('sex', tr('Получатели', 'Recipients'), allSex) +
+        sel('segment', tr('Группа', 'Segment'), {
+          '': tr('Все', 'All'),
           plus: 'Premium',
-          free: 'Без подписки',
-          ending: 'Истекает за 3 дня',
+          free: tr('Без подписки', 'No subscription'),
+          ending: tr('Истекает за 3 дня', 'Expires within 3 days'),
         }) +
         geo({}, true) +
-        inp('inactive', 'Не заходили, дней', 0, 'number', 'min="0"') +
-        area('text', 'Текст') +
-        sel('type', 'Медиа', { photo: 'Фото', video: 'Видео', gif: 'GIF' }) +
-        inp('media', 'HTTPS-ссылка на медиа', '', 'url', '') +
-        inp('link', 'Ссылка кнопки', '', 'url', '') +
-        inp('label', 'Текст кнопки', '', 'text', 'maxlength="40"') +
-        inp('at', 'Отложить до · местное время', '', 'datetime-local', '') +
-        b('Отправить тест себе', 'testCampaign'),
-      'Предпросмотр',
+        inp(
+          'inactive',
+          tr('Не заходили, дней', 'Days inactive'),
+          0,
+          'number',
+          'min="0"',
+        ) +
+        area('text', tr('Текст', 'Text')) +
+        sel('type', tr('Медиа', 'Media'), {
+          photo: tr('Фото', 'Photo'),
+          video: tr('Видео', 'Video'),
+          gif: 'GIF',
+        }) +
+        inp(
+          'media',
+          tr('HTTPS-ссылка на медиа', 'HTTPS media URL'),
+          '',
+          'url',
+          '',
+        ) +
+        inp('link', tr('Ссылка кнопки', 'Button link'), '', 'url', '') +
+        inp(
+          'label',
+          tr('Текст кнопки', 'Button label'),
+          '',
+          'text',
+          'maxlength="40"',
+        ) +
+        inp(
+          'at',
+          tr('Отложить до · местное время', 'Schedule for · local time'),
+          '',
+          'datetime-local',
+          '',
+        ) +
+        b(tr('Отправить тест себе', 'Send test to myself'), 'testCampaign'),
+      tr('Предпросмотр', 'Preview'),
     ),
   )
 }
@@ -1600,18 +2147,33 @@ async function click(k, id) {
     close()
     return sync()
   }
-  if (k === 'settingsMenu') return modal('Настройки', settings(u))
+  if (k === 'settingsMenu')
+    return modal(tr('Настройки', 'Settings'), settings(u))
   if (k === 'menu')
     return modal(
       'YouChoose',
-      b('Мой профиль', 'go', 'me') +
-        (u.role !== 'user' ? b('Панель управления', 'go', 'admin') : '') +
+      b(tr('Мой профиль', 'My profile'), 'go', 'me') +
+        (u.role !== 'user'
+          ? b(tr('Панель управления', 'Admin panel'), 'go', 'admin')
+          : '') +
         (demo
-          ? '<small>Демо с вымышленными данными. Изменения сбрасываются при обновлении. Платежи и рассылки имитируются.</small><a href="/">Войти как мужчина</a><a href="/?woman">Войти как женщина</a><a href="/?admin">Панель владельца</a>' +
-            b('Пройти регистрацию', 'register') +
-            b('Проверить заявки в этом демо', 'ownerDemo') +
+          ? tr(
+              '<small>Демо с вымышленными данными. Изменения сбрасываются при обновлении. Платежи и рассылки имитируются.</small><a href="/">Войти как мужчина</a><a href="/?woman">Войти как женщина</a><a href="/?admin">Панель владельца</a>',
+              '<small>Demo with fictional data. Changes reset on reload. Payments and broadcasts are simulated.</small><a href="/">Sign in as a man</a><a href="/?woman">Sign in as a woman</a><a href="/?admin">Owner panel</a>',
+            ) +
+            b(tr('Пройти регистрацию', 'Try registration'), 'register') +
+            b(
+              tr(
+                'Проверить заявки в этом демо',
+                'Review requests in this demo',
+              ),
+              'ownerDemo',
+            ) +
             (S.users.some((p) => p.uid === '777')
-              ? b('Вернуться к тестовой анкете', 'returnDemo')
+              ? b(
+                  tr('Вернуться к тестовой анкете', 'Return to test profile'),
+                  'returnDemo',
+                )
               : '')
           : ''),
     )
@@ -1625,10 +2187,13 @@ async function click(k, id) {
   if (k === 'verification') return verification()
   if (k === 'record') return record()
   if (k === 'mockVideo' && demo) {
-    challenge = { task: 'Тестовая запись' }
+    challenge = { task: tr('Тестовая запись', 'Test recording') }
     clip = 'demo'
     $('#submitProfile').disabled = false
-    $('#camera').textContent = 'Тестовая запись готова'
+    $('#camera').textContent = tr(
+      'Тестовая запись готова',
+      'Test recording ready',
+    )
     return
   }
   if (k === 'goal') {
@@ -1643,44 +2208,56 @@ async function click(k, id) {
   }
   if (k === 'filters')
     return modal(
-      'Фильтры',
+      tr('Фильтры', 'Filters'),
       form(
         'filters',
         geo(filter, true) +
           pair(
-            inp('min', 'Возраст от', filter.min, 'number', 'min="18"'),
-            inp('max', 'До', filter.max, 'number', 'min="18"'),
+            inp(
+              'min',
+              tr('Возраст от', 'Minimum age'),
+              filter.min,
+              'number',
+              'min="18"',
+            ),
+            inp('max', tr('До', 'Up to'), filter.max, 'number', 'min="18"'),
           ) +
           sel(
             'currency',
-            'Валюта',
-            { '': 'Любая', ...currencies },
+            tr('Валюта', 'Currency'),
+            { '': tr('Любая', 'Any'), ...currencies },
             filter.currency,
           ) +
           pair(
-            inp('low', 'Бюджет от', filter.low, 'number', 'min="0"'),
-            inp('high', 'До', filter.high, 'number', 'min="0"'),
+            inp(
+              'low',
+              tr('Бюджет от', 'Minimum budget'),
+              filter.low,
+              'number',
+              'min="0"',
+            ),
+            inp('high', tr('До', 'Up to'), filter.high, 'number', 'min="0"'),
           ) +
           sel(
             'days',
-            'Опубликовано',
+            tr('Опубликовано', 'Published'),
             {
-              '': 'За всё время',
-              1: 'За сутки',
-              7: 'За неделю',
-              30: 'За месяц',
+              '': tr('За всё время', 'Any time'),
+              1: tr('За сутки', 'Last 24 hours'),
+              7: tr('За неделю', 'Last week'),
+              30: tr('За месяц', 'Last month'),
             },
             filter.days || '',
           ) +
-          tick('online', 'Только онлайн', filter.online),
-        'Применить',
-      ) + b('Сбросить', 'reset'),
+          tick('online', tr('Только онлайн', 'Online only'), filter.online),
+        tr('Применить', 'Apply'),
+      ) + b(tr('Сбросить', 'Reset'), 'reset'),
     )
   if (k === 'post') return post(a)
   if (k === 'ad' || k === 'person') {
     await sync({ op: 'view', id })
     return modal(
-      k === 'ad' ? e(a.title) : 'Профиль',
+      k === 'ad' ? e(a.title) : tr('Профиль', 'Profile'),
       author(a.author) +
         (k === 'ad'
           ? '<p>' +
@@ -1691,33 +2268,36 @@ async function click(k, id) {
               : '') +
             '<div class="formats">' +
             a.goals
-              .map((g) => tag(g, g === formats[0] ? 'single' : 'regular'))
+              .map((g) => tag(tr(g), g === formats[0] ? 'single' : 'regular'))
               .join('') +
             '</div>' +
             price(a) +
-            b('Профиль автора', 'person', id)
+            b(tr('Профиль автора', 'Author’s profile'), 'person', id)
           : '<p>' +
             e(a.author.bio) +
-            '</p><small>На платформе с ' +
+            tr('</p><small>На платформе с ', '</p><small>Member since ') +
             date(a.author.created) +
             '</small>') +
         respond(a) +
         wrap(
-          b('Пожаловаться', 'report', id) +
-            b('Заблокировать', 'block', id, 'danger'),
+          b(tr('Пожаловаться', 'Report'), 'report', id) +
+            b(tr('Заблокировать', 'Block'), 'block', id, 'danger'),
         ),
     )
   }
   if (k === 'reply')
     return modal(
-      'Отклик на объявление',
+      tr('Отклик на объявление', 'Reply to listing'),
       '<strong>' +
         e(a.title) +
-        '</strong><small>Отклик откроет чат. Следующее сообщение можно отправить после ответа автора.</small>' +
+        tr(
+          '</strong><small>Отклик откроет чат. Следующее сообщение можно отправить после ответа автора.</small>',
+          '</strong><small>Your reply opens a chat. You can send another message after the author replies.</small>',
+        ) +
         form(
           k,
-          area('text', 'Первое сообщение', '', 2000),
-          'Отправить отклик',
+          area('text', tr('Первое сообщение', 'First message'), '', 2000),
+          tr('Отправить отклик', 'Send reply'),
           id,
         ),
     )
@@ -1740,11 +2320,11 @@ async function click(k, id) {
   }
   if (['report', 'reportChat'].includes(k))
     return modal(
-      'Жалоба',
+      tr('Жалоба', 'Report'),
       form(
         k,
-        area('reason', 'Что произошло?', '', 400),
-        'Отправить модератору',
+        area('reason', tr('Что произошло?', 'What happened?'), '', 400),
+        tr('Отправить модератору', 'Send to moderator'),
         id,
       ),
     )
@@ -1767,11 +2347,12 @@ async function click(k, id) {
   }
   if (k === 'analytics')
     return modal(
-      'Фильтр статистики',
+      tr('Фильтр статистики', 'Analytics filters'),
       form(
         k,
-        sel('sex', 'Пол', allSex, adminFilter.sex) + geo(adminFilter, true),
-        'Применить',
+        sel('sex', tr('Пол', 'Gender'), allSex, adminFilter.sex) +
+          geo(adminFilter, true),
+        tr('Применить', 'Apply'),
       ),
     )
   if (k === 'user') return userPanel(A.users.find((p) => p.id === id))
@@ -1781,103 +2362,159 @@ async function click(k, id) {
   }
   if (k === 'verify' || k === 'rejectVerification') {
     const p = A.profiles.find((item) => item.id === id)
-    check(p, 'Заявка уже обработана. Обновите список.')
+    check(
+      p,
+      tr(
+        'Заявка уже обработана. Обновите список.',
+        'This request has already been processed. Refresh the list.',
+      ),
+    )
     const revision =
       '<input type="hidden" name="revision" value="' + e(p.revision) + '">'
     if (k === 'rejectVerification')
       return modal(
-        'Отклонить верификацию',
+        tr('Отклонить верификацию', 'Reject verification'),
         form(
           'verify',
           revision +
             '<input type="hidden" name="accept" value="no">' +
-            sel('template', 'Причина', {
-              '': 'Свой комментарий',
-              'Видео нужно записать заново': 'Видео нужно записать заново',
-              'Не видно лица': 'Не видно лица',
-              'Задание не выполнено': 'Задание не выполнено',
+            sel('template', tr('Причина', 'Reason'), {
+              '': tr('Свой комментарий', 'Custom comment'),
+              'Видео нужно записать заново': tr(
+                'Видео нужно записать заново',
+                'Please record a new video',
+              ),
+              'Не видно лица': tr('Не видно лица', 'Face not visible'),
+              'Задание не выполнено': tr(
+                'Задание не выполнено',
+                'Prompt was not followed',
+              ),
             }) +
-            inp('reason', 'Комментарий', '', 'text', 'maxlength="250"'),
-          'Отклонить и отправить причину',
+            inp(
+              'reason',
+              tr('Комментарий', 'Comment'),
+              '',
+              'text',
+              'maxlength="250"',
+            ),
+          tr('Отклонить и отправить причину', 'Reject and send reason'),
           id,
         ),
       )
     const v = demo ? { demo: true } : await request({ op: 'video', id })
     return modal(
-      'Видеоверификация',
+      tr('Видеоверификация', 'Video verification'),
       '<p><strong>' +
         e(p.name) +
-        '</strong> · Задание: ' +
-        e(p.task) +
+        tr('</strong> · Задание: ', '</strong> · Prompt: ') +
+        e(tr(p.task)) +
         '</p>' +
         (v.video
-          ? '<video class="review-video" playsinline controls controlslist="nodownload" preload="metadata" aria-label="Видеокружок участника" src="' +
+          ? tr(
+              '<video class="review-video" playsinline controls controlslist="nodownload" preload="metadata" aria-label="Видеокружок участника" src="',
+              '<video class="review-video" playsinline controls controlslist="nodownload" preload="metadata" aria-label="Member’s verification video" src="',
+            ) +
             e(v.video) +
             '"></video>'
           : v.demo
-            ? '<small>Демо: реального видео нет.</small>'
-            : '<small>Видео не сохранилось. Отклоните заявку с причиной «Видео нужно записать заново».</small>') +
+            ? tr(
+                '<small>Демо: реального видео нет.</small>',
+                '<small>Demo: no real video is available.</small>',
+              )
+            : tr(
+                '<small>Видео не сохранилось. Отклоните заявку с причиной «Видео нужно записать заново».</small>',
+                '<small>The video was not saved. Reject the request and ask the member to record a new one.</small>',
+              )) +
         '<div class="review-actions stack">' +
         (v.video || v.demo
           ? form(
               'verify',
               revision + '<input type="hidden" name="accept" value="yes">',
-              'Подтвердить верификацию',
+              tr('Подтвердить верификацию', 'Approve verification'),
               id,
             )
           : '') +
-        b('Отклонить…', 'rejectVerification', id, 'outline') +
+        b(tr('Отклонить…', 'Reject…'), 'rejectVerification', id, 'outline') +
         '</div>',
     )
   }
   if (k === 'moderate') {
     const p = a
     return modal(
-      'Решение модератора',
+      tr('Решение модератора', 'Moderator decision'),
       form(
         k,
         '<input type="hidden" name="revision" value="' +
           p.revision +
           '">' +
-          sel('accept', 'Решение', { no: 'Отклонить', yes: 'Одобрить' }) +
-          sel('template', 'Шаблон отказа', {
-            '': 'Свой вариант',
-            'Не видно лица': 'Не видно лица',
-            'Задание не выполнено': 'Задание не выполнено',
-            'Исправьте описание': 'Исправьте описание',
+          sel('accept', tr('Решение', 'Decision'), {
+            no: tr('Отклонить', 'Reject'),
+            yes: tr('Одобрить', 'Approve'),
+          }) +
+          sel('template', tr('Шаблон отказа', 'Rejection template'), {
+            '': tr('Свой вариант', 'Custom reason'),
+            'Не видно лица': tr('Не видно лица', 'Face not visible'),
+            'Задание не выполнено': tr(
+              'Задание не выполнено',
+              'Prompt was not followed',
+            ),
+            'Исправьте описание': tr(
+              'Исправьте описание',
+              'Update the description',
+            ),
           }) +
           inp(
             'reason',
-            'Комментарий при отказе',
+            tr('Комментарий при отказе', 'Rejection comment'),
             '',
             'text',
             'maxlength="250"',
           ),
-        'Подтвердить',
+        tr('Подтвердить', 'Confirm'),
         id,
       ),
     )
   }
   if (k === 'coupon')
     return modal(
-      'Промокод',
+      tr('Промокод', 'Promo code'),
       form(
         k,
-        inp('code', 'Код') +
+        inp('code', tr('Код', 'Code')) +
           pair(
-            inp('percent', 'Скидка, %', 0, 'number'),
-            inp('fixed', 'Скидка, $', 0, 'number'),
+            inp('percent', tr('Скидка, %', 'Discount, %'), 0, 'number'),
+            inp('fixed', tr('Скидка, $', 'Discount, $'), 0, 'number'),
           ) +
           pair(
-            inp('days', 'Бонусные дни', 0, 'number'),
-            inp('duration', 'Срок кода, дней', 30, 'number'),
+            inp('days', tr('Бонусные дни', 'Bonus days'), 0, 'number'),
+            inp(
+              'duration',
+              tr('Срок кода, дней', 'Code validity, days'),
+              30,
+              'number',
+            ),
           ) +
-          inp('max', 'Активаций', 100, 'number') +
-          sel('sex', 'Пол', allSex) +
-          sel('plan', 'Тариф', { '': 'Любой', ...plans }) +
-          inp('uid', 'Персональный Telegram ID', '', 'text', '') +
-          tick('newOnly', 'Только первые 7 дней после регистрации'),
-        'Создать',
+          inp('max', tr('Активаций', 'Uses'), 100, 'number') +
+          sel('sex', tr('Пол', 'Gender'), allSex) +
+          sel('plan', tr('Тариф', 'Plan'), {
+            '': tr('Любой', 'Any'),
+            ...plans,
+          }) +
+          inp(
+            'uid',
+            tr('Персональный Telegram ID', 'Specific Telegram ID'),
+            '',
+            'text',
+            '',
+          ) +
+          tick(
+            'newOnly',
+            tr(
+              'Только первые 7 дней после регистрации',
+              'Only during the first 7 days after signup',
+            ),
+          ),
+        tr('Создать', 'Create'),
       ),
     )
   if (k === 'campaign') return campaign()
@@ -1890,7 +2527,11 @@ async function click(k, id) {
         test: true,
         at: 0,
       })
-    return toast(demo ? 'Тестовая имитация' : 'Проверьте историю отправок')
+    return toast(
+      demo
+        ? tr('Тестовая имитация', 'Test simulation')
+        : tr('Проверьте историю отправок', 'Check the delivery history'),
+    )
   }
   if (k === 'deliver') {
     check(pendingCampaign)
@@ -1898,11 +2539,22 @@ async function click(k, id) {
     pendingCampaign = null
     await sync(x)
     close()
-    return toast(demo ? 'Демо без отправки' : 'Рассылка поставлена в очередь')
+    return toast(
+      demo
+        ? tr('Демо без отправки', 'Demo only; nothing sent')
+        : tr('Рассылка поставлена в очередь', 'Broadcast queued'),
+    )
   }
   if (k === 'export') {
     const rows = [
-      ['Дата', 'Telegram ID', 'Тариф', 'USDT', 'Статус', 'Код'],
+      [
+        tr('Дата', 'Date'),
+        'Telegram ID',
+        tr('Тариф', 'Plan'),
+        'USDT',
+        tr('Статус', 'Status'),
+        tr('Код', 'Code'),
+      ],
       ...A.orders.map((o) => [
         time(o.created),
         o.uid,
@@ -1953,8 +2605,11 @@ async function click(k, id) {
     ].includes(k) &&
     !confirm(
       k === 'delete' || k === 'erase'
-        ? 'Удалить профиль и переписку без возможности восстановления?'
-        : 'Подтвердить действие?',
+        ? tr(
+            'Удалить профиль и переписку без возможности восстановления?',
+            'Permanently delete your profile and messages?',
+          )
+        : tr('Подтвердить действие?', 'Confirm this action?'),
     )
   )
     return
@@ -2004,15 +2659,27 @@ async function submit(f) {
       quote.days = days
     }
     return modal(
-      'Подтверждение',
+      tr('Подтверждение', 'Confirmation'),
       plans[id] +
         ' · ' +
         days +
-        ' дней · ' +
+        tr(' дней · ', ' days · ') +
         money(amount) +
         ' USDT' +
-        (demo ? '<small>Демонстрация без списания</small>' : '') +
-        b(amount ? 'Получить счёт' : 'Активировать', 'pay', '', 'dark'),
+        (demo
+          ? tr(
+              '<small>Демонстрация без списания</small>',
+              '<small>Demo; no charge</small>',
+            )
+          : '') +
+        b(
+          amount
+            ? tr('Получить счёт', 'Get invoice')
+            : tr('Активировать', 'Activate'),
+          'pay',
+          '',
+          'dark',
+        ),
     )
   }
   if (op === 'campaign') {
@@ -2035,10 +2702,10 @@ async function submit(f) {
           }[x.segment]),
     ).length
     return modal(
-      'Проверка рассылки',
+      tr('Проверка рассылки', 'Review broadcast'),
       '<strong>' +
         allSex[x.sex] +
-        ' · Получателей сейчас ' +
+        tr(' · Получателей сейчас ', ' · Current recipients ') +
         count +
         '</strong><small>' +
         time(x.at) +
@@ -2048,7 +2715,12 @@ async function submit(f) {
         e(x.media) +
         ' ' +
         e(x.link) +
-        b('Подтвердить рассылку', 'deliver', '', 'dark'),
+        b(
+          tr('Подтвердить рассылку', 'Confirm broadcast'),
+          'deliver',
+          '',
+          'dark',
+        ),
     )
   }
   if (op === 'saveDraft') {
@@ -2057,10 +2729,13 @@ async function submit(f) {
     return
   }
   if (op === 'profile') {
-    check(clip && challenge, 'Запишите видео')
+    check(clip && challenge, tr('Запишите видео', 'Record a video'))
     setUploadBusy(f, true)
     const status = f.querySelector('#profile-upload-status')
-    status.textContent = 'Отправляем кружок. Не закрывайте приложение…'
+    status.textContent = tr(
+      'Отправляем кружок. Не закрывайте приложение…',
+      'Uploading your video. Keep the app open…',
+    )
     try {
       await sync({
         ...x,
@@ -2076,9 +2751,12 @@ async function submit(f) {
         } catch {}
         if (!V || V.me.status !== 'pending') {
           status.textContent =
-            'Кружок не отправлен. ' +
+            tr('Кружок не отправлен. ', 'Video not sent. ') +
             (err instanceof TypeError
-              ? 'Проверьте интернет и нажмите «Отправить» ещё раз.'
+              ? tr(
+                  'Проверьте интернет и нажмите «Отправить» ещё раз.',
+                  'Check your connection and tap Submit again.',
+                )
               : err.message)
           return
         }
@@ -2091,7 +2769,12 @@ async function submit(f) {
     page = 'me'
     close()
     render()
-    toast('Кружок получен. Анкета на проверке.')
+    toast(
+      tr(
+        'Кружок получен. Анкета на проверке.',
+        'Video received. Your profile is under review.',
+      ),
+    )
     return
   }
   if (op === 'post') x.goals = data.getAll('goals')
@@ -2103,7 +2786,10 @@ async function submit(f) {
   if (['verify', 'moderate'].includes(op)) {
     x.accept = x.accept === 'yes'
     x.reason = x.reason?.trim() || x.template
-    check(x.accept || x.reason, 'Укажите причину отказа')
+    check(
+      x.accept || x.reason,
+      tr('Укажите причину отказа', 'Enter a reason for rejection'),
+    )
   }
   if (op === 'send') {
     f.dataset.nonce ||= crypto.randomUUID()
@@ -2132,16 +2818,30 @@ async function submit(f) {
   toast(
     op === 'verify'
       ? x.accept
-        ? 'Верификация подтверждена'
-        : 'Заявка отклонена'
+        ? tr('Верификация подтверждена', 'Verification approved')
+        : tr('Заявка отклонена', 'Request rejected')
       : ['profile', 'post'].includes(op)
-        ? 'Отправлено на проверку'
-        : 'Сохранено',
+        ? tr('Отправлено на проверку', 'Submitted for review')
+        : tr('Сохранено', 'Saved'),
   )
 }
 document.addEventListener('click', async (ev) => {
   const el = ev.target.closest('[data-act]')
   if (!el) return
+  if (el.dataset.act === 'language') {
+    const next = el.dataset.id
+    if (!['ru', 'en'].includes(next) || language === next) return
+    language = next
+    try {
+      localStorage.setItem(languageKey, next)
+    } catch {}
+    applyLanguage()
+    if (V) render()
+    else if (signedOutView) signedOutView()
+    else signedOutHeader()
+    H.querySelector('.language-picker [aria-pressed="true"]')?.focus()
+    return
+  }
   el.disabled = true
   try {
     await click(el.dataset.act, el.dataset.id)
@@ -2167,12 +2867,17 @@ document.addEventListener('submit', async (ev) => {
   }
 })
 if (demo) seed()
+signedOutHeader()
 sync().catch((err) => {
   if (!err.shown) {
     if ($('.splash'))
       M.innerHTML =
-        empty('Не удалось загрузить YouChoose. Проверьте подключение.') +
-        '<a href="">Повторить</a>'
+        empty(
+          tr(
+            'Не удалось загрузить YouChoose. Проверьте подключение.',
+            'Could not load YouChoose. Check your connection.',
+          ),
+        ) + tr('<a href="">Повторить</a>', '<a href="">Try again</a>')
     else toast(err.message)
   }
 })
