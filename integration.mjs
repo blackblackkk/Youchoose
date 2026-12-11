@@ -5,6 +5,7 @@ import http from "node:http";
 import { createHmac } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import assert from "node:assert/strict";
+import { miniInitData } from "./dist/core.js";
 Object.assign(process.env, {
   BOT_TOKEN: "123:test",
   ADMIN_IDS: "99",
@@ -47,9 +48,9 @@ http.createServer = (...args) => (server = create(...args));
 await import("./server.mjs");
 if (!server.listening) await new Promise((r) => server.once("listening", r));
 const base = "http://127.0.0.1:" + server.address().port;
-const auth = (id) => {
+const auth = (id, offset = 0) => {
   const q = new URLSearchParams({
-    auth_date: Math.floor(Date.now() / 1000),
+    auth_date: Math.floor(Date.now() / 1000) + offset,
     user: JSON.stringify({ id }),
   });
   const secret = createHmac("sha256", "WebAppData")
@@ -95,6 +96,38 @@ try {
     const html = await (await fetch(base + path)).text();
     assert(html.includes('data-mode="' + mode + '"'));
   }
+  const signed = auth(1);
+  const fragment =
+    "#" + new URLSearchParams({ tgWebAppData: signed, tgWebAppVersion: "8.0" });
+  assert.equal(miniInitData("", fragment), signed);
+  assert.equal(miniInitData(signed, "#ignored"), signed);
+  assert.equal(miniInitData(undefined, "#nothing"), "");
+  async function entry(launch, status) {
+    const response = await fetch(base + "/api", {
+      method: "POST",
+      headers: { Authorization: miniInitData("", launch) },
+      body: JSON.stringify({ op: "read" }),
+    });
+    assert.equal(response.status, status);
+    return response.json();
+  }
+  assert.match((await entry("", 401)).error, /Не получены/);
+  assert.match(
+    (
+      await entry(
+        "#tgWebAppData=" +
+          encodeURIComponent(signed.replace("hash=", "hash=ff")),
+        401,
+      )
+    ).error,
+    /подпись/,
+  );
+  assert.match(
+    (await entry("#tgWebAppData=" + encodeURIComponent(auth(1, -3700)), 401))
+      .error,
+    /устарел/,
+  );
+  assert.ok((await entry(fragment, 200)).me);
   await call(0, { op: "read" }, 401);
   const c = await call(1, { op: "challenge" });
   const video =

@@ -1,5 +1,6 @@
 import {
   fresh,
+  miniInitData,
   person,
   run,
   snapshot,
@@ -325,7 +326,7 @@ async function request(x) {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      Authorization: tg?.initData || '',
+      Authorization: web ? '' : miniInitData(tg?.initData, location.hash),
     },
     body: JSON.stringify(x),
   })
@@ -339,11 +340,16 @@ async function request(x) {
         '<h1>YouChoose</h1><p>Закрытая лента знакомств · 18+</p>' +
           (web
             ? '<a class="dark" href="/login">Войти через Telegram</a>'
-            : 'Откройте приложение заново в Telegram.'),
+            : '<p>' +
+              e(
+                v.error ||
+                  'Откройте YouChoose кнопкой под ответом бота на /start.',
+              ) +
+              '</p>'),
       ) +
       '</div>'
     V = null
-    throw Error('Требуется вход')
+    throw Error(web ? 'Требуется вход' : v.error || 'Требуется вход')
   }
   if (r.status === 403) {
     close()

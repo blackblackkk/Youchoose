@@ -60,6 +60,11 @@ function check(ok, message = "Проверьте данные", status = 400) {
 }
 const hmac = (key, msg) => createHmac("sha256", key).update(msg).digest();
 function auth(raw) {
+  check(
+    raw,
+    "Не получены данные для входа из Telegram. Отправьте боту /start и нажмите кнопку под ответом.",
+    401,
+  );
   const q = new URLSearchParams(raw),
     sig = Buffer.from(q.get("hash") || "", "hex");
   q.delete("hash");
@@ -68,10 +73,15 @@ function auth(raw) {
     hmac("WebAppData", BOT_TOKEN),
     Array.from(q, ([k, v]) => k + "=" + v).join("\n"),
   );
+  check(
+    sig.length === 32 && timingSafeEqual(hash, sig),
+    "Не удалось подтвердить подпись Telegram. Откройте приложение кнопкой под ответом бота на /start.",
+    401,
+  );
   const age = Date.now() / 1000 - Number(q.get("auth_date"));
   check(
-    sig.length === 32 && timingSafeEqual(hash, sig) && age >= -60 && age < 3600,
-    "Откройте приложение заново через Telegram",
+    age >= -60 && age < 3600,
+    "Сеанс Telegram устарел. Закройте приложение и откройте его заново.",
     401,
   );
   const u = JSON.parse(q.get("user"));

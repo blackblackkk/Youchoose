@@ -677,3 +677,12 @@ export function settle(s, o) {
   u[o.plan] = Math.max(o.paid, u[o.plan]) + o.days * day
   notify(s, u, 'Доступ активирован. Срок действия указан в профиле.')
 }
+
+// Keep Telegram's signed payload intact; the server always verifies it.
+export function miniInitData(sdkData, fragment) {
+  return (
+    sdkData ||
+    new URLSearchParams(fragment.replace(/^#/, '')).get('tgWebAppData') ||
+    ''
+  )
+}
