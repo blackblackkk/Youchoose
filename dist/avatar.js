@@ -327,7 +327,8 @@ const heads = [
     scale: 1,
     hairFit: 1,
     cap: 'M66 86C66 62 80 50 100 50C120 50 134 62 134 86',
-    beard: 'C127 137 117 148 100 150C83 148 73 137 73 119',
+    beard:
+      'M69.5 98C72 98 72 104 73 110C75 118 79 120 86 122C89 123 90 129 94 131Q100 134 106 131C110 129 111 123 114 122C121 120 125 118 127 110C128 104 128 98 130.5 98L130 112C128 134 112 148 100 150C88 148 72 134 70 112Z',
   },
   {
     path: 'M65 86C65 63 80 51 100 51C120 51 135 63 135 86L139 107C140 127 125 142 100 144C75 142 60 127 61 107Z',
@@ -335,7 +336,8 @@ const heads = [
     scale: 1.07,
     hairFit: 1.055,
     cap: 'M65 86C65 63 80 51 100 51C120 51 135 63 135 86',
-    beard: 'C132 132 118 141 100 143C82 141 68 132 69 117',
+    beard:
+      'M65 98C69 98 69 105 71 110C74 116 79 117 86 120C89 121 90 127 94 129Q100 132 106 129C110 127 111 121 114 120C121 117 126 116 129 110C131 105 131 98 135 98L138 108C139 126 124 141 100 143C76 141 61 126 62 108Z',
   },
   {
     path: 'M65 85Q65 62 80 54Q100 44 120 54Q135 62 135 85L133 111Q133 126 130 134L118 145Q111 150 100 150Q89 150 82 145L70 134Q67 126 67 111Z',
@@ -344,7 +346,7 @@ const heads = [
     hairFit: 1.025,
     cap: 'M65 85Q65 62 80 54Q100 44 120 54Q135 62 135 85',
     beard:
-      'Q129 130 128 134L117 145Q109 149 100 149Q91 149 83 145L72 134Q71 130 71 119',
+      'M68 97C71 97 71 105 73 111C75 118 80 121 86 123C90 124 90 130 94 132Q100 134 106 132C110 130 110 124 114 123C120 121 125 118 127 111C129 105 129 97 132 97L132 111Q132 126 129 133L117 144Q110 149 100 149Q90 149 83 144L71 133Q68 126 68 111Z',
   },
   {
     path: 'M67 84C67 59 81 47 100 47C119 47 133 59 133 84L131 109C130 129 124 142 112 151Q100 159 88 151C76 142 70 129 69 109Z',
@@ -352,7 +354,8 @@ const heads = [
     scale: 0.98,
     hairFit: 0.98,
     cap: 'M67 84C67 59 81 47 100 47C119 47 133 59 133 84',
-    beard: 'C126 132 123 143 111 150Q100 157 89 150C77 143 74 132 73 120',
+    beard:
+      'M70 97C73 97 73 104 74 111C76 118 80 122 86 124C90 125 91 131 94 133Q100 135 106 133C109 131 110 125 114 124C120 122 124 118 126 111C127 104 127 97 130 97L130 109C129 129 123 142 111 150Q100 157 89 150C77 142 71 129 70 109Z',
   },
 ]
 // Independently drawn jawlines, rather than a scaled copy of the other style.
@@ -473,13 +476,10 @@ export function avatarArt(value, label, sex) {
       : a.hair === 7
         ? ''
         : `<g transform="${fitHair}"><path fill="${hair}" d="${hairFront[a.hair]}"/><path d="${hairLines[a.hair]}" stroke="${tint(hair, 33)}" stroke-width="1.7" stroke-linecap="round" fill="none" opacity=".46"/></g>`
-  const side = [73, 69, 71, 73][a.face]
-  const sideY = [119, 117, 119, 120][a.face]
+  // Beard shapes share the jaw's silhouette and leave the lips unobstructed.
   const beard =
     !feminine && a.beard === 3
-      ? `<path class="avatar-beard"
-    d="M${side} ${sideY}Q${side + 4} ${sideY + 9} 86 ${129 + mouthY}Q90 ${131 + mouthY} 94 ${131 + mouthY}Q100 ${133 + mouthY} 106 ${131 + mouthY}Q110 ${131 + mouthY} 114 ${129 + mouthY}Q${196 - side} ${sideY + 9} ${200 - side} ${sideY}${head.beard}Z"
-    fill="${tint(hair, -7)}"/>`
+      ? `<path class="avatar-beard" d="${head.beard}" fill="${tint(hair, -4)}" opacity=".96"/>`
       : ''
   return `<svg role="img" aria-label="${aria}" class="avatar avatar-drawn" viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg">
   <path fill="${background}" d="M0 0h200v200H0z"/>

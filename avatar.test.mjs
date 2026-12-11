@@ -199,3 +199,18 @@ for (const sex of ['w', 'm']) {
 console.log(
   'Retired female bald choice is hidden and safely normalized; both styles render all hair/face/glasses combinations',
 )
+
+const beardContours = [0, 1, 2, 3].map((face) => {
+  const withBeard = { ...base, face, beard: 3 }
+  assert.equal(avatarRecipe(withBeard, 'm').beard, 3)
+  assert(
+    !avatarArt({ ...withBeard, beard: 0 }, 'Avatar', 'm').includes(
+      'avatar-beard',
+    ),
+  )
+  return avatarArt(withBeard, 'Avatar', 'm').match(
+    /class="avatar-beard" d="([^"]+)"/,
+  )?.[1]
+})
+assert(beardContours.every(Boolean))
+assert.equal(new Set(beardContours).size, 4)

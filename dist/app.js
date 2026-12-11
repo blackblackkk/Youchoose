@@ -407,7 +407,7 @@ function drawAvatarEditor({ resetScroll = false } = {}) {
   const fields = group.fields
     .map((field) => {
       const label = avatarLabel(field)
-      const illustrated = ['face', 'hair'].includes(field.key)
+      const illustrated = ['face', 'hair', 'beard'].includes(field.key)
       const current = avatarDraft[field.key] ?? 0
       return (
         '<fieldset class="avatar-field"><legend>' +
