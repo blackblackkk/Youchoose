@@ -11,6 +11,100 @@ export const day = 86400000,
     finance: 'Финансы',
     user: 'Участник',
   }
+export const questions = {
+  meeting: [
+    'Кофе и прогулка',
+    'Ужин',
+    'Культурное событие',
+    'Активный отдых',
+    'Спонтанная встреча',
+  ],
+  pace: ['Сначала переписка', 'Сначала звонок', 'Сразу встреча'],
+  character: [
+    'Спокойствие',
+    'Энергичность',
+    'Общительность',
+    'Любознательность',
+  ],
+  value: [
+    'Честность',
+    'Забота',
+    'Чувство юмора',
+    'Уважение границ',
+    'Общие интересы',
+  ],
+  time: ['Будни днём', 'Будни вечером', 'Выходные', 'Гибкий график'],
+  distance: ['В своём городе', 'В других городах', 'По всему миру'],
+}
+export const interests = [
+  'Путешествия',
+  'Кино',
+  'Музыка',
+  'Спорт',
+  'Искусство',
+  'Книги',
+  'Кулинария',
+  'Технологии',
+  'Танцы',
+  'Природа',
+  'Мода',
+  'Игры',
+]
+export const botName = 'YouChooseAp_bot'
+function survey(x) {
+  const answers = {}
+  for (const [k, values] of Object.entries(questions)) {
+    check(values.includes(x[k]), 'Ответьте на все вопросы')
+    answers[k] = x[k]
+  }
+  check(
+    Array.isArray(x.interests) &&
+      x.interests.length >= 1 &&
+      x.interests.length <= 5 &&
+      new Set(x.interests).size === x.interests.length &&
+      x.interests.every((v) => interests.includes(v)),
+    'Выберите от 1 до 5 интересов',
+  )
+  answers.interests = [...x.interests]
+  return answers
+}
+export function attachReferral(s, uid, start) {
+  const ref = /^\/start(?:@\w+)? ref_([0-9a-f-]{36})$/.exec(start)?.[1]
+  if (!ref || s.users.some((p) => p.uid === uid)) return
+  const inviter = s.users.find((p) => p.refCode === ref && active(p))
+  if (inviter && inviter.uid !== uid) person(s, uid).invitedBy = inviter.id
+}
+export function searchAds(ads, me, goal, f = {}) {
+  const norm = (v) =>
+    String(v || '')
+      .trim()
+      .toLowerCase()
+      .replaceAll('ё', 'е')
+  const words = norm(f.q).split(/\s+/)
+  const list = ads.filter((a) => {
+    const p = a.author
+    const text = norm(
+      [a.title, a.body, a.city, a.country, ...a.goals].join(' '),
+    )
+    return (
+      a.owner !== me &&
+      (!goal || a.goals.includes(goal)) &&
+      words.every((w) => text.includes(w)) &&
+      ['country', 'city'].every((k) => norm(a[k]).includes(norm(f[k]))) &&
+      p.age >= (+f.min || 18) &&
+      p.age <= (+f.max || 110) &&
+      (!f.online || p.online) &&
+      (!f.photo || p.photo) &&
+      (!f.interest || p.answers?.interests?.includes(f.interest)) &&
+      (!f.meeting || p.answers?.meeting === f.meeting) &&
+      (!f.days || a.created > Date.now() - f.days * day)
+    )
+  })
+  if (f.sort === 'new') list.sort((a, b) => b.created - a.created)
+  if (f.sort === 'online')
+    list.sort((a, b) => Number(b.author.online) - Number(a.author.online))
+  return list
+}
 export function check(v, msg = 'Проверьте данные') {
   if (!v) throw Error(msg)
 }
@@ -56,7 +150,7 @@ export function person(s, uid) {
       created: Date.now(),
       base: 0,
       premium: 0,
-      saved: [],
+      refCode: id(),
       blocked: [],
       last: 0,
     }
@@ -95,13 +189,17 @@ export const active = (u) =>
   !!u &&
   !u.banned &&
   (staffAccess(u) ||
-    (u.status === 'approved' && (u.sex === 'w' || u.base > Date.now())))
+    (u.status === 'approved' &&
+      (u.sex === 'w'
+        ? !!u.photo || u.illustratedDemo === true
+        : u.sex === 'm' && u.base > Date.now())))
 const hasPremium = (u) => u.premium > Date.now()
 const plus = (u) => staffAccess(u) || hasPremium(u)
 function limits(s, u) {
   return u.limits || s.settings[plus(u) ? 'plus' : u.sex] || s.settings.w
 }
-const videoVerified = (u) => u.status === 'approved' && profileFor(u) === u
+const videoVerified = (u) =>
+  u.sex === 'w' && u.status === 'approved' && profileFor(u) === u
 const publicUser = (u) => {
   const p = profileFor(u)
   return {
@@ -112,6 +210,8 @@ const publicUser = (u) => {
     country: p.country,
     city: p.city,
     bio: p.bio,
+    answers: p.answers,
+    photo: u.photo,
     created: u.created,
     online: u.last > Date.now() - 300000,
     premium: plus(u),
@@ -148,19 +248,28 @@ export function previewStaffFeed(s, actor, sex) {
   return s.ads
     .filter((ad) => ad.owner !== actor.id && visible(s, viewer, ad))
     .sort((a, b) => b.bump - a.bump)
-    .map(
-      ({
+    .map(({ title, body, goals, city, country, bump, owner }) => {
+      const {
+        name,
+        age,
+        sex: authorSex,
+        city: authorCity,
+        country: authorCountry,
+        online,
+        premium,
+        subscribedPremium,
+        avatar,
+        photo,
+        profileVerified,
+      } = publicUser(by(s, owner))
+      return {
         title,
         body,
         goals,
-        currency,
-        amount,
         city,
         country,
         bump,
-        owner,
-      }) => {
-        const {
+        author: {
           name,
           age,
           sex: authorSex,
@@ -170,32 +279,11 @@ export function previewStaffFeed(s, actor, sex) {
           premium,
           subscribedPremium,
           avatar,
+          photo,
           profileVerified,
-        } = publicUser(by(s, owner))
-        return {
-          title,
-          body,
-          goals,
-          currency,
-          amount,
-          city,
-          country,
-          bump,
-          author: {
-            name,
-            age,
-            sex: authorSex,
-            city: authorCity,
-            country: authorCountry,
-            online,
-            premium,
-            subscribedPremium,
-            avatar,
-            profileVerified,
-          },
-        }
-      },
-    )
+        },
+      }
+    })
 }
 export const registrationNotice = 'staff-registration'
 export const paymentReviewNotice = 'staff-payment-review'
@@ -203,6 +291,8 @@ export const isStaffNotice = (kind) =>
   [registrationNotice, paymentReviewNotice].includes(kind)
 export function canNotify(u, kind) {
   if (!u || u.banned) return false
+  if (kind === 'manager-reply')
+    return Boolean(u.managerReply && u.managerReply >= Date.now() - day)
   if (isStaffNotice(kind))
     return ['owner', 'admin'].includes(u.role) && u.alerts !== false
   return !!(kind === 'promo' ? u.promo : u.alerts)
@@ -269,7 +359,92 @@ export function run(s, u, x, web = true) {
     check(Array.isArray(z) && z.length === 5)
     return z.map((n, i) => num(n, i === 3 ? 1 : 0, 10000))
   }
-  if (op === 'saveAvatar') {
+  if (op === 'requestManager') {
+    allowed(
+      !staffAccess(u) && u.sex === 'm' && u.status === 'approved' && !s.manager,
+    )
+    check(
+      !u.managerRequest && (!u.managerReply || now - u.managerReply > 3600000),
+      'Заявка уже принята',
+    )
+    u.managerRequest = now
+    for (const m of s.users.filter(staffAccess))
+      notify(
+        s,
+        m,
+        'Запрос на оформление подписки. Ответьте через «Участники» → Telegram ID ' +
+          u.uid,
+        registrationNotice,
+      )
+  } else if (op === 'manager') {
+    allowed(R.manage)
+    const handle = str(x.manager, 80)
+      .replace(/^https:\/\/t\.me\//i, '')
+      .replace(/^@/, '')
+      .replace(/\/$/, '')
+    check(
+      /^[A-Za-z][A-Za-z0-9_]{3,31}$/.test(handle),
+      'Укажите Telegram менеджера',
+    )
+    s.manager = handle
+    log()
+  } else if (op === 'partner') {
+    allowed(R.marketing)
+    s.partners ||= []
+    const existing = s.partners.find((p) => p.id === x.id)
+    check(!x.id || existing)
+    check(existing || s.partners.length < 20, 'До 20 партнёров')
+    const url = new URL(str(x.link, 500))
+    check(
+      url.protocol === 'https:' && !url.username && !url.password,
+      'Укажите HTTPS-ссылку',
+    )
+    const partner = {
+      id: existing?.id || id(),
+      title: str(x.title, 60),
+      body: str(x.body, 300),
+      link: url.href,
+    }
+    if (existing) Object.assign(existing, partner)
+    else s.partners.push(partner)
+    log()
+  } else if (op === 'removePartner') {
+    allowed(R.marketing)
+    s.partners = (s.partners || []).filter((p) => p.id !== x.id)
+    log()
+  } else if (op === 'register') {
+    const answers = survey(x)
+    check(x.consent === true, 'Подтвердите согласие')
+    run(s, u, { ...x, op: 'saveDraft' })
+    if (u.status === 'pending' && !u.photo) {
+      u.status = 'new'
+      delete u.task
+    }
+    u.draft.answers = answers
+    u.draft.ticket = id()
+    if (u.draft.sex === 'm') {
+      u.managed = true
+      const first = !u.revision
+      Object.assign(u, u.draft, {
+        status: 'approved',
+        reason: '',
+        revision: id(),
+      })
+      delete u.ticket
+      delete u.draft
+      delete u.task
+      if (first)
+        for (const m of s.users.filter((p) => staffAccess(p) && p !== u))
+          notify(
+            s,
+            m,
+            'Новый участник заполнил анкету. После оплаты выдайте основной доступ в разделе «Участники». Telegram ID ' +
+              u.uid,
+            registrationNotice,
+            registrationNotice + ':' + u.id + ':' + m.id,
+          )
+    }
+  } else if (op === 'saveAvatar') {
     check(profileFor(u).name || u.draft, 'Сначала заполните анкету')
     const recipe = avatarRecipe(x.avatar, profileFor(u).sex || u.draft?.sex)
     check(recipe, 'Выберите допустимые настройки аватара')
@@ -295,7 +470,7 @@ export function run(s, u, x, web = true) {
     }
   } else if (op === 'saveDraft') {
     check(
-      u.status !== 'pending' &&
+      (u.status !== 'pending' || !u.photo) &&
         x.adult === true &&
         ['m', 'w'].includes(x.sex) &&
         (!u.sex || u.sex === x.sex),
@@ -323,6 +498,8 @@ export function run(s, u, x, web = true) {
       task: str(x.task, 200),
     })
     delete u.draft
+    delete u.ticket
+    delete u.challenge
     for (const m of s.users.filter((m) => rights(m).review && m !== u)) {
       if (registration && ['owner', 'admin'].includes(m.role)) {
         notify(
@@ -343,6 +520,7 @@ export function run(s, u, x, web = true) {
         v.status === 'pending' &&
         v.revision === x.revision,
     )
+
     v.status = x.accept ? 'approved' : 'rejected'
     v.reason = x.accept ? '' : str(x.reason, 250)
     delete v.task
@@ -400,11 +578,6 @@ export function run(s, u, x, web = true) {
     )
     const goals = formats.filter((g) => x.goals?.includes(g))
     check(goals.length, 'Выберите формат')
-    check(
-      /^[A-Z]{3}$/.test(x.currency) &&
-        Intl.supportedValuesOf('currency').includes(x.currency),
-      'Выберите валюту',
-    )
     const ad = a || {
       owner: u.id,
       id: id(),
@@ -412,13 +585,14 @@ export function run(s, u, x, web = true) {
       views: [],
       bump: now,
     }
+    delete ad.amount
+    delete ad.currency
     Object.assign(ad, {
       title: str(x.title, 90),
       body: str(x.body, 1200),
       country: str(x.country, 60),
       city: str(x.city, 60),
-      amount: num(x.amount, 1, 1e12),
-      currency: x.currency,
+
       goals,
       status: 'pending',
       revision: id(),
@@ -465,14 +639,10 @@ export function run(s, u, x, web = true) {
     check(a.status === 'approved' && a.until > now)
     check(now >= a.bump + L[4] * 3600000, 'Следующее поднятие пока недоступно')
     a.bump = now
-  } else if (['view', 'save', 'reply', 'report', 'block'].includes(op)) {
+  } else if (['view', 'reply', 'report', 'block'].includes(op)) {
     need()
     allowed(a && visible(s, u, a))
     if (op === 'view' && !a.views.includes(u.id)) a.views.push(u.id)
-    if (op === 'save')
-      u.saved = u.saved.includes(a.id)
-        ? u.saved.filter((k) => k !== a.id)
-        : [...u.saved, a.id]
     if (op === 'block') u.blocked.push(a.owner)
     if (op === 'report')
       s.reports.unshift({
@@ -622,7 +792,9 @@ export function run(s, u, x, web = true) {
     }
     if (op === 'grant') {
       allowed(['base', 'premium'].includes(x.plan))
+      if (x.plan === 'base') delete v.managerRequest
       v[x.plan] = Math.max(now, v[x.plan]) + num(x.days, 1, 3650) * day
+      notify(s, v, 'Подписка активирована. Срок указан в профиле YouChoose.')
     }
     if (op === 'note') v.note = String(x.note || '').slice(0, 1000)
     if (op === 'limits') v.limits = x.limits ? validLimits(x.limits) : null
@@ -632,8 +804,15 @@ export function run(s, u, x, web = true) {
       delete v.task
     }
     if (op === 'direct') {
-      check(v.alerts, 'Сервисные уведомления отключены')
-      notify(s, v, str(x.text, 1000))
+      const text = str(x.text, 1000)
+      if (v.managerRequest) {
+        v.managerReply = now
+        delete v.managerRequest
+        notify(s, v, 'Ответ менеджера YouChoose\n\n' + text, 'manager-reply')
+      } else {
+        check(v.alerts, 'Сервисные уведомления отключены')
+        notify(s, v, text)
+      }
     }
     if (op === 'erase') {
       allowed(v !== u && v.role === 'user')
@@ -685,7 +864,7 @@ export function snapshot(s, u, web) {
     mine = s.ads.filter((a) => a.owner === u.id)
   const ads = s.ads
     .filter((a) => a.owner === u.id || visible(s, u, a))
-    .map(({ views, ...a }) => ({
+    .map(({ views, amount, currency, ...a }) => ({
       ...a,
       author: publicUser(by(s, a.owner)),
       ...(a.owner === u.id
@@ -703,10 +882,12 @@ export function snapshot(s, u, web) {
       return connected(u, p) ? [{ ...t, peer: publicUser(p) }] : []
     })
     .sort((a, b) => b.messages.at(-1).at - a.messages.at(-1).at)
-  const { note, challenge, staffProfile, ...me } = u
+  const { note, challenge, staffProfile, invitedBy, saved, ...me } = u
+  me.profileVerified = videoVerified(u)
+  me.needsPhoto = u.sex === 'w' && !u.photo && !u.illustratedDemo
+  me.legacyPending = u.status === 'pending' && !u.photo && !u.illustratedDemo
   if (staffAccess(u)) {
     if (staffProfile) Object.assign(me, staffProfile)
-    me.profileVerified = videoVerified(u)
   }
   const admin = {}
   if (R.manage)
@@ -716,7 +897,17 @@ export function snapshot(s, u, web) {
     }
   if (R.users)
     admin.users = s.users.map(
-      ({ challenge, draft, staffProfile, saved, blocked, task, ...p }) => ({
+      ({
+        challenge,
+        draft,
+        staffProfile,
+        saved,
+        blocked,
+        task,
+        invitedBy,
+        refCode,
+        ...p
+      }) => ({
         ...p,
         ads: s.ads.filter((a) => a.owner === p.id).length,
         chats: s.threads.filter((t) => [t.from, t.to].includes(p.id)).length,
@@ -729,7 +920,10 @@ export function snapshot(s, u, web) {
       .map((p) => ({ ...publicUser(p), revision: p.revision, task: p.task }))
     admin.ads = s.ads
       .filter((a) => a.owner !== u.id)
-      .map(({ views, ...a }) => ({ ...a, author: publicUser(by(s, a.owner)) }))
+      .map(({ views, amount, currency, ...a }) => ({
+        ...a,
+        author: publicUser(by(s, a.owner)),
+      }))
     admin.reports = s.reports
   }
   if (R.manage) {
@@ -763,6 +957,13 @@ export function snapshot(s, u, web) {
   }
   return {
     me,
+    manager: s.manager || '',
+    partners: active(u) || R.marketing ? s.partners || [] : [],
+    referrals: active(u)
+      ? s.users.filter(
+          (p) => p.invitedBy === u.id && p.status === 'approved' && !p.banned,
+        ).length
+      : 0,
     paymentReviewPending: s.orders.some(
       (o) => o.uid === u.uid && o.status === 'paid' && o.review === 'pending',
     ),
@@ -795,6 +996,7 @@ export function order(s, u, x) {
     u.status === 'approved' && !u.banned,
     'Оплата доступна после одобрения анкеты модератором',
   )
+  check(!u.managed, 'Свяжитесь с менеджером для оформления подписки')
   check(['base', 'premium'].includes(plan))
   check(
     plan === 'base' ? u.sex === 'm' : active(u),

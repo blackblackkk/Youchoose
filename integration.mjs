@@ -6,7 +6,9 @@ import { createHmac, generateKeyPairSync, sign } from "node:crypto";
 import { verifyTelegramSignature } from "./telegram-auth.mjs";
 import { execFileSync } from "node:child_process";
 import assert from "node:assert/strict";
-import { defaultAvatar } from './dist/avatar.js';
+import { defaultAvatar } from "./dist/avatar.js";
+import { storage } from "./store.mjs";
+import { questions, interests } from "./dist/core.js";
 import { miniInitData } from "./dist/core.js";
 Object.assign(process.env, {
   BOT_TOKEN: "123:test",
@@ -48,45 +50,112 @@ pg.Client = class {
   }
   on() {}
 };
+const photo = execFileSync("ffmpeg", [
+  "-loglevel",
+  "error",
+  "-f",
+  "lavfi",
+  "-i",
+  "color=red:s=360x480",
+  "-frames:v",
+  "1",
+  "-f",
+  "mjpeg",
+  "pipe:1",
+]);
+let circle, reply;
 const realFetch = globalThis.fetch;
-let channelStatus = "member", checks = 0;
+let channelStatus = "member",
+  checks = 0;
 const oidc = generateKeyPairSync("ed25519");
 const webBuyer = 12345;
-let merchantInvoice, merchantPaid = false, merchantWrongAmount = false;
+let merchantInvoice,
+  merchantPaid = false,
+  merchantWrongAmount = false;
 globalThis.fetch = async (target, options) => {
   const url = new URL(target);
   if (url.hostname === "api.telegram.org") {
+    if (url.pathname.endsWith("/getFile")) {
+      const name = JSON.parse(options.body).file_id;
+      return Response.json({
+        ok: true,
+        result: {
+          file_path: name,
+          file_size: name === "image.jpg" ? photo.length : circle.length,
+        },
+      });
+    }
+    if (url.pathname.endsWith("/image.jpg")) return new Response(photo);
+    if (url.pathname.endsWith("/circle.mp4")) return new Response(circle);
+    if (url.pathname.endsWith("/sendMessage")) {
+      reply = JSON.parse(options.body).text;
+      return Response.json({ ok: true, result: true });
+    }
     assert.equal(url.pathname, "/bot123:test/getChatMember");
-    const {chat_id, user_id} = JSON.parse(options.body);
-    assert.equal(chat_id,"@YouChooseone");
+    const { chat_id, user_id } = JSON.parse(options.body);
+    assert.equal(chat_id, "@YouChooseone");
     checks++;
-    if (channelStatus === "error") return Response.json({ok:false,error_code:400});
-    return Response.json({ok:true,result:{status:channelStatus,user:{id:user_id}}});
+    if (channelStatus === "error")
+      return Response.json({ ok: false, error_code: 400 });
+    return Response.json({
+      ok: true,
+      result: { status: channelStatus, user: { id: user_id } },
+    });
   }
   if (url.hostname === "oauth.telegram.org") {
     if (url.pathname === "/.well-known/jwks.json")
-      return Response.json({ keys: [{ ...oidc.publicKey.export({format:"jwk"}), kid:"local" }] });
+      return Response.json({
+        keys: [{ ...oidc.publicKey.export({ format: "jwk" }), kid: "local" }],
+      });
     assert.equal(url.pathname, "/token");
     assert.equal(options.body.get("grant_type"), "authorization_code");
     assert(options.body.get("code_verifier"));
     const enc = (obj) => Buffer.from(JSON.stringify(obj)).toString("base64url");
-    const now = Math.floor(Date.now()/1000);
-    const token = enc({ alg:"EdDSA", kid:"local" }) + "." + enc({
-      iss:"https://oauth.telegram.org", aud:"123", sub:String(webBuyer),
-      id:webBuyer, iat:now, exp:now+3600
+    const now = Math.floor(Date.now() / 1000);
+    const token =
+      enc({ alg: "EdDSA", kid: "local" }) +
+      "." +
+      enc({
+        iss: "https://oauth.telegram.org",
+        aud: "123",
+        sub: String(webBuyer),
+        id: webBuyer,
+        iat: now,
+        exp: now + 3600,
+      });
+    return Response.json({
+      id_token:
+        token +
+        "." +
+        sign(null, Buffer.from(token), oidc.privateKey).toString("base64url"),
     });
-    return Response.json({ id_token: token + "." + sign(null, Buffer.from(token), oidc.privateKey).toString("base64url") });
   }
   if (url.hostname === "api.cryptomus.com") {
     const input = JSON.parse(options.body);
     assert.equal(options.headers.merchant, "synthetic-merchant");
-    if (url.pathname.endsWith("/info")) assert.equal(input.uuid, merchantInvoice.uuid);
+    if (url.pathname.endsWith("/info"))
+      assert.equal(input.uuid, merchantInvoice.uuid);
     else {
       assert.equal(input.url_success, "https://example.org/subscribe");
-      merchantInvoice = {...input, uuid:"synthetic-invoice", url:"https://example.org/test-invoice"};
+      merchantInvoice = {
+        ...input,
+        uuid: "synthetic-invoice",
+        url: "https://example.org/test-invoice",
+      };
     }
-    return Response.json({state:0,result:{...merchantInvoice, payment_status:merchantPaid ? "paid" : "pending",
-      payer_currency:"USDT", payment_amount: merchantPaid ? merchantWrongAmount ? "49.99" : "50.00" : "0.00"}});
+    return Response.json({
+      state: 0,
+      result: {
+        ...merchantInvoice,
+        payment_status: merchantPaid ? "paid" : "pending",
+        payer_currency: "USDT",
+        payment_amount: merchantPaid
+          ? merchantWrongAmount
+            ? "49.99"
+            : "50.00"
+          : "0.00",
+      },
+    });
   }
   assert.equal(url.hostname, "127.0.0.1");
   return realFetch(target, options);
@@ -95,6 +164,25 @@ let server;
 const create = http.createServer;
 http.createServer = (...args) => (server = create(...args));
 await import("./server.mjs");
+const { handleUpdate } = await import("./bot.mjs");
+const tx = await storage(db);
+let mid = 10;
+const send = async (id, extra) => {
+  reply = "";
+  await handleUpdate(
+    {
+      message: {
+        chat: { type: "private", id },
+        from: { id },
+        date: Math.floor(Date.now() / 1000),
+        message_id: mid++,
+        ...extra,
+      },
+    },
+    tx,
+  );
+  return reply;
+};
 if (!server.listening) await new Promise((r) => server.once("listening", r));
 const base = "http://127.0.0.1:" + server.address().port;
 const auth = (id, offset = 0) => {
@@ -195,21 +283,29 @@ try {
       .error,
     /устарел/,
   );
-  assert.equal(checks,0);
+  assert.equal(checks, 0);
   channelStatus = "left";
-  assert.equal((await entry(fragment,403)).channel, "required");
-  assert.equal((await call(1,{op:"saveDraft",id:"99",user_id:99},403)).channel,"required");
+  assert.equal((await entry(fragment, 403)).channel, "required");
+  assert.equal(
+    (await call(1, { op: "saveDraft", id: "99", user_id: 99 }, 403)).channel,
+    "required",
+  );
   channelStatus = "error";
-  assert.equal((await entry(fragment,503)).channel,"unavailable");
+  assert.equal((await entry(fragment, 503)).channel, "unavailable");
   channelStatus = "member";
   assert.ok((await entry(fragment, 200)).me);
   channelStatus = "kicked";
-  assert.equal((await call(1, {op:"read"},403)).channel,"required");
+  assert.equal((await call(1, { op: "read" }, 403)).channel, "required");
   channelStatus = "member";
   await call(0, { op: "read" }, 401);
   await call(1, { op: "challenge" }, 400);
   const draft = {
-    op: "saveDraft",
+    op: "register",
+    consent: true,
+    interests: interests.slice(0, 2),
+    ...Object.fromEntries(
+      Object.entries(questions).map(([k, arr]) => [k, arr[0]]),
+    ),
     adult: true,
     sex: "w",
     age: 25,
@@ -222,13 +318,32 @@ try {
   await call(1, draft);
   assert.equal((await call(1, { op: "read" })).me.draft.name, "Test");
   assert.equal((await call(99, { op: "read" })).admin.profiles.length, 0);
-  const stale = await call(1, { op: "challenge" });
+  await call(1, { op: "challenge" }, 400);
+  await call(1, { ...draft, pace: "" }, 400);
+  await call(1, { ...draft, op: "saveDraft" }, 400);
+  await call(1, { op: "profile", consent: true }, 400);
+  await call(1, { op: "uploadPhoto" }, 403);
+  await call(1, { op: "removePhoto" }, 403);
+  await call(1, { op: "manager", manager: "@TestManager" }, 400);
+  await call(99, { op: "manager", manager: "@TestManager" });
+  const guy = await call(42, { ...draft, sex: "m" });
+  assert.equal(guy.manager, "TestManager");
+  assert(
+    !guy.me.profileVerified && !guy.me.draft && !guy.access && !guy.me.photo,
+  );
+  assert.match(await send(42, { text: "/status" }), /TestManager/);
+  const ownPhoto = (
+    await call(42, {
+      op: "uploadPhoto",
+      image: "data:image/jpeg;base64," + photo.toString("base64"),
+    })
+  ).me.photo;
+  assert(ownPhoto);
+  assert((await call(42, { op: "photos", keys: [ownPhoto] }))[ownPhoto]);
+  await call(42, { op: "removePhoto" });
+  assert.deepEqual(await call(42, { op: "photos", keys: [ownPhoto] }), {});
   await call(1, { ...draft, name: "Updated" });
-  await call(1, { op: "profile", token: stale.token, consent: true }, 400);
-  const c = await call(1, { op: "challenge" });
   await call(98, draft);
-  const challenge = await call(98, { op: "challenge" });
-  const profile = { op: "profile", token: challenge.token, consent: true };
   const mp4 = execFileSync("ffmpeg", [
     "-loglevel",
     "error",
@@ -246,67 +361,57 @@ try {
     "mp4",
     "pipe:1",
   ]).toString("base64");
-  const video =
-    "data:video/webm;base64," +
-    execFileSync("ffmpeg", [
-      "-loglevel",
-      "error",
-      "-f",
-      "lavfi",
-      "-i",
-      "color=black:s=128x128:r=24",
-      "-t",
-      "5",
-      "-f",
-      "webm",
-      "pipe:1",
-    ]).toString("base64");
-  await new Promise((r) => setTimeout(r, 5000));
+  circle = Buffer.from(mp4, "base64");
+  const circleMessage = { video_note: { file_id: "circle.mp4", duration: 5 } };
+  const photoMessage = {
+    photo: [{ file_id: "image.jpg", width: 360, height: 480 }],
+  };
+  assert.match(await send(1, circleMessage), /фото/);
+  assert.match(await send(1, photoMessage), /Фото получено/);
   assert.match(
-    (
-      await call(
-        98,
-        {
-          ...profile,
-          video:
-            "data:video/mp4;base64," +
-            Buffer.from("not a real video").toString("base64"),
-        },
-        400,
-      )
-    ).error,
-    /Формат/,
+    await send(1, { ...circleMessage, forward_origin: { type: "user" } }),
+    /пересылки/,
   );
-  const u = (
-    await call(1, {
-      op: "profile",
-      token: c.token,
-      video,
-      consent: true,
-    })
-  ).me;
+  assert.match(await send(1, { video_note: { duration: 1 } }), /4–10/);
+  await call(1, { ...draft, name: "Updated" });
+  assert.match(await send(1, circleMessage), /фото/);
+  await send(1, photoMessage);
+  assert.match(await send(1, circleMessage), /ручную проверку/);
+  assert.match(await send(1, circleMessage), /уже у модератора/);
+  const u = (await call(1, { op: "read" })).me;
+  assert(u.photo && !u.challenge);
+  assert.deepEqual(await call(2, { op: "photos", keys: [u.photo] }), {});
+  assert.match(
+    (await call(99, { op: "photos", keys: [u.photo] }))[u.photo],
+    /^data:image/,
+  );
   assert.equal(u.name, "Updated");
   assert.equal(u.status, "pending");
   assert(!u.draft);
   await call(1, { op: "challenge" }, 400);
   await call(2, { op: "video", id: u.id }, 403);
-  const decision = { op: "verify", id: u.id, revision: u.revision, accept: true };
+  const decision = {
+    op: "verify",
+    id: u.id,
+    revision: u.revision,
+    accept: true,
+  };
   await call(1, decision, 403);
   await call(2, decision, 403);
   await call(99, { ...decision, revision: "obsolete" }, 403);
   assert.equal((await call(99, { op: "read" })).admin.profiles[0].id, u.id);
-  assert.equal((await call(99, { op: "video", id: u.id })).video, video);
+  assert.match(
+    (await call(99, { op: "video", id: u.id })).video,
+    /^data:video\/mp4/,
+  );
   await call(99, decision);
   await call(99, decision, 403);
   await call(99, { op: "video", id: u.id }, 403);
   assert.equal((await call(99, { op: "read" })).admin.profiles.length, 0);
   assert.equal((await db.query("SELECT * FROM recordings")).rows.length, 0);
-  const ios = (
-    await call(98, {
-      ...profile,
-      video: 'data:video/mp4; codecs="avc1.42E01E";base64,' + mp4,
-    })
-  ).me;
+  await send(98, photoMessage);
+  await send(98, circleMessage);
+  const ios = (await call(98, { op: "read" })).me;
   assert.equal(ios.status, "pending");
   const ownQueue = await call(98, { op: "read" });
   assert.equal(ownQueue.me.status, "pending");
@@ -314,9 +419,9 @@ try {
   const otherQueue = await call(99, { op: "read" });
   assert(otherQueue.admin.profiles.some((p) => p.id === ios.id));
   await call(98, { op: "video", id: ios.id }, 403);
-  assert.equal(
+  assert.match(
     (await call(99, { op: "video", id: ios.id })).video,
-    "data:video/mp4;base64," + mp4,
+    /^data:video\/mp4/,
   );
   await db.query("DELETE FROM recordings WHERE id=$1", [ios.id]);
   const missing = { ...decision, id: ios.id, revision: ios.revision };
@@ -324,20 +429,40 @@ try {
   const reason = "Видео нужно записать заново";
   await call(99, { ...missing, accept: false, reason });
   assert.equal((await call(98, { op: "read" })).me.reason, reason);
+  assert.deepEqual(await call(99, { op: "photos", keys: [ios.photo] }), {});
+  assert(
+    (await call(99, { op: "grant", id: guy.me.id, plan: "base", days: 30 }))
+      .admin,
+  );
+  assert((await call(42, { op: "read" })).access);
   assert((await call(1, { op: "read" })).access);
   await call(1, { op: "invoice", plan: "premium" }, 403);
   const adminReader = await call(99, { op: "read" });
-  assert(adminReader.access && adminReader.staffAccess && !adminReader.staffProfileReady);
-  const ownStaff = { ...draft, op: "saveStaffProfile", name: "Synthetic Staff" };
+  assert(
+    adminReader.access &&
+      adminReader.staffAccess &&
+      !adminReader.staffProfileReady,
+  );
+  const ownStaff = {
+    ...draft,
+    op: "saveStaffProfile",
+    name: "Synthetic Staff",
+  };
   await call(2, ownStaff, 400);
   const savedStaff = await call(99, ownStaff);
   assert(savedStaff.access && savedStaff.staffProfileReady);
   assert.equal(savedStaff.me.profileVerified, false);
   assert.equal(savedStaff.me.status, "new");
   const selections = { ...defaultAvatar(savedStaff.me), glasses: 2 };
-  assert.deepEqual((await call(99, { op: "saveAvatar", avatar: selections })).me.avatar, selections);
+  assert.deepEqual(
+    (await call(99, { op: "saveAvatar", avatar: selections })).me.avatar,
+    selections,
+  );
   assert.equal((await call(2, { op: "read" })).me.avatar, undefined);
-  assert.equal((await db.query("SELECT COUNT(*) AS n FROM recordings")).rows[0].n, 0);
+  assert.equal(
+    (await db.query("SELECT COUNT(*) AS n FROM recordings")).rows[0].n,
+    0,
+  );
   assert.equal((await fetch(base + "/avatar.js")).status, 200);
   const demo = await fetch(base + "/demo?woman");
   assert.equal(demo.status, 200);
@@ -346,68 +471,116 @@ try {
   assert.match(demoHtml, /data-mode="demo"/);
   assert.doesNotMatch(demoHtml, /telegram-web-app\.js/);
   assert.match(await (await fetch(base + "/mini")).text(), /data-mode="mini"/);
-  const untouched = JSON.stringify((await db.query("SELECT data FROM platform WHERE id=1")).rows[0].data);
+  const untouched = JSON.stringify(
+    (await db.query("SELECT data FROM platform WHERE id=1")).rows[0].data,
+  );
   await call(0, { op: "previewStaffFeed", sex: "w" }, 401);
   await call(1, { op: "previewStaffFeed", sex: "w" }, 403);
   await call(99, { op: "previewStaffFeed", sex: "unknown" }, 400);
   for (const sex of ["w", "m"])
-    assert.deepEqual(await call(99, { op: "previewStaffFeed", sex }), { ads: [] });
-  assert.equal(JSON.stringify((await db.query("SELECT data FROM platform WHERE id=1")).rows[0].data), untouched);
+    assert.deepEqual(await call(99, { op: "previewStaffFeed", sex }), {
+      ads: [],
+    });
+  assert.equal(
+    JSON.stringify(
+      (await db.query("SELECT data FROM platform WHERE id=1")).rows[0].data,
+    ),
+    untouched,
+  );
   // Real route/auth/storage flow; all external responses and account data are synthetic.
-  const login = await fetch(base + "/login?return=subscribe", {redirect:"manual"});
-  assert.equal(login.status, 303);
-  const stateParam = new URL(login.headers.get("location")).searchParams.get("state");
-  const callback = await fetch(base + "/callback?state=" + stateParam + "&code=local", {
-    redirect:"manual", headers:{cookie:login.headers.get("set-cookie").split(";")[0]}
+  const login = await fetch(base + "/login?return=subscribe", {
+    redirect: "manual",
   });
+  assert.equal(login.status, 303);
+  const stateParam = new URL(login.headers.get("location")).searchParams.get(
+    "state",
+  );
+  const callback = await fetch(
+    base + "/callback?state=" + stateParam + "&code=local",
+    {
+      redirect: "manual",
+      headers: { cookie: login.headers.get("set-cookie").split(";")[0] },
+    },
+  );
   assert.equal(callback.status, 303);
   assert.equal(callback.headers.get("location"), "/subscribe");
   const cookie = callback.headers.get("set-cookie").split(";")[0];
   const webCall = async (x, status = 200) => {
-    const r = await fetch(base + "/web/api", {method:"POST",
-      headers:{cookie,origin:"https://example.org","content-type":"application/json"},
-      body:JSON.stringify(x)});
+    const r = await fetch(base + "/web/api", {
+      method: "POST",
+      headers: {
+        cookie,
+        origin: "https://example.org",
+        "content-type": "application/json",
+      },
+      body: JSON.stringify(x),
+    });
     const data = await r.json();
-    assert.equal(r.status,status,data.error);
+    assert.equal(r.status, status, data.error);
     return data;
   };
-  await webCall({op:"quote",plan:"base"},400);
+  await webCall({ op: "quote", plan: "base" }, 400);
   const mutate = async (fn) => {
-    const {rows:[{data:s}]} = await db.query("SELECT data FROM platform WHERE id=1");
+    const {
+      rows: [{ data: s }],
+    } = await db.query("SELECT data FROM platform WHERE id=1");
     fn(s);
-    await db.query("UPDATE platform SET data=$1 WHERE id=1", [JSON.stringify(s)]);
+    await db.query("UPDATE platform SET data=$1 WHERE id=1", [
+      JSON.stringify(s),
+    ]);
   };
-  await call(webBuyer,{op:"read"});
-  await mutate(s=>{
-    Object.assign(s.users.find(u=>u.uid===String(webBuyer)), {sex:"m",name:"Synthetic Buyer",age:28,status:"approved"});
+  await call(webBuyer, { op: "read" });
+  await mutate((s) => {
+    Object.assign(
+      s.users.find((u) => u.uid === String(webBuyer)),
+      { sex: "m", name: "Synthetic Buyer", age: 28, status: "approved" },
+    );
   });
-  const price = await webCall({op:"quote",plan:"base"});
-  assert.deepEqual(price,{amount:50,days:30});
-  const created = await webCall({op:"invoice",plan:"base",expected:50,days:30});
-  assert.equal(created.billing.orders[0].status,"pending");
+  const price = await webCall({ op: "quote", plan: "base" });
+  assert.deepEqual(price, { amount: 50, days: 30 });
+  const created = await webCall({
+    op: "invoice",
+    plan: "base",
+    expected: 50,
+    days: 30,
+  });
+  assert.equal(created.billing.orders[0].status, "pending");
   const billId = created.billing.orders[0].id;
-  await call(99,{op:"reviewPayment",id:billId},400);
-  assert(!(await call(webBuyer,{op:"read"})).access);
+  await call(99, { op: "reviewPayment", id: billId }, 400);
+  assert(!(await call(webBuyer, { op: "read" })).access);
   merchantPaid = true;
   merchantWrongAmount = true;
-  const ageCheck = () => mutate(s=>{ s.orders.find(o=>o.id===billId).checked=0; });
+  const ageCheck = () =>
+    mutate((s) => {
+      s.orders.find((o) => o.id === billId).checked = 0;
+    });
   await ageCheck();
-  assert.equal((await webCall({op:"checkPayment"})).billing.orders[0].status,"hold");
+  assert.equal(
+    (await webCall({ op: "checkPayment" })).billing.orders[0].status,
+    "hold",
+  );
   merchantWrongAmount = false;
   await ageCheck();
-  const paid = await webCall({op:"checkPayment"});
-  assert.equal(paid.billing.orders[0].review,"pending");
+  const paid = await webCall({ op: "checkPayment" });
+  assert.equal(paid.billing.orders[0].review, "pending");
   assert(!paid.access);
-  const {rows:[{data:waiting}]} = await db.query("SELECT data FROM platform WHERE id=1");
-  const notices = waiting.jobs.filter(j=>j.kind==="staff-payment-review");
-  assert.deepEqual(notices.map(j=>j.uid).sort(), ["98","99"]);
-  assert(notices.every(j=>j.text.includes(billId)));
-  await call(webBuyer,{op:"reviewPayment",id:billId},400);
-  await call(99,{op:"reviewPayment",id:billId});
-  assert((await call(webBuyer,{op:"read"})).access);
-  await call(99,{op:"reviewPayment",id:billId},400);
-  assert.equal((await webCall({op:"read"})).billing.orders[0].review,"granted");
-  console.log("Website login return, synthetic provider confirmation, staff payment notifications and one-time manual access verified");
+  const {
+    rows: [{ data: waiting }],
+  } = await db.query("SELECT data FROM platform WHERE id=1");
+  const notices = waiting.jobs.filter((j) => j.kind === "staff-payment-review");
+  assert.deepEqual(notices.map((j) => j.uid).sort(), ["98", "99"]);
+  assert(notices.every((j) => j.text.includes(billId)));
+  await call(webBuyer, { op: "reviewPayment", id: billId }, 400);
+  await call(99, { op: "reviewPayment", id: billId });
+  assert((await call(webBuyer, { op: "read" })).access);
+  await call(99, { op: "reviewPayment", id: billId }, 400);
+  assert.equal(
+    (await webCall({ op: "read" })).billing.orders[0].review,
+    "granted",
+  );
+  console.log(
+    "Website login return, synthetic provider confirmation, staff payment notifications and one-time manual access verified",
+  );
   console.log(
     "HTTP auth, Mini App, synthetic video, review permissions and removal passed",
   );

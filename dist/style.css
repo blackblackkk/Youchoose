@@ -377,9 +377,6 @@ nav .plus {
   background: white;
   border: 1px solid var(--line);
 }
-.filter {
-  color: var(--black);
-}
 .grid {
   gap: 18px;
 }
@@ -506,10 +503,6 @@ nav .plus {
   background: white;
   color: #595959;
 }
-.saved svg {
-  fill: var(--accent);
-  color: var(--accent);
-}
 .tag {
   display: inline-flex;
   align-items: center;
@@ -546,19 +539,6 @@ nav .plus {
 }
 .foot button {
   flex: none;
-}
-.price {
-  font-weight: 700;
-  letter-spacing: -0.05em;
-  font-size: 25px;
-  overflow-wrap: anywhere;
-  font-variant-numeric: tabular-nums;
-}
-.price small {
-  margin-left: 3px;
-  font-weight: 700;
-  letter-spacing: 0.05em;
-  font-size: 12px;
 }
 .empty {
   grid-column: 1/-1;
@@ -873,67 +853,6 @@ video {
   border-radius: 50%;
   background: #1c1c1c;
 }
-form[data-op='profile'] {
-  gap: 12px;
-}
-form[data-op='profile'] p {
-  font-size: 14px;
-}
-form[data-op='profile'] .bar button {
-  font-size: 13px;
-  background: none;
-  color: var(--accent);
-  min-height: 36px;
-  padding: 6px;
-}
-#camera {
-  text-align: center;
-  font-size: 15px;
-  line-height: 1.35;
-  color: var(--accent);
-  text-wrap: balance;
-}
-.lens {
-  position: relative;
-  width: min(29dvh, 224px, 100%);
-  aspect-ratio: 1;
-  margin: 4px auto;
-  padding: 5px;
-  display: grid;
-  place-items: center;
-}
-.lens::before {
-  content: '';
-  border-radius: 50%;
-  position: absolute;
-  inset: 0;
-  border: 2px solid #bdbdbd;
-}
-.lens.recording::before {
-  border: 3px solid #181818;
-  border-left-color: #e2e2e2;
-  animation: rotate 1.5s linear infinite;
-}
-.lens video {
-  width: 100%;
-  height: 100%;
-  background: radial-gradient(circle at 44% 34%, #3b3b3b, var(--black));
-}
-.lens svg {
-  position: absolute;
-  z-index: 1;
-  width: 40px;
-  height: 40px;
-  color: #d9d9d9;
-  stroke-width: 1.2;
-}
-.lens.live svg {
-  display: none;
-}
-[data-act='record'] {
-  color: var(--accent);
-  background: #eeeeee;
-}
 .history {
   height: 42dvh;
   overflow: auto;
@@ -1049,9 +968,6 @@ dialog .wrap:has([data-act^='report']) button {
   .foot button {
     padding: 11px 14px;
   }
-  .price {
-    font-size: 22px;
-  }
 }
 @media (max-width: 840px) {
   header > div {
@@ -1123,13 +1039,6 @@ dialog .wrap:has([data-act^='report']) button {
     box-shadow: 0 5px 12px #2a2a2a26;
   }
   .plus span,
-  .filter span {
-    position: absolute;
-    clip-path: inset(50%);
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-  }
   .listing::before {
     height: calc(184px + var(--top));
   }
@@ -1169,12 +1078,6 @@ dialog .wrap:has([data-act^='report']) button {
     font-size: 13px;
     min-height: 41px;
     white-space: nowrap;
-  }
-  .filter {
-    flex: none;
-    padding: 0;
-    width: 42px;
-    min-height: 42px;
   }
   .grid {
     grid-template-columns: 1fr;
@@ -1258,12 +1161,6 @@ dialog .wrap:has([data-act^='report']) button {
   .card,
   .panel {
     padding: 14px;
-  }
-  .price {
-    font-size: 19px;
-  }
-  .price small {
-    font-size: 11px;
   }
   .foot button {
     padding-inline: 12px;
@@ -1378,12 +1275,8 @@ legend small {
   max-height: 24vh;
 }
 @media (max-height: 780px) {
-  form[data-op='profile'],
   dialog .stack {
     gap: 11px;
-  }
-  .lens {
-    width: min(24dvh, 190px);
   }
   .welcome-logo {
     width: min(60%, 30svh, 220px);
@@ -1402,10 +1295,6 @@ legend small {
 }
 .review-actions button {
   width: 100%;
-}
-
-#profile-upload-status:empty {
-  display: none;
 }
 
 .header-tools {
@@ -2290,4 +2179,148 @@ dialog > .stack > .person > .portrait .avatar {
   background: #ffffff0d;
   color: #fff;
   border: 1px solid #ffffff47;
+}
+
+/* Search, profiles and partner offers */
+.search-bar {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  justify-content: space-between;
+  margin: 0 0 18px;
+}
+.search-bar button:first-child {
+  flex: 1;
+  justify-content: flex-start;
+  overflow-wrap: anywhere;
+  min-width: 0;
+  gap: 12px;
+}
+.search-bar small,
+.search-bar button:last-child {
+  flex: none;
+}
+.card .foot button {
+  flex: 1;
+  min-height: 46px;
+}
+.card .foot:empty {
+  display: none;
+}
+.picks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+.picks label {
+  cursor: pointer;
+  position: relative;
+}
+.picks input {
+  position: absolute;
+  opacity: 0;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  cursor: pointer;
+  margin: 0;
+}
+.picks span {
+  padding: 10px 13px;
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  font-weight: 400;
+  background: #fafafa;
+  font-size: 13px;
+}
+.picks input:checked + span {
+  background: var(--ink);
+  color: white;
+  border-color: var(--ink);
+}
+.picks input:focus-visible + span {
+  outline: 2px solid #888;
+  outline-offset: 2px;
+}
+form[data-op='register'] {
+  gap: 24px;
+}
+.quiz-summary {
+  display: grid;
+  gap: 12px;
+}
+.quiz-summary > div:not(.wrap) {
+  display: grid;
+  gap: 4px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+  font-size: 14px;
+}
+.next-note,
+.next-card {
+  padding: 17px;
+  border-radius: 20px;
+  background: #f6f6f6;
+  font-size: 14px;
+}
+.next-card ol {
+  padding-left: 20px;
+  margin: 0;
+  line-height: 1.55;
+}
+.next-card li + li {
+  margin-top: 10px;
+}
+.next-card a {
+  overflow-wrap: anywhere;
+}
+.real-photo {
+  display: block;
+  object-fit: cover;
+  background: #ededed;
+  border-radius: 50%;
+}
+.compare-photo .avatar,
+#photo-preview {
+  width: min(230px, 100%);
+  height: auto;
+  aspect-ratio: 1;
+  margin: auto;
+  border-radius: 20px;
+}
+.photo-pick {
+  padding: 16px;
+  background: #f6f6f6;
+  border-radius: 18px;
+}
+.photo-pick input {
+  font-size: 13px;
+}
+.invite-panel {
+  padding: clamp(20px, 5vw, 36px);
+  background: var(--sky);
+  color: #fff;
+  border-radius: 26px;
+}
+.invite-panel svg {
+  width: 26px;
+  height: 26px;
+}
+.invite-panel a.dark {
+  background: white;
+  color: var(--ink);
+}
+.invite-panel a svg {
+  width: 19px;
+  height: 19px;
+}
+.invite-panel .outline {
+  background: transparent;
+  color: #fff;
+  border-color: #ffffff60;
+}
+.invite-panel p,
+.invite-panel small {
+  color: #d5d5d5;
 }

@@ -38,6 +38,7 @@ for (const [u, sex] of [
   assert.equal(snapshot(s, u, true).me.draft.name, profile.name)
   assert.equal(snapshot(s, admin, true).admin.profiles.length, 0)
   assert(!active(u))
+  if (sex === 'w') u.photo = crypto.randomUUID()
   act(u, 'profile', { task: profile.task, consent: true })
   assert(!u.draft)
   assert(!active(u))
@@ -84,11 +85,9 @@ const post = {
   body: 'Парк',
   city: 'Дубай',
   country: 'ОАЭ',
-  amount: 200,
-  currency: 'USD',
   goals: ['Разовые встречи', 'Содержание'],
 }
-assert.throws(() => act(w, 'post', { ...post, amount: 0 }))
+assert.throws(() => act(w, 'post', { ...post, goals: [] }))
 act(w, 'post', post)
 const a = s.ads[0]
 assert.equal(snapshot(s, m, true).ads.length, 0)
@@ -154,7 +153,11 @@ const z = fresh(),
   girl = person(z, 'girl'),
   man = person(z, 'man')
 boss.role = 'owner'
-Object.assign(girl, { status: 'approved', sex: 'w' })
+Object.assign(girl, {
+  status: 'approved',
+  sex: 'w',
+  photo: crypto.randomUUID(),
+})
 Object.assign(man, { status: 'approved', sex: 'm', base: Date.now() + day })
 z.settings.m = [1, 3, 10, 30, 48]
 for (let i = 0; i < 2; i++) {

@@ -1,22 +1,27 @@
 import http from "node:http";
 import pg from "pg";
-import {
-  createHmac,
-  timingSafeEqual,
-  randomInt,
-  randomUUID,
-} from "node:crypto";
-import { readFileSync, mkdtempSync, writeFileSync, rmSync } from "node:fs";
-import { execFile } from "node:child_process";
-import { promisify } from "node:util";
+import { createHmac, timingSafeEqual, randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { normalizeMedia, savePhoto, dropPhoto } from "./media.mjs";
 import { fileURLToPath } from "node:url";
 import { storage } from "./store.mjs";
 import { verifyTelegramSignature } from "./telegram-auth.mjs";
 import { startBot, reminders, channelAccess } from "./bot.mjs";
-import { person, run, snapshot, rights, order, settle, refund, staffAccess, previewStaffFeed } from "./dist/core.js";
+import {
+  person,
+  run,
+  snapshot,
+  rights,
+  order,
+  settle,
+  refund,
+  staffAccess,
+  previewStaffFeed,
+} from "./dist/core.js";
 const { BOT_TOKEN, ADMIN_IDS, ORIGIN, DATABASE_URL, MERCHANT, PAY_KEY } =
   process.env;
-const paymentReady = process.env.CHECKOUT_ENABLED === "true" && Boolean(MERCHANT && PAY_KEY);
+const paymentReady =
+  process.env.CHECKOUT_ENABLED === "true" && Boolean(MERCHANT && PAY_KEY);
 const required = [
   ["BOT_TOKEN", Boolean(BOT_TOKEN)],
   ["ADMIN_IDS", /^\d+(,\d+)*$/.test(ADMIN_IDS || "")],
@@ -109,63 +114,13 @@ function owner(s, uid) {
   else if (u.role === "owner") u.role = "user";
   return u;
 }
-await tx((s) => ADMIN_IDS.split(",").forEach((uid) => owner(s, uid)));
-async function validateVideo(video) {
-  // MediaRecorder headers vary across WebViews. Never persist the supplied MIME type.
-  const header =
-    typeof video === "string" && /^data:[^\r\n]{0,512}?;base64,/i.exec(video);
-  check(header, "Не удалось прочитать запись. Запишите видео ещё раз");
-  const payload = video.slice(header[0].length);
-  check(!/[^a-zA-Z0-9+/=]/.test(payload), "Запись повреждена");
-  const bytes = Buffer.from(payload, "base64");
-  check(
-    bytes.length >= 12 && bytes.toString("base64") === payload,
-    "Запись повреждена",
-  );
-  const type =
-    bytes.readUInt32BE(0) === 0x1a45dfa3
-      ? "webm"
-      : bytes.toString("latin1", 4, 8) === "ftyp"
-        ? "mp4"
-        : null;
-  check(type, "Формат записи не поддерживается. Используйте MP4 или WebM");
-  const dir = mkdtempSync("/tmp/yc-");
-  try {
-    writeFileSync(dir + "/clip", bytes);
-    const { stdout } = await promisify(execFile)(
-      "ffprobe",
-      [
-        "-v",
-        "error",
-        "-protocol_whitelist",
-        "file",
-        "-format_whitelist",
-        "mov,matroska,webm",
-        "-select_streams",
-        "v:0",
-        "-show_entries",
-        "packet=pts_time",
-        "-of",
-        "csv=p=0",
-        dir + "/clip",
-      ],
-      { timeout: 8000 },
-    );
-    const frames = stdout
-      .trim()
-      .split("\n")
-      .map(parseFloat)
-      .filter(Number.isFinite);
-    const duration = Math.max(...frames) - Math.min(...frames);
-    check(
-      frames.length >= 20 && duration >= 4.3 && duration <= 6.5,
-      "Нужно пятисекундное видео",
-    );
-    return `data:video/${type};base64,${payload}`;
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
+await tx((s) => {
+  ADMIN_IDS.split(",").forEach((uid) => owner(s, uid));
+  for (const p of s.users) {
+    p.refCode ||= randomUUID();
+    delete p.illustratedDemo;
   }
-}
+});
 const locks = new Map();
 async function sync(o) {
   if (locks.has(o.id)) return locks.get(o.id);
@@ -201,8 +156,7 @@ async function sync(o) {
         Number(r.payment_amount) >= p.amount
       )
         settle(s, p);
-      else if (status === "refund_paid")
-        refund(s, p);
+      else if (status === "refund_paid") refund(s, p);
       else if (!p.paid)
         p.status = ["cancel", "fail", "system_fail"].includes(status)
           ? "closed"
@@ -223,8 +177,11 @@ async function handle(uid, x, web, username) {
       // Resolve ownership exactly as normal requests do, but don't update the stored account.
       const actor = saved && {
         ...saved,
-        role: ADMIN_IDS.split(",").includes(uid) ? "owner" :
-          saved.role === "owner" ? "user" : saved.role,
+        role: ADMIN_IDS.split(",").includes(uid)
+          ? "owner"
+          : saved.role === "owner"
+            ? "user"
+            : saved.role,
       };
       check(staffAccess(actor), "Нет доступа", 403);
       return { ads: previewStaffFeed(s, actor, x.sex) };
@@ -257,36 +214,97 @@ async function handle(uid, x, web, username) {
     check(web, "Недоступно", 403);
     const list = await tx((s) => {
       const u = owner(s, uid);
-      check(u.status === "approved" && !u.banned, "Оплата доступна после одобрения анкеты", 403);
-      return s.orders.filter((o) => o.uid === uid && o.invoice && ["pending", "hold"].includes(o.status) && Date.now() - (o.checked || 0) >= 15000).slice(0, 3);
+      check(
+        u.status === "approved" && !u.banned,
+        "Оплата доступна после одобрения анкеты",
+        403,
+      );
+      return s.orders
+        .filter(
+          (o) =>
+            o.uid === uid &&
+            o.invoice &&
+            ["pending", "hold"].includes(o.status) &&
+            Date.now() - (o.checked || 0) >= 15000,
+        )
+        .slice(0, 3);
     });
     for (const o of list) await sync(o);
     x = { op: "read" };
   }
-  if (x.op === "profile") {
-    await tx((s) =>
+  // Only private Telegram updates can submit a video for review.
+  check(
+    !["profile", "challenge", "saveDraft"].includes(x.op),
+    "Обновите приложение и заполните анкету заново",
+  );
+  let uploaded;
+  if (x.op === "uploadPhoto") {
+    await tx((s) => {
+      const u = owner(s, uid);
       check(
-        owner(s, uid).challenge?.token === x.token && !!x.token,
-        "Обновите задание",
-      ),
+        !u.banned &&
+          (staffAccess(u) || (u.sex === "m" && u.status === "approved")),
+        "Для смены фото пройдите проверку в боте",
+        403,
+      );
+    });
+    check(
+      typeof x.image === "string" &&
+        x.image.length < 3000000 &&
+        /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(x.image),
+      "Загрузите фотографию",
     );
-    x.video = await validateVideo(x.video);
+    uploaded = await normalizeMedia(
+      Buffer.from(x.image.split(",")[1], "base64"),
+    );
   }
   return tx(async (s, db) => {
     const u = owner(s, uid);
-    u.username = username || "";
+    if (username) u.username = username;
     check(!u.banned, "Доступ приостановлен", 403);
-    if (x.op === "challenge") {
-      check(u.draft && u.status !== "pending", "Сначала заполните анкету");
-      const task =
-        [
-          "Поверните голову вправо",
-          "Поверните голову влево",
-          "Поднимите два пальца рядом с лицом",
-          "Коснитесь подбородка",
-        ][randomInt(4)] + " и моргните";
-      u.challenge = { task, token: randomUUID(), at: Date.now() };
-      return u.challenge;
+    if (x.op === "photos") {
+      check(
+        Array.isArray(x.keys) &&
+          x.keys.length <= 12 &&
+          x.keys.every((k) => typeof k === "string" && k.length === 36),
+      );
+      const view = snapshot(s, u, web);
+      const keys = new Set([
+        u.photo,
+        ...view.ads.map((a) => a.author.photo),
+        ...view.threads.map((t) => t.peer.photo),
+      ]);
+      const people = s.users.filter(
+        (p) =>
+          p.photo &&
+          x.keys.includes(p.photo) &&
+          (keys.has(p.photo) ||
+            staffAccess(u) ||
+            (rights(u).review && p.status === "pending")),
+      );
+      if (!people.length) return {};
+      const rows = (
+        await db.query(
+          "SELECT id,image FROM portraits WHERE id=ANY($1::text[])",
+          [people.map((p) => p.id)],
+        )
+      ).rows;
+      return Object.fromEntries(
+        rows.map((row) => [
+          people.find((p) => p.id === row.id).photo,
+          row.image,
+        ]),
+      );
+    }
+    if (x.op === "uploadPhoto" || x.op === "removePhoto") {
+      check(
+        staffAccess(u) || (u.sex === "m" && u.status === "approved"),
+        "Для смены фото пройдите проверку в боте",
+        403,
+      );
+      if (uploaded) await savePhoto(db, u, uploaded);
+      else await dropPhoto(db, u);
+      x = { op: "read" };
     }
     if (x.op === "video") {
       const p = s.users.find((p) => p.id === x.id);
@@ -300,34 +318,41 @@ async function handle(uid, x, web, username) {
           .rows[0] || {}
       );
     }
-    if (x.op === "profile") {
-      const c = u.challenge;
-      check(
-        c &&
-          c.token === x.token &&
-          Date.now() - c.at >= 4500 &&
-          Date.now() - c.at < 300000,
-        "Запишите новое видео",
-      );
-      x.task = c.task;
-      delete u.challenge;
-      await db.query(
-        "INSERT INTO recordings VALUES($1,$2) ON CONFLICT(id) DO UPDATE SET video=excluded.video",
-        [u.id, x.video],
-      );
-    }
     if (x.op === "verify" && x.accept === true) {
       const p = s.users.find((p) => p.id === x.id);
       check(
-        rights(u).review && p && p !== u && p.status === "pending" &&
+        rights(u).review &&
+          p &&
+          p !== u &&
+          p.status === "pending" &&
           p.revision === x.revision,
         "Заявка недоступна или уже обработана",
         403,
       );
-      const result = await db.query("SELECT 1 FROM recordings WHERE id=$1", [p.id]);
-      check(result.rows.length === 1, "Видео не найдено. Попросите записать его заново.");
+      check(
+        p.sex === "w" && p.photo,
+        "Нужны фото и кружок в боте. Отклоните старую заявку и попросите пройти регистрацию заново.",
+      );
+      const result = await db.query(
+        "SELECT 1 FROM recordings JOIN portraits USING (id) WHERE id=$1",
+        [p.id],
+      );
+      check(
+        result.rows.length === 1,
+        "Видео не найдено. Попросите записать его заново.",
+      );
     }
+    const target = x.op === "delete" ? u : s.users.find((p) => p.id === x.id);
+    const replaceLegacy =
+      x.op === "register" && u.status === "pending" && !u.photo;
     run(s, u, x, web);
+    if (replaceLegacy)
+      await db.query("DELETE FROM recordings WHERE id=$1", [u.id]);
+    if (
+      target &&
+      (["erase", "delete"].includes(x.op) || (x.op === "verify" && !x.accept))
+    )
+      await dropPhoto(db, target);
     if (["verify", "erase", "recheck", "delete"].includes(x.op))
       await db.query("DELETE FROM recordings WHERE id=$1", [
         x.op === "delete" ? u.id : x.id,
@@ -406,8 +431,12 @@ http
             html
               .replace(
                 'data-mode="demo"',
-                'data-mode="' + (path === "/mini" ? "mini" : "web") + '"' +
-                  (path === "/subscribe" && !process.env.TG_CLIENT_SECRET ? ' data-web-login="off"' : ''),
+                'data-mode="' +
+                  (path === "/mini" ? "mini" : "web") +
+                  '"' +
+                  (path === "/subscribe" && !process.env.TG_CLIENT_SECRET
+                    ? ' data-web-login="off"'
+                    : ""),
               )
               .replace(
                 "<!--telegram-->",
@@ -436,13 +465,21 @@ http
       if (web && x.op === "logout") return logout(req, res);
       res.setHeader("Content-Type", "application/json");
       if (!web) {
-        const state = await channelAccess(u.id, ["activity", "seen"].includes(x.op));
+        const state = await channelAccess(
+          u.id,
+          ["activity", "seen", "photos"].includes(x.op),
+        );
         if (state !== "member") {
           res.statusCode = state === "required" ? 403 : 503;
-          return res.end(JSON.stringify({
-            channel: state,
-            error: state === "required" ? "Подпишитесь на канал YouChoose" : "Проверка подписки временно недоступна",
-          }));
+          return res.end(
+            JSON.stringify({
+              channel: state,
+              error:
+                state === "required"
+                  ? "Подпишитесь на канал YouChoose"
+                  : "Проверка подписки временно недоступна",
+            }),
+          );
         }
       }
       res.end(JSON.stringify(await handle(String(u.id), x, web, u.username)));
@@ -466,7 +503,9 @@ setInterval(async () => {
       reminders(s);
       return s.orders.filter(
         (o) =>
-          MERCHANT && PAY_KEY && o.amount &&
+          MERCHANT &&
+          PAY_KEY &&
+          o.amount &&
           (["new", "pending", "hold"].includes(o.status) ||
             (o.status === "paid" && Date.now() - o.checked > 3600000)),
       );

@@ -8,6 +8,10 @@ export async function storage(client) {
     await client.query(
       "CREATE TABLE IF NOT EXISTS recordings(id text PRIMARY KEY,video text NOT NULL)",
     );
+    await client.query(
+      "CREATE TABLE IF NOT EXISTS portraits(id text PRIMARY KEY,image text NOT NULL)",
+    );
+    await client.query("ALTER TABLE portraits ENABLE ROW LEVEL SECURITY");
     await client.query("ALTER TABLE platform ENABLE ROW LEVEL SECURITY");
     await client.query("ALTER TABLE recordings ENABLE ROW LEVEL SECURITY");
     await client.query(

@@ -1,6 +1,11 @@
+import { randomInt, randomUUID } from 'node:crypto'
+import { normalizeMedia, savePhoto } from './media.mjs'
 import { readFileSync } from 'node:fs'
 import {
   person,
+  run,
+  check,
+  attachReferral,
   active,
   notify,
   day,
@@ -109,6 +114,109 @@ function invite(uid, state) {
   })
 }
 
+async function telegramFile(file, limit) {
+  check(
+    file?.file_id && (!file.file_size || file.file_size <= limit),
+    'Слишком большой файл',
+  )
+  const result = await api('getFile', { file_id: file.file_id }, 10000)
+  check(
+    /^[\w/-]+\.[a-z0-9]+$/i.test(result.file_path) &&
+      (!result.file_size || result.file_size <= limit),
+  )
+  const response = await fetch(
+    'https://api.telegram.org/file/bot' +
+      process.env.BOT_TOKEN +
+      '/' +
+      result.file_path,
+    { signal: AbortSignal.timeout(15000), redirect: 'error' },
+  )
+  check(response.ok && +response.headers.get('content-length') <= limit)
+  const chunks = []
+  let total = 0
+  for await (const part of response.body) {
+    total += part.length
+    check(total <= limit)
+    chunks.push(part)
+  }
+  return Buffer.concat(chunks)
+}
+const photoPrompt =
+  'Пришлите одно своё фото как фотографию, без пересылки. После одобрения оно станет аватаром и будет видно участникам. Затем я пришлю задание для видеокружка.'
+const validDraft = (u) =>
+  u &&
+  !u.banned &&
+  u.status !== 'pending' &&
+  u.draft?.sex === 'w' &&
+  u.draft.ticket &&
+  u.draft.answers
+async function reviewMedia(tx, uid, m) {
+  const prior = await tx((s) => s.users.find((p) => p.uid === uid))
+  if (!validDraft(prior))
+    return prior?.status === 'pending'
+      ? 'Анкета уже у модератора.'
+      : 'Сначала заполните анкету и тест в приложении.'
+  if (m.forward_origin || m.forward_date || m.via_bot || m.media_group_id)
+    return 'Отправьте одно собственное фото или новый кружок без пересылки.'
+  const photo = m.photo?.at(-1)
+  if (photo) {
+    if (photo.file_size > 4000000 || Math.min(photo.width, photo.height) < 200)
+      return 'Пришлите чёткое фото от 200 пикселей по короткой стороне, до 4 МБ.'
+    const task = [
+      'Поверните голову вправо и моргните',
+      'Поднимите два пальца рядом с лицом',
+      'Коснитесь подбородка и улыбнитесь',
+      'Поверните голову влево и улыбнитесь',
+    ][randomInt(4)]
+    await tx((s) => {
+      const u = s.users.find((p) => p.uid === uid)
+      check(validDraft(u) && u.draft.ticket === prior.draft.ticket)
+      u.challenge = {
+        task,
+        at: Date.now(),
+        photo: { file_id: photo.file_id, file_size: photo.file_size },
+        token: randomUUID(),
+        messageId: m.message_id,
+      }
+    })
+    return (
+      'Фото получено. Запишите в этом чате кружок на 5 секунд.\n\n' +
+      task +
+      '.\n\nЗадание действует 10 минут. Модератор увидит запись без звука.'
+    )
+  }
+  const c = prior.challenge
+  if (!c?.photo || Date.now() - c.at > 600000) return photoPrompt
+  if (
+    !Number.isInteger(m.video_note?.duration) ||
+    m.video_note.duration < 4 ||
+    m.video_note.duration > 10 ||
+    m.message_id <= c.messageId ||
+    m.date * 1000 < c.at - 1000
+  )
+    return 'Нужен новый видеокружок на 4–10 секунд. ' + c.task + '.'
+  const image = await normalizeMedia(await telegramFile(c.photo, 4000000))
+  const video = await normalizeMedia(
+    await telegramFile(m.video_note, 9000000),
+    true,
+  )
+  await tx(async (s, db) => {
+    const u = s.users.find((p) => p.uid === uid)
+    check(
+      validDraft(u) &&
+        u.challenge?.token === c.token &&
+        Date.now() - c.at < 600000,
+    )
+    await savePhoto(db, u, image)
+    await db.query(
+      'INSERT INTO recordings VALUES($1,$2) ON CONFLICT(id) DO UPDATE SET video=excluded.video',
+      [u.id, video],
+    )
+    run(s, u, { op: 'profile', consent: true, task: c.task })
+  })
+  return 'Фото и кружок получены. Анкета отправлена на ручную проверку. Статус можно посмотреть в приложении.'
+}
+
 export async function handleUpdate(update, tx) {
   const change = update.chat_member || update.my_chat_member
   if (change) {
@@ -129,9 +237,10 @@ export async function handleUpdate(update, tx) {
   const m = callback ? callback.message : update.message
   const from = callback ? callback.from : m?.from
   if (m?.chat?.type !== 'private' || !from?.id || from.id !== m.chat.id) return
-  if (callback ? callback.data !== retryAction : !m.text) return
+  const media = !callback && (m.photo || m.video_note || m.video || m.document)
+  if (callback ? callback.data !== retryAction : !m.text && !media) return
   const uid = String(from.id)
-  const text = callback ? '/start' : m.text
+  const text = callback ? '/start' : m.text || ''
   const cmd = text.split(/[ @]/)[0]
   if (cmd === '/off') {
     return api('sendMessage', {
@@ -139,6 +248,8 @@ export async function handleUpdate(update, tx) {
       text: await tx((s) => command(s, uid, text)),
     })
   }
+  if (cmd === '/start' && text.includes(' ref_'))
+    await tx((s) => attachReferral(s, uid, text))
   const state = await channelAccess(uid)
   if (callback) {
     const notice =
@@ -159,6 +270,43 @@ export async function handleUpdate(update, tx) {
     if (state !== 'member') return
   }
   if (state !== 'member') return invite(uid, state)
+  if (media) {
+    const reply = await reviewMedia(tx, uid, m).catch(
+      () =>
+        'Не удалось обработать файл. Отправьте своё фото и запишите новый кружок по заданию.',
+    )
+    return deliver({ uid, text: reply })
+  }
+  if (cmd === '/start' || cmd === '/status') {
+    const next = await tx((s) => {
+      const u = s.users.find((p) => p.uid === uid)
+      if (!u || u.banned) return
+      if (validDraft(u))
+        return {
+          text:
+            u.challenge?.photo && Date.now() - u.challenge.at < 600000
+              ? 'Запишите кружок на 5 секунд. ' +
+                u.challenge.task +
+                '. Для замены аватара отправьте новое фото.'
+              : photoPrompt,
+        }
+      if (u.sex === 'm' && u.status === 'approved' && !active(u))
+        return {
+          text: s.manager
+            ? 'Для оформления подписки напишите менеджеру @' +
+              s.manager +
+              '. Ваш Telegram ID — ' +
+              uid +
+              '.'
+            : u.managerRequest
+              ? 'Запрос принят. Ответ менеджера придёт в этот чат.'
+              : 'Откройте приложение и запросите связь с менеджером для оформления подписки.',
+          link: s.manager ? 'https://t.me/' + s.manager : undefined,
+          label: 'Написать менеджеру',
+        }
+    })
+    if (next) return deliver({ uid, ...next })
+  }
   await deliver({
     uid,
     welcome: cmd === '/start',
@@ -172,6 +320,8 @@ export function command(s, uid, text) {
   if (cmd === '/start') return welcome
   if (cmd === '/id') return 'Telegram ID · ' + uid
   if (cmd === '/off') {
+    delete u.managerRequest
+    delete u.managerReply
     u.alerts = u.promo = false
     return 'Все уведомления отключены.'
   }
@@ -185,13 +335,13 @@ export function command(s, uid, text) {
   }
   if (cmd === '/status')
     return u.draft
-      ? 'Анкета сохранена. Откройте профиль и завершите видеопроверку.'
+      ? 'Анкета сохранена. Откройте приложение, чтобы продолжить.'
       : active(u)
         ? 'Доступ активен.'
         : u.status === 'pending'
           ? 'Анкета на проверке.'
           : 'Проверьте статус в профиле.'
-  return 'YouChoose · 18+\n\nРазмещайте объявления и знакомьтесь по всему миру. Отклик сразу открывает личный чат. Заполните анкету, затем пройдите видеопроверку.\n\n/on — уведомления об откликах и проверке\n/news — получать новости и акции\n/off — отключить всё'
+  return 'YouChoose · 18+\n\nРазмещайте объявления и знакомьтесь по всему миру. Отклик сразу открывает личный чат. Заполните анкету и пройдите короткий тест.\n\n/on — уведомления об откликах и проверке\n/news — получать новости и акции\n/off — отключить всё'
 }
 export function welcomeMessage(uid) {
   const form = new FormData()

@@ -9,6 +9,10 @@ import {
 } from './avatar.js'
 import {
   fresh,
+  interests,
+  questions,
+  botName,
+  searchAds,
   miniInitData,
   person,
   run,
@@ -41,6 +45,7 @@ try {
 const labelsEN = new Map(
   Object.entries({
     Объявления: 'Listings',
+    Партнёры: 'Partners',
     Рассылки: 'Broadcasts',
     Обзор: 'Overview',
     Проверки: 'Reviews',
@@ -175,7 +180,8 @@ const icons = {
   camera:
     'M4 6h3l2-3h6l2 3h3a2 2 0 012 2v10a2 2 0 01-2 2H4a2 2 0 01-2-2V8a2 2 0 012-2M16 13a4 4 0 11-8 0 4 4 0 118 0',
   plane: 'M21 3 2 11l8 3 3 7 8-18ZM10 14 21 3',
-  save: 'M6 3h12v18l-6-4-6 4z',
+  partners:
+    'M14 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0M2 21a8 8 0 0 1 16 0M17 4a4 4 0 0 1 0 8M18 14q4 2 4 7',
   add: 'M12 4v16M4 12h16',
   chat: 'M21 11a9 9 0 0 1-13 8L3 21l1.5-5A9 9 0 1 1 21 11Z',
   edit: 'M13 6l5 5M4 20l5-1L20 8l-4-4L5 15z',
@@ -317,12 +323,6 @@ const sexes = {
       return tr('Возврат', 'Refunded')
     },
   }
-const currencies = Object.fromEntries(
-  ['USD', 'EUR', 'RUB', 'AED', ...Intl.supportedValuesOf('currency')].map(
-    (c) => [c, c],
-  ),
-)
-
 const feedHeart =
   '<img class="heart feed-heart" src="/feed-heart.webp" width="432" height="432" alt="" aria-hidden="true" decoding="async">'
 const logo = '<img class="logo" src="/youchoose.jpg" alt="YouChoose">'
@@ -546,6 +546,14 @@ function drawAvatarEditor({ resetScroll = false } = {}) {
 }
 
 function avatar(p) {
+  if (p?.photo)
+    return (
+      '<img class="avatar real-photo" alt="" data-photo="' +
+      e(p.photo) +
+      '"' +
+      (photos.has(p.photo) ? ' src="' + photos.get(p.photo) + '"' : '') +
+      '>'
+    )
   const person = p?.sex ? p : p?.draft
   const saved = avatarRecipe(p?.avatar, person?.sex)
   if (saved) return portrait(saved, person?.sex)
@@ -571,9 +579,6 @@ let S,
   filter = {},
   goal = '',
   thread = '',
-  stream,
-  clip,
-  challenge,
   notice,
   lookup = '',
   period = 30,
@@ -635,6 +640,7 @@ function seed() {
       )[i],
       age: 24 + ((i * 3) % 14),
       sex: i < 6 ? 'w' : 'm',
+      illustratedDemo: true,
       avatar: portraitLooks(i < 6 ? 'w' : 'm')[j].recipe,
       city,
       country,
@@ -651,8 +657,6 @@ function seed() {
       body: bios[j].replace('Открыта', i < 6 ? 'Открыта' : 'Открыт'),
       city,
       country,
-      amount: [30000, 3000, 25000, 1800, 500, 2000][j],
-      currency: ['RUB', 'USD', 'RUB', 'EUR', 'USD', 'EUR'][j],
       goals: j === 2 ? formats : [formats[j % 2]],
     })
     Object.assign(S.ads.at(-1), {
@@ -663,6 +667,7 @@ function seed() {
   const p = person(S, '555')
   Object.assign(p, {
     name: 'Вера',
+    illustratedDemo: true,
     age: 26,
     sex: 'w',
     city: 'Казань',
@@ -688,14 +693,7 @@ function toast(text) {
   clearTimeout(notice)
   notice = setTimeout(() => (o.hidden = true), 4000)
 }
-function stop() {
-  stream?.getTracks().forEach((t) => t.stop())
-  stream = null
-}
 function close() {
-  stop()
-  clip = null
-  challenge = null
   thread = ''
   document.body.append($('output'))
   D.close()
@@ -768,14 +766,15 @@ async function request(x) {
   if (demo) {
     if (x.op === 'previewStaffFeed')
       return { ads: previewStaffFeed(S, U, x.sex) }
-    if (x.op === 'challenge')
-      return {
-        task: tr(
-          'Поверните голову вправо и моргните',
-          'Turn your head right and blink',
-        ),
-        token: 'demo',
-      }
+    if (x.op === 'uploadPhoto') {
+      U.photo = crypto.randomUUID()
+      photos.set(U.photo, x.image)
+      return snapshot(S, U, web)
+    }
+    if (x.op === 'removePhoto') {
+      delete U.photo
+      return snapshot(S, U, web)
+    }
     if (x.op === 'invoice') settle(S, order(S, U, x))
     else run(S, U, x, web)
     if (x.op === 'delete') {
@@ -905,7 +904,7 @@ function author(p, showPremium = true) {
     e(p.name) +
     ', ' +
     p.age +
-    (p.profileVerified === false ||
+    (p.profileVerified !== true ||
     (p.status && p.status !== 'approved') ||
     p.task
       ? ''
@@ -926,12 +925,6 @@ function author(p, showPremium = true) {
     '</small></div></div>'
   )
 }
-const price = (a) =>
-  '<div class="price">' +
-  money(a.amount) +
-  ' <small>' +
-  e(a.currency) +
-  '</small></div>'
 const ago = (t) => {
   let m = Math.max(0, Math.floor((Date.now() - t) / 60000))
   return m < 1
@@ -942,18 +935,6 @@ const ago = (t) => {
         ? Math.floor(m / 60) + tr(' ч назад', ' h ago')
         : date(t)
 }
-const save = (a) =>
-  b(
-    ic('save') +
-      '<span class="sr">' +
-      (V.me.saved.includes(a.id)
-        ? tr('Убрать из избранного', 'Remove from saved')
-        : tr('В избранное', 'Save')) +
-      '</span>',
-    'save',
-    a.id,
-    'round ' + (V.me.saved.includes(a.id) ? 'saved' : ''),
-  )
 const existing = (a) =>
   V.threads.find((t) => t.ad === a.id && t.from === V.me.id)
 const respond = (a) =>
@@ -970,15 +951,10 @@ function card(a, readOnly = false) {
     (premium ? ' card-premium' : '') +
     '"><div class="bar">' +
     (mock
-      ? b(byline, 'staffDemoListing', a.id, 'plain') +
-        '<button type="button" class="round demo-card-disabled" disabled aria-label="' +
-        tr('Избранное недоступно в демо', 'Saving is disabled in this demo') +
-        '">' +
-        ic('save') +
-        '</button>'
+      ? b(byline, 'staffDemoListing', a.id, 'plain')
       : preview
         ? byline
-        : b(byline, 'person', a.id, 'plain') + save(a)) +
+        : b(byline, 'person', a.id, 'plain')) +
     '</div>' +
     '<div class="formats">' +
     (premium
@@ -1005,7 +981,6 @@ function card(a, readOnly = false) {
     ago(a.bump) +
     (a.city !== a.author.city ? ' · ' + locationText(a) : '') +
     '</small><div class="bar foot">' +
-    price(a) +
     (mock
       ? '<button type="button" class="dark demo-card-disabled" disabled>' +
         tr('Откликнуться', 'Reply') +
@@ -1195,36 +1170,22 @@ function feed() {
       ) +
       '</div>'
     )
-  const list = (demoOverlay ? demoCards(V.me.sex) : V.ads).filter(
-    (a) =>
-      a.owner !== V.me.id &&
-      (page !== 'saved' || V.me.saved.includes(a.id)) &&
-      (!goal || a.goals.includes(goal)) &&
-      ['country', 'city'].every(
-        (k) =>
-          !filter[k] || a[k].toLowerCase().includes(filter[k].toLowerCase()),
-      ) &&
-      (!filter.currency || a.currency === filter.currency) &&
-      a.amount >= (+filter.low || 0) &&
-      a.amount <= (+filter.high || Infinity) &&
-      a.author.age >= (+filter.min || 18) &&
-      a.author.age <= (+filter.max || 110) &&
-      (!filter.online || a.author.online) &&
-      (!filter.days || a.bump > Date.now() - filter.days * day),
+  const list = searchAds(
+    demoOverlay ? demoCards(V.me.sex) : V.ads,
+    V.me.id,
+    goal,
+    filter,
   )
+  const count = Object.values(filter).filter(Boolean).length
   return (
     '<div class="mast"><div><div class="eyebrow">' +
-    ic(page === 'saved' ? 'save' : 'globe') +
-    (page === 'saved'
-      ? tr('Ваша коллекция', 'Your collection')
-      : e(
-          [filter.city, filter.country].filter(Boolean).join(', ') ||
-            tr('Весь мир', 'Worldwide'),
-        )) +
+    ic('globe') +
+    e(
+      [filter.city, filter.country].filter(Boolean).join(', ') ||
+        tr('Весь мир', 'Worldwide'),
+    ) +
     '</div><h1>' +
-    (page === 'saved'
-      ? tr('Избранное', 'Saved')
-      : tr('Объявления', 'Listings')) +
+    tr('Объявления', 'Listings') +
     '</h1></div>' +
     feedHeart +
     '</div>' +
@@ -1259,15 +1220,18 @@ function feed() {
         ),
       )
       .join('') +
-    '</div>' +
+    '</div></div><div class="search-bar">' +
     b(
       ic('filter') +
-        tr('<span>Фильтры</span>', '<span>Filters</span>') +
-        (Object.values(filter).some(Boolean) ? ' •' : ''),
+        e(filter.q || tr('Поиск и фильтры', 'Search and filters')) +
+        (count ? ' · ' + count : ''),
       'filters',
       '',
-      'outline filter',
+      'outline',
     ) +
+    (count || goal
+      ? b(tr('Сбросить', 'Reset'), 'reset', '', 'plain')
+      : '<small>' + tr('Найдено · ', 'Results · ') + list.length + '</small>') +
     '</div><div class="grid">' +
     (list.map((ad) => card(ad, demoOverlay ? 'demo' : false)).join('') ||
       (goal || Object.values(filter).some(Boolean)
@@ -1278,27 +1242,14 @@ function feed() {
             ),
             'filter',
           ) + b(tr('Сбросить фильтры', 'Clear filters'), 'reset')
-        : page === 'saved'
-          ? empty(
-              tr(
-                'Нажмите на закладку в объявлении, чтобы сохранить его здесь.',
-                'Bookmark a listing to save it here.',
-              ),
-              'save',
-            )
-          : empty(
-              tr(
-                'Здесь пока нет объявлений. Создайте первое.',
-                'No listings yet. Create the first one.',
-              ),
-              'feed',
-            ) +
-            b(
-              tr('Создать объявление', 'Create listing'),
-              'post',
-              '',
-              'dark',
-            ))) +
+        : empty(
+            tr(
+              'Здесь пока нет объявлений. Создайте первое.',
+              'No listings yet. Create the first one.',
+            ),
+            'feed',
+          ) +
+          b(tr('Создать объявление', 'Create listing'), 'post', '', 'dark'))) +
     '</div>'
   )
 }
@@ -1310,10 +1261,11 @@ function render() {
     !V.access &&
     (page !== 'admin' || u.role === 'user') &&
     !u.name &&
+    !u.draft &&
     u.status === 'new'
   document.body.className = entry
     ? 'entry'
-    : V.access && ['feed', 'saved'].includes(page)
+    : V.access && page === 'feed'
       ? 'listing'
       : ''
   H.innerHTML =
@@ -1323,13 +1275,13 @@ function render() {
       ? '<nav>' +
         [
           ['feed', tr('Лента', 'Feed')],
-          ['save', tr('Избранное', 'Saved')],
+          ['partners', tr('Партнёры', 'Partners')],
           ['add', tr('Создать', 'Create')],
           ['chat', tr('Чаты', 'Chats') + (n ? ' · ' + n : '')],
           ['me', tr('Профиль', 'Profile')],
         ]
           .map(([k, l], i) => {
-            const dest = ['feed', 'saved', 'post', 'chats', 'me'][i]
+            const dest = ['feed', 'partners', 'post', 'chats', 'me'][i]
             return b(
               ic(k) + '<span>' + l + '</span>',
               i === 2 ? 'post' : 'go',
@@ -1382,40 +1334,18 @@ function render() {
       '</div>'
   } else if (entry) {
     M.innerHTML = welcome(
-      u.draft
-        ? tr(
-            'Анкета сохранена. Осталось записать короткое видео для модератора.',
-            'Profile saved. Record a short video for the moderator.',
-          )
-        : tr(
-            'Размещайте объявления и знакомьтесь по всему миру.',
-            'Post listings and meet people around the world.',
-          ),
-      u.draft
-        ? b(
-            tr('Продолжить верификацию', 'Continue verification') + ic('arrow'),
-            'verification',
-          ) +
-            b(tr('Изменить анкету', 'Edit profile'), 'profile', '', 'link') +
-            b(
-              tr('Настроить аватар', 'Customize avatar'),
-              'editAvatar',
-              '',
-              'link',
-            )
-        : b(tr('Создать анкету', 'Create profile') + ic('arrow'), 'profile'),
+      tr(
+        'Размещайте объявления и знакомьтесь по всему миру.',
+        'Post listings and meet people around the world.',
+      ),
+      b(tr('Создать анкету', 'Create profile') + ic('arrow'), 'profile'),
       '<small>' +
         ic('shield') +
         ' ' +
-        (u.draft
-          ? tr(
-              'Видео увидит только модератор',
-              'Only moderators can see the video',
-            )
-          : tr(
-              'Видеопроверка после заполнения анкеты',
-              'Complete your profile before recording a video',
-            )) +
+        tr(
+          'Короткий тест при регистрации · 18+',
+          'Quick registration quiz · 18+',
+        ) +
         '</small>' +
         (u.role !== 'user'
           ? b(tr('Панель управления', 'Admin panel'), 'go', 'admin', 'link')
@@ -1427,6 +1357,7 @@ function render() {
   } else if (page === 'staffPreview' && V.staffAccess)
     M.innerHTML = staffPreview()
   else if (page === 'me' || !V.access) M.innerHTML = profile()
+  else if (page === 'partners') M.innerHTML = partnersPage()
   else if (page === 'chats')
     M.innerHTML =
       tr(
@@ -1470,14 +1401,16 @@ const profileAvatarButton = () =>
       '<span><strong>' +
       tr('Изменить аватар', 'Edit avatar') +
       '</strong><small>' +
-      tr(
-        'Готовые образы и свои настройки',
-        'Choose a look or create your own',
-      ) +
+      (V.me.sex === 'w' && !V.staffAccess
+        ? tr('Сменить фото через бота', 'Change photo via bot')
+        : tr(
+            'Своя фотография или готовый образ',
+            'Use your photo or design an avatar',
+          )) +
       '</small></span><span class="profile-avatar-edit-arrow">' +
       ic('arrow') +
       '</span>',
-    'editAvatar',
+    'avatarMenu',
     '',
     'profile-avatar-edit',
   )
@@ -1514,72 +1447,26 @@ function profile() {
     (V.staffAccess
       ? staffIntro
       : panel(
-          (u.name
-            ? author(u) + profileAvatarButton() + '<p>' + e(u.bio) + '</p>'
-            : tr(
-                '<h2>Добро пожаловать в YouChoose</h2>',
-                '<h2>Welcome to YouChoose</h2>',
-              )) +
-            (!u.name && u.draft ? profileAvatarButton() : '') +
-            '<div class="state">' +
-            ic(
-              u.draft ? 'camera' : u.status === 'pending' ? 'clock' : 'shield',
-            ) +
-            '<span>' +
-            e(
-              u.draft
-                ? tr(
-                    'Анкета сохранена. Для отправки модератору пройдите видеопроверку.',
-                    'Profile saved. Record a video to submit it for review.',
-                  )
-                : {
-                    new: tr(
-                      'Для входа заполните анкету и запишите пятисекундный видеокружок. Только для совершеннолетних.',
-                      'Complete your profile and record a five-second video to get started. Adults only.',
-                    ),
-                    pending: tr(
-                      u.sex === 'm'
-                        ? 'Анкета на проверке. Оплата на сайте станет доступна после одобрения.'
-                        : 'Анкета на проверке.',
-                      u.sex === 'm'
-                        ? 'Profile under review. Website checkout unlocks after approval.'
-                        : 'Your profile is under review.',
-                    ),
-                    rejected: tr(u.reason),
-                    approved: V.access
-                      ? tr('Анкета подтверждена', 'Profile verified')
-                      : tr(
-                          V.paymentReviewPending
-                            ? 'Платёж или заявка на доступ ждёт проверки администратора.'
-                            : 'Анкета подтверждена. Чтобы открыть ленту, оформите основной доступ на сайте YouChoose.',
-                          V.paymentReviewPending
-                            ? 'An administrator is reviewing your payment or access request.'
-                            : 'Profile approved. Activate basic access on the YouChoose website to open the feed.',
-                        ),
-                  }[u.status],
-            ) +
-            '</span></div>' +
-            (u.draft
-              ? b(
-                  tr('Продолжить верификацию', 'Continue verification'),
-                  'verification',
-                  '',
-                  'dark',
-                )
+          (u.name || u.draft ? author(u.name ? u : u.draft) : '') +
+            profileSteps(u) +
+            (u.name && u.status !== 'pending' && !u.draft
+              ? profileAvatarButton() +
+                '<p>' +
+                e(u.bio) +
+                '</p>' +
+                answersView(u)
               : '') +
-            (u.status !== 'pending'
+            (u.status !== 'pending' || u.legacyPending
               ? b(
                   u.name || u.draft
                     ? tr('Изменить анкету', 'Edit profile')
                     : tr('Создать анкету', 'Create profile'),
                   'profile',
                   '',
-                  u.draft || (!V.access && u.status === 'approved')
-                    ? ''
-                    : 'dark',
+                  u.draft || (u.sex === 'm' && !V.access) ? 'outline' : 'dark',
                 )
-              : b(tr('Обновить статус', 'Refresh status'), 'refresh')) +
-            (u.status === 'approved'
+              : '') +
+            (u.status === 'approved' && !u.needsPhoto
               ? tr(
                   '<div class="membership"><div>Основной доступ<strong>',
                   '<div class="membership"><div>Basic access<strong>',
@@ -1596,7 +1483,7 @@ function profile() {
                   ? date(u.premium)
                   : tr('Не подключён', 'Not active')) +
                 '</strong></div></div>' +
-                (web
+                (web && u.sex !== 'm'
                   ? demo
                     ? b(
                         tr('Тарифы и оплата', 'Plans and payments'),
@@ -1619,6 +1506,7 @@ function profile() {
               ? b(tr('Панель управления', 'Admin panel'), 'go', 'admin')
               : ''),
         )) +
+    (u.sex === 'm' && V.access && !V.staffAccess ? managerCard(u) : '') +
     (V.access
       ? panel(
           tr(
@@ -1755,21 +1643,6 @@ function post(a = {}) {
           .map((g) => tick('goals', tr(g), a.goals?.includes(g), g))
           .join('') +
         '</fieldset>' +
-        pair(
-          inp(
-            'amount',
-            tr('Бюджет', 'Budget'),
-            a.amount,
-            'number',
-            'required min="1"',
-          ),
-          sel(
-            'currency',
-            tr('Валюта', 'Currency'),
-            currencies,
-            a.currency || 'USD',
-          ),
-        ) +
         tr('<small>Публикация на ', '<small>Listed for ') +
         V.limits[3] +
         tr(
@@ -1796,6 +1669,8 @@ function paymentLabel(o) {
 function billingView() {
   const z = V.billing,
     u = V.me
+  if (u.sex === 'm' && !V.staffAccess && u.status === 'approved')
+    return managerCard(u)
   if (!z || u.status !== 'approved' || V.staffAccess)
     return panel(
       '<p>' +
@@ -1888,116 +1763,515 @@ function billing() {
   modal(tr('Подписки', 'Subscriptions'), billingView())
 }
 
-async function record() {
-  stop()
-  clip = null
-  const video = $('video'),
-    button = $('[data-act=record]'),
-    status = $('#camera')
-  button.disabled = true
-  $('#submitProfile').disabled = true
-  const feedback = $('#profile-upload-status')
-  feedback.textContent = ''
-  try {
-    const task = await request({ op: 'challenge' })
-    if (!video.isConnected) return
-    challenge = task
-    const input = await navigator.mediaDevices.getUserMedia({
-      video: {
-        facingMode: 'user',
-        width: { ideal: 480 },
-        height: { ideal: 480 },
-      },
-      audio: false,
-    })
-    if (!video.isConnected) {
-      input.getTracks().forEach((t) => t.stop())
-      return
-    }
-    stream = input
-    video.parentElement.classList.add('live')
-    video.srcObject = input
-    video.controls = false
-    await video.play()
-    if (!video.isConnected) return
-    const recorder = new MediaRecorder(input, { videoBitsPerSecond: 800000 }),
-      chunks = []
-    recorder.ondataavailable = (ev) => chunks.push(ev.data)
-    status.textContent =
-      tr(challenge.task) + tr(' · Приготовьтесь', ' · Get ready')
-    await new Promise((r) => setTimeout(r, 2200))
-    if (!video.isConnected) return
-    recorder.start()
-    let start = Date.now()
-    video.parentElement.classList.add('recording')
-    const counter = setInterval(
-      () =>
-        (status.textContent =
-          tr(challenge.task) +
-          ' · ' +
-          Math.max(1, 5 - Math.floor((Date.now() - start) / 1000)) +
-          tr(' с', ' s')),
-      150,
-    )
-    await new Promise((r) => setTimeout(r, 5000))
-    clearInterval(counter)
-    video.parentElement.classList.remove('recording')
-    if (!video.isConnected) return
-    await new Promise((resolve) => {
-      recorder.onstop = resolve
-      recorder.stop()
-    })
-    if (!video.isConnected) return
-    stop()
-    video.srcObject = null
-    const recording = new Blob(chunks)
-    check(
-      recording.size >= 12,
-      'Камера не сохранила видео. Попробуйте записать ещё раз.',
-    )
-    const prefix = new DataView(await recording.slice(0, 8).arrayBuffer())
-    const type = prefix.getUint32(0) === 0x1a45dfa3 ? 'video/webm' : 'video/mp4'
-    const reader = new FileReader()
-    await new Promise((resolve, reject) => {
-      reader.onload = resolve
-      reader.onerror = reject
-      reader.readAsDataURL(recording.slice(0, recording.size, type))
-    })
-    if (!video.isConnected) return
-    clip = reader.result
-    video.src = clip
-    video.controls = true
-    video.pause()
-    status.textContent = tr(
-      'Кружок записан, но ещё не отправлен. Подтвердите согласие и нажмите «Отправить».',
-      'The video is recorded but not yet sent. Give consent and tap Submit.',
-    )
-    button.textContent = tr('Перезаписать', 'Record again')
-    $('#submitProfile').disabled = false
-  } catch (err) {
-    if (!video.isConnected) return
-    stop()
-    video.parentElement.classList.remove('live', 'recording')
-    video.removeAttribute('src')
-    video.load()
-    status.textContent =
-      err.message === 'Камера не сохранила видео. Попробуйте записать ещё раз.'
-        ? err.message
-        : tr(
-            'Не удалось записать видео. Проверьте доступ к камере и запишите кружок заново.',
-            'Could not record the video. Check camera access and record again.',
-          )
-  } finally {
-    button.disabled = false
+const prompts = {
+  meeting: ['Какое первое свидание вам ближе?', 'Your ideal first date?'],
+  pace: ['Как начнём знакомство?', 'How do you like to connect?'],
+  character: ['Какая черта лучше описывает вас?', 'What describes you best?'],
+  value: ['Что для вас важнее всего в общении?', 'What matters most to you?'],
+  time: ['Когда вам удобнее встречаться?', 'When do you prefer to meet?'],
+  distance: ['Где готовы знакомиться?', 'Where would you like to meet?'],
+}
+const enChoices = [
+  [
+    'Coffee and a walk',
+    'Dinner',
+    'A cultural event',
+    'Outdoor activities',
+    'A spontaneous meeting',
+  ],
+  ['Text first', 'Call first', 'Meet right away'],
+  ['Calm', 'Energetic', 'Outgoing', 'Curious'],
+  [
+    'Honesty',
+    'Kindness',
+    'Sense of humor',
+    'Respecting boundaries',
+    'Shared interests',
+  ],
+  ['Weekday afternoons', 'Weekday evenings', 'Weekends', 'Flexible'],
+  ['My city', 'Other cities', 'Worldwide'],
+  [
+    'Travel',
+    'Cinema',
+    'Music',
+    'Sports',
+    'Art',
+    'Books',
+    'Cooking',
+    'Technology',
+    'Dancing',
+    'Nature',
+    'Fashion',
+    'Gaming',
+  ],
+]
+Object.values({ ...questions, interests }).forEach((list, i) =>
+  list.forEach((v, j) => labelsEN.set(v, enChoices[i][j])),
+)
+function choices(name, values, active, multi = false) {
+  return (
+    '<div class="picks">' +
+    values
+      .map(
+        (v) =>
+          '<label><input type="' +
+          (multi ? 'checkbox' : 'radio') +
+          '" name="' +
+          name +
+          '" value="' +
+          e(v) +
+          '" ' +
+          (multi ? '' : 'required ') +
+          ((multi ? active?.includes(v) : active === v) ? 'checked' : '') +
+          '><span>' +
+          e(tr(v)) +
+          '</span></label>',
+      )
+      .join('') +
+    '</div>'
+  )
+}
+function options(list) {
+  return {
+    '': tr('Любой вариант', 'Any'),
+    ...Object.fromEntries(list.map((v) => [v, tr(v)])),
   }
 }
-function edit() {
+function answersView(p) {
+  const a = p.answers
+  if (!a) return ''
+  return (
+    '<div class="quiz-summary">' +
+    wrap(a.interests.map((v) => tag(tr(v))).join('')) +
+    Object.keys(questions)
+      .filter((k) => a[k])
+      .map(
+        (k) =>
+          '<div><small>' +
+          tr(...prompts[k]) +
+          '</small><strong>' +
+          e(tr(a[k])) +
+          '</strong></div>',
+      )
+      .join('') +
+    '</div>'
+  )
+}
+let basics
+function quiz(data) {
+  basics = data
+  const a = data.answers || V.me.draft?.answers || V.me.answers || {}
+  const woman = data.sex === 'w'
+  modal(
+    tr('О вас', 'About you'),
+    form(
+      'register',
+      '<div class="steps done">' +
+        tr('Шаг 2 из 2 · Знакомство', 'Step 2 of 2 · Your preferences') +
+        '</div>' +
+        '<fieldset><legend>' +
+        tr('Ваши интересы · от 1 до 5', 'Your interests · pick 1 to 5') +
+        '</legend>' +
+        choices('interests', interests, a.interests, true) +
+        '</fieldset>' +
+        Object.entries(questions)
+          .map(
+            ([k, vs]) =>
+              '<fieldset><legend>' +
+              tr(...prompts[k]) +
+              '</legend>' +
+              choices(k, vs, a[k]) +
+              '</fieldset>',
+          )
+          .join('') +
+        '<p class="next-note">' +
+        (woman
+          ? tr(
+              'Дальше отправьте в бот своё фото для аватара и запишите кружок по заданию. Видео увидит только модератор. На время проверки доступ к ленте будет закрыт.',
+              'Next, send a profile photo and a video note to the bot. Only a moderator sees your video. Feed access pauses during review.',
+            )
+          : tr(
+              'Фото по желанию. После теста вы сможете связаться с менеджером для оплаты подписки.',
+              'Photo optional. Contact the manager after this step to subscribe.',
+            )) +
+        '</p>' +
+        tick(
+          'consent',
+          woman
+            ? tr(
+                'Согласна на показ анкеты, ответов и фото участникам и проверку кружка модератором.',
+                'I agree to share my profile, answers and photo with members and to moderator review of my video.',
+              )
+            : tr(
+                'Согласен на показ анкеты и ответов участникам.',
+                'I agree to share my profile and answers with members.',
+              ),
+          false,
+          '1',
+          'required',
+        ),
+      woman
+        ? tr('Перейти к проверке', 'Continue to review')
+        : tr('Завершить анкету', 'Complete profile'),
+    ) + b(ic('back') + tr('Назад', 'Back'), 'backBasics', '', 'outline'),
+  )
+}
+function telegramLink(url, label) {
+  return (
+    '<a data-telegram class="dark" href="' +
+    e(url) +
+    '" target="_blank" rel="noopener noreferrer">' +
+    ic('plane') +
+    label +
+    '</a>'
+  )
+}
+document.addEventListener('click', (ev) => {
+  const a = ev.target.closest('a[data-telegram]')
+  if (a && tg?.openTelegramLink) {
+    ev.preventDefault()
+    tg.openTelegramLink(a.href)
+  }
+})
+function managerCard(u) {
+  return (
+    '<section class="next-card stack"><h2>' +
+    tr('Подписка', 'Subscription') +
+    '</h2>' +
+    (V.manager
+      ? '<p>' +
+        tr(
+          V.access
+            ? 'Для продления подписки напишите менеджеру.'
+            : 'Напишите менеджеру, чтобы оформить подписку. После оплаты администратор откроет доступ.',
+          V.access
+            ? 'Contact the manager to renew.'
+            : 'Contact the manager to subscribe. An administrator will activate access after payment.',
+        ) +
+        '</p><small>Telegram ID · ' +
+        e(u.uid) +
+        '</small>' +
+        telegramLink(
+          'https://t.me/' +
+            V.manager +
+            '?text=' +
+            encodeURIComponent(
+              tr(
+                'Здравствуйте! Хочу оформить подписку YouChoose. Мой Telegram ID — ',
+                'Hello! I’d like to subscribe to YouChoose. My Telegram ID is ',
+              ) + u.uid,
+            ),
+          '@' + e(V.manager),
+        )
+      : u.managerRequest
+        ? '<p>' +
+          tr(
+            'Заявка принята. Менеджер ответит в чате с ботом.',
+            'Request received. The manager will reply in the bot chat.',
+          ) +
+          '</p>'
+        : '<p>' +
+          tr(
+            'Оставьте заявку на подписку. Менеджер ответит в чате с ботом. После оплаты администратор откроет доступ.',
+            'Request a subscription. The manager will reply in the bot chat and an administrator will activate access after payment.',
+          ) +
+          '</p>' +
+          b(
+            tr('Связаться с менеджером', 'Contact manager'),
+            'requestManager',
+            '',
+            'dark',
+          )) +
+    b(tr('Обновить статус', 'Refresh status'), 'refresh', '', 'outline') +
+    '</section>'
+  )
+}
+function verification() {
+  return (
+    '<section class="next-card stack"><h2>' +
+    tr('Фото и кружок', 'Photo and video') +
+    '</h2><ol><li>' +
+    tr(
+      'Откройте бота и отправьте одно своё фото. Оно станет аватаром.',
+      'Send one photo to the bot. It will become your profile picture.',
+    ) +
+    '</li><li>' +
+    tr(
+      'Дождитесь задания и запишите в боте кружок на 5 секунд.',
+      'Wait for the prompt and record a 5-second video note in the bot.',
+    ) +
+    '</li></ol><small>' +
+    tr(
+      'Кружок доступен только модератору. После решения запись удалится из базы приложения.',
+      'Only moderators see your video. It is deleted from the app database after review.',
+    ) +
+    '</small>' +
+    telegramLink(
+      'https://t.me/' + botName + '?start=verify',
+      tr('Перейти в бот', 'Open bot'),
+    ) +
+    b(tr('Обновить статус', 'Refresh status'), 'refresh', '', 'outline') +
+    '</section>'
+  )
+}
+function profileSteps(u) {
+  const draft = u.draft?.ticket
+  if (draft) return verification()
+  if (u.legacyPending)
+    return (
+      '<p class="next-note">' +
+      tr(
+        'Регистрация обновилась. Откройте анкету и пройдите короткий тест.',
+        'Registration has changed. Open your profile to take the short quiz.',
+      ) +
+      '</p>'
+    )
+  if (u.status === 'pending')
+    return (
+      '<p class="state">' +
+      ic('clock') +
+      tr('Анкета на проверке', 'Profile under review') +
+      '</p>' +
+      b(tr('Обновить статус', 'Refresh status'), 'refresh')
+    )
+  if (u.draft || (u.needsPhoto && u.status === 'approved'))
+    return (
+      '<p class="next-note">' +
+      tr(
+        'Обновите анкету и пройдите тест. Для женщин нужны фото и кружок в боте.',
+        'Update your profile and answer the questions. Women must submit a photo and a video note in the bot.',
+      ) +
+      '</p>'
+    )
+  if (u.status === 'rejected')
+    return '<p class="next-note">' + e(u.reason) + '</p>'
+  if (u.sex === 'm' && !V.access)
+    return V.paymentReviewPending
+      ? '<p>' +
+          tr(
+            'Администратор проверяет платёж.',
+            'An administrator is reviewing your payment.',
+          ) +
+          '</p>' +
+          b(tr('Обновить статус', 'Refresh status'), 'refresh')
+      : managerCard(u)
+  return ''
+}
+function avatarMenu() {
+  const u = V.me
+  if (u.sex === 'w' && !V.staffAccess)
+    return modal(
+      tr('Сменить фото', 'Change photo'),
+      '<p>' +
+        tr(
+          'Для замены фото подтвердите анкету и отправьте новое фото с кружком в боте. На время проверки лента будет закрыта.',
+          'Confirm your profile and send a new photo and video note to the bot. Feed access pauses during review.',
+        ) +
+        '</p>' +
+        b(tr('К анкете', 'Continue'), 'profile', '', 'dark'),
+    )
+  modal(
+    tr('Аватар', 'Avatar'),
+    form(
+      'uploadPhoto',
+      '<label class="photo-pick">' +
+        ic('camera') +
+        tr('Выберите своё фото', 'Choose a picture') +
+        '<input type="file" name="file" accept="image/*" required></label><canvas id="photo-preview" width="640" height="640" hidden></canvas><small>' +
+        tr(
+          'Фото будет видно участникам в объявлениях и чатах.',
+          'Your photo will appear in listings and chats.',
+        ) +
+        '</small>',
+      tr('Сохранить фото', 'Save photo'),
+    ) +
+      (u.photo
+        ? b(tr('Убрать фото', 'Remove photo'), 'removePhoto', '', 'outline')
+        : b(
+            tr('Конструктор аватара', 'Avatar designer'),
+            'editAvatar',
+            '',
+            'outline',
+          )),
+  )
+  const input = D.querySelector('input[type=file]'),
+    canvas = $('#photo-preview')
+  input.onchange = async () => {
+    const file = input.files[0]
+    canvas.hidden = true
+    if (!file) return
+    const url = URL.createObjectURL(file)
+    try {
+      check(file.size <= 15000000, tr('Фото до 15 МБ', 'Photo up to 15 MB'))
+      const img = new Image()
+      img.src = url
+      await img.decode()
+      if (input.files[0] !== file) return
+      const size = Math.min(img.width, img.height)
+      check(size >= 200, tr('Фото слишком маленькое', 'Image too small'))
+      canvas
+        .getContext('2d')
+        .drawImage(
+          img,
+          (img.width - size) / 2,
+          (img.height - size) / 2,
+          size,
+          size,
+          0,
+          0,
+          640,
+          640,
+        )
+      canvas.hidden = false
+    } catch (err) {
+      input.value = ''
+      toast(
+        err instanceof DOMException
+          ? tr('Выберите другое фото', 'Choose a different picture')
+          : err.message,
+      )
+    } finally {
+      URL.revokeObjectURL(url)
+    }
+  }
+}
+const photos = new Map(),
+  pendingPhotos = new Set()
+const photoLoader = new IntersectionObserver((entries) => {
+  for (const { isIntersecting, target } of entries)
+    if (isIntersecting) {
+      const key = target.dataset.photo
+      photoLoader.unobserve(target)
+      if (photos.has(key)) target.src = photos.get(key)
+      else if (!pendingPhotos.has(key)) queuePhotos.add(key)
+    }
+  if (queuePhotos.size) void loadPhotos()
+})
+const queuePhotos = new Set()
+let loadingPhotos = false
+async function loadPhotos() {
+  if (loadingPhotos) return
+  loadingPhotos = true
+  try {
+    while (queuePhotos.size) {
+      const keys = [...queuePhotos].slice(0, 12)
+      keys.forEach((k) => {
+        pendingPhotos.add(k)
+        queuePhotos.delete(k)
+      })
+      try {
+        const result = await request({ op: 'photos', keys })
+        for (const k of keys)
+          if (result[k]) {
+            photos.set(k, result[k])
+            if (photos.size > 160) photos.delete(photos.keys().next().value)
+            document
+              .querySelectorAll('img[data-photo="' + k + '"]')
+              .forEach((img) => (img.src = result[k]))
+          }
+      } catch {
+        /* The next refresh retries missing images. */
+      } finally {
+        keys.forEach((k) => pendingPhotos.delete(k))
+      }
+    }
+  } finally {
+    loadingPhotos = false
+  }
+}
+new MutationObserver(() => {
+  photoLoader.disconnect()
+  document
+    .querySelectorAll('img[data-photo]:not([src])')
+    .forEach((img) => photoLoader.observe(img))
+}).observe(document.body, { childList: true, subtree: true })
+function referralLink() {
+  return 'https://t.me/' + botName + '?start=ref_' + V.me.refCode
+}
+function partnersPage() {
+  const link = referralLink()
+  return (
+    '<div class="narrow stack"><h1>' +
+    tr('Партнёры', 'Partners') +
+    '</h1><section class="invite-panel stack">' +
+    ic('partners') +
+    '<h2>' +
+    tr('Пригласите друзей', 'Invite friends') +
+    '</h2><p>' +
+    tr(
+      'Поделитесь личной ссылкой. Здесь видно, сколько друзей завершили регистрацию.',
+      'Share your link to see how many friends complete registration.',
+    ) +
+    '</p><strong>' +
+    tr('Зарегистрировались · ', 'Joined · ') +
+    V.referrals +
+    '</strong>' +
+    (demo
+      ? '<small>' +
+        tr('Демо · ссылка не активна', 'Demo · link disabled') +
+        '</small>'
+      : telegramLink(
+          'https://t.me/share/url?url=' +
+            encodeURIComponent(link) +
+            '&text=YouChoose%20%C2%B7%2018%2B',
+          tr('Поделиться', 'Share'),
+        ) +
+        b(tr('Скопировать ссылку', 'Copy link'), 'copyInvite', '', 'outline')) +
+    '</section>' +
+    '<h2>' +
+    tr('Предложения партнёров', 'Partner offers') +
+    '</h2>' +
+    (V.partners
+      .map((p) =>
+        panel(
+          '<small>' +
+            tr('Реклама', 'Ad') +
+            '</small><h3>' +
+            e(p.title) +
+            '</h3><p>' +
+            e(p.body) +
+            '</p><a class="outline" rel="sponsored noopener noreferrer" target="_blank" href="' +
+            e(p.link) +
+            '">' +
+            tr('Подробнее', 'Learn more') +
+            ic('arrow') +
+            '</a>',
+        ),
+      )
+      .join('') ||
+      panel(
+        '<p>' +
+          tr('Пока нет активных предложений.', 'No active offers yet.') +
+          '</p>',
+      )) +
+    '</div>'
+  )
+}
+function partnerForm(p = {}) {
+  return form(
+    'partner',
+    inp(
+      'title',
+      tr('Партнёр', 'Partner'),
+      p.title,
+      'text',
+      'required maxlength="60"',
+    ) +
+      area('body', tr('Предложение', 'Offer'), p.body, 300) +
+      inp('link', tr('Ссылка HTTPS', 'HTTPS URL'), p.link, 'url'),
+    p.id ? tr('Сохранить', 'Save') : tr('Разместить', 'Publish'),
+    p.id,
+  )
+}
+
+function edit(previous = null) {
   const staff = V.staffAccess
-  const u = (staff && V.staffProfileReady ? V.me : V.me.draft) || V.me
+  const u =
+    previous || (staff && V.staffProfileReady ? V.me : V.me.draft) || V.me
   modal(
     tr('Ваша анкета', 'Your profile'),
     form(
-      staff ? 'saveStaffProfile' : 'saveDraft',
+      staff ? 'saveStaffProfile' : 'basics',
       (staff
         ? ''
         : tr(
@@ -2025,7 +2299,9 @@ function edit() {
           sel(
             'sex',
             tr('Пол', 'Gender'),
-            V.me.sex ? { [V.me.sex]: sexes[V.me.sex] } : sexes,
+            V.me.sex
+              ? { [V.me.sex]: sexes[V.me.sex] }
+              : { '': tr('Выберите', 'Choose'), ...sexes },
             u.sex,
           ),
         ) +
@@ -2044,81 +2320,16 @@ function edit() {
         (staff
           ? ''
           : tr(
-              '<small>Анкета сохранится как черновик. На следующем шаге понадобится камера.</small>',
-              '<small>Your profile will be saved as a draft. You’ll need your camera for the next step.</small>',
+              '<small>Дальше — короткий тест об интересах и общении.</small>',
+              '<small>Next, a short quiz about interests and communication.</small>',
             )),
       staff
         ? tr('Сохранить анкету', 'Save profile')
-        : tr('Сохранить и продолжить', 'Save and continue'),
+        : tr('Перейти к тесту', 'Take the quiz'),
     ),
   )
-}
-function verification() {
-  const u = V.me.draft
-  if (!u) return edit()
-  modal(
-    tr('Видеопроверка', 'Video verification'),
-    form(
-      'profile',
-      tr(
-        '<div class="steps done">Шаг 2 из 2 · Анкета сохранена</div>',
-        '<div class="steps done">Step 2 of 2 · Profile saved</div>',
-      ) +
-        '<div class="bar"><strong>' +
-        e(u.name) +
-        ', ' +
-        u.age +
-        '</strong>' +
-        b(tr('Изменить', 'Edit'), 'profile') +
-        '</div>' +
-        tr(
-          '<p>Запишите 5 секунд без звука. Повторите действие из подсказки над камерой.</p>',
-          '<p>Record five seconds without audio. Follow the prompt above the camera.</p>',
-        ) +
-        tr(
-          '<strong id="camera" aria-live="polite">Смотрите в камеру при хорошем освещении</strong><div class="lens">',
-          '<strong id="camera" aria-live="polite">Look at the camera in good lighting</strong><div class="lens">',
-        ) +
-        ic('camera') +
-        '<video playsinline muted></video></div>' +
-        b(tr('Записать видеокружок', 'Record video'), 'record') +
-        (demo
-          ? b(
-              tr('Использовать тестовую запись', 'Use test recording'),
-              'mockVideo',
-            )
-          : '') +
-        tr(
-          '<small>Видео увидит только модератор. После проверки запись удалится из рабочей базы. ' +
-            (u.sex === 'm'
-              ? 'Оплата на сайте доступна после одобрения анкеты.'
-              : 'После одобрения откроется лента.') +
-            '</small>',
-          '<small>Only moderators can see the video. It is deleted from the active database after review. ' +
-            (u.sex === 'm'
-              ? 'Website checkout unlocks after approval.'
-              : 'The feed opens after approval.') +
-            '</small>',
-        ) +
-        tick(
-          'consent',
-          tr(
-            'Согласен на проверку видео и показ анкеты через объявления.',
-            'I agree to video review and to my profile being shown through listings.',
-          ),
-          false,
-          '1',
-          'required',
-        ) +
-        tr(
-          '<button id="submitProfile" class="dark" disabled>Отправить на проверку</button>',
-          '<button id="submitProfile" class="dark" disabled>Submit for review</button>',
-        ) +
-        '<p id="profile-upload-status" role="status" aria-live="polite"></p>',
-      '',
-      '',
-    ).replace('<button class="dark"></button>', ''),
-  )
+  if (previous?.answers)
+    D.querySelector('form').previousAnswers = previous.answers
 }
 function bubbles(t) {
   return t.messages
@@ -2190,6 +2401,7 @@ const sections = () =>
     ['Жалобы', 'review'],
     ['Участники', 'users'],
     ['Тарифы', 'manage'],
+    ['Партнёры', 'marketing'],
     ['Промокоды', 'marketing'],
     ['Рассылки', 'marketing'],
     ['Финансы', 'finance'],
@@ -2426,6 +2638,7 @@ function admin() {
         .map((p) =>
           panel(
             author(p) +
+              answersView(p) +
               '<p>' +
               e(p.bio) +
               '</p>' +
@@ -2452,7 +2665,6 @@ function admin() {
             '</strong><p>' +
             e(a.body) +
             '</p>' +
-            price(a) +
             locationText(a) +
             ' · ' +
             a.goals.map((g) => e(tr(g))).join(', ') +
@@ -2512,6 +2724,7 @@ function admin() {
             .toLowerCase()
             .includes(lookup.toLowerCase().replace(/^@/, '')),
         )
+        .sort((a, b) => (b.managerRequest || 0) - (a.managerRequest || 0))
         .map((p) =>
           panel(
             '<div class="bar"><div class="person">' +
@@ -2531,47 +2744,78 @@ function admin() {
                 ? time(p.last)
                 : tr('Нет активности', 'No recent activity')) +
               '</small>' +
+              (p.managerRequest
+                ? tag(tr('Заявка на подписку', 'Subscription request'))
+                : '') +
               reviewShortcut(p),
+          ),
+        )
+        .join('')
+  if (section === 'Партнёры')
+    body =
+      panel(partnerForm()) +
+      V.partners
+        .map((p) =>
+          panel(
+            partnerForm(p) +
+              b(tr('Удалить', 'Delete'), 'removePartner', p.id, 'danger'),
           ),
         )
         .join('')
   if (section === 'Тарифы') {
     const z = A.settings
-    body = panel(
-      form(
-        'settings',
-        pair(
+    body =
+      panel(
+        form(
+          'manager',
           inp(
-            'base',
-            tr('Мужчины · 30 дней, $', 'Men · 30 days, $'),
-            z.base,
-            'number',
+            'manager',
+            tr(
+              'Telegram менеджера по подписке',
+              'Subscription manager on Telegram',
+            ),
+            V.manager ? '@' + V.manager : '',
+            'text',
+            'required placeholder="@username"',
           ),
-          inp(
-            'premium',
-            tr('Premium отдельно, $', 'Premium, separate, $'),
-            z.premium,
-            'number',
-          ),
-        ) +
-          inp(
-            'discount',
-            tr('Общая скидка, %', 'Global discount, %'),
-            z.discount,
-            'number',
+          tr('Сохранить контакт', 'Save contact'),
+        ),
+      ) +
+      panel(
+        form(
+          'settings',
+          pair(
+            inp(
+              'base',
+              tr('Мужчины · 30 дней, $', 'Men · 30 days, $'),
+              z.base,
+              'number',
+            ),
+            inp(
+              'premium',
+              tr('Premium отдельно, $', 'Premium, separate, $'),
+              z.premium,
+              'number',
+            ),
           ) +
-          ['w', 'm', 'plus']
-            .map(
-              (k, i) =>
-                '<h3>' +
-                [tr('Женщины', 'Women'), tr('Мужчины', 'Men'), 'Premium'][i] +
-                '</h3>' +
-                limitFields(k, z[k]),
-            )
-            .join(''),
-        tr('Сохранить настройки', 'Save settings'),
-      ),
-    )
+            inp(
+              'discount',
+              tr('Общая скидка, %', 'Global discount, %'),
+              z.discount,
+              'number',
+            ) +
+            ['w', 'm', 'plus']
+              .map(
+                (k, i) =>
+                  '<h3>' +
+                  [tr('Женщины', 'Women'), tr('Мужчины', 'Men'), 'Premium'][i] +
+                  '</h3>' +
+                  limitFields(k, z[k]),
+              )
+              .join(''),
+          tr('Сохранить настройки', 'Save settings'),
+        ),
+      )
   }
   if (section === 'Промокоды')
     body =
@@ -2711,6 +2955,14 @@ function userPanel(p) {
   modal(
     e(p.name || p.uid),
     reviewShortcut(p) +
+      (p.managerRequest
+        ? '<p class="next-note">' +
+          tr(
+            'Заявка на подписку. Отправьте контакт менеджера личным сообщением через бота.',
+            'Subscription request. Reply with the manager contact via the bot.',
+          ) +
+          '</p>'
+        : '') +
       '<small>Telegram ' +
       p.uid +
       (p.username ? ' · @' + e(p.username) : '') +
@@ -2730,6 +2982,7 @@ function userPanel(p) {
       tr(' · Жалобы ', ' · Reports ') +
       p.reports +
       '</small>' +
+      answersView(p) +
       form(
         'note',
         inp(
@@ -2758,7 +3011,7 @@ function userPanel(p) {
               sel('plan', tr('Тариф', 'Plan'), plans),
               inp('days', tr('Дней', 'Days'), 30, 'number'),
             ),
-            tr('Продлить доступ', 'Extend access'),
+            tr('Выдать или продлить доступ', 'Grant or extend access'),
             id,
           ) +
           form(
@@ -2929,8 +3182,7 @@ async function click(k, id, el) {
         author(sample.author) +
         '<p>' +
         e(sample.body) +
-        '</p>' +
-        price(sample),
+        '</p>',
     )
   }
   if (k === 'openStaffPreview')
@@ -3092,24 +3344,36 @@ async function click(k, id, el) {
     return sync()
   }
   if (k === 'profile') return edit()
-  if (k === 'verification') return V.staffAccess ? edit() : verification()
-  if (k === 'record')
-    return showcase
-      ? toast(
-          tr(
-            'В демо камера не используется',
-            'The camera is disabled in this demo',
-          ),
-        )
-      : record()
-  if (k === 'mockVideo' && demo) {
-    challenge = { task: tr('Тестовая запись', 'Test recording') }
-    clip = 'demo'
-    $('#submitProfile').disabled = false
-    $('#camera').textContent = tr(
-      'Тестовая запись готова',
-      'Test recording ready',
-    )
+  if (k === 'verification')
+    return u.draft?.ticket
+      ? modal(tr('Проверка', 'Review'), verification())
+      : edit()
+  if (k === 'avatarMenu') return avatarMenu()
+  if (k === 'backBasics') {
+    const fields = new FormData(D.querySelector('form'))
+    return edit({
+      ...basics,
+      answers: {
+        ...Object.fromEntries(fields),
+        interests: fields.getAll('interests'),
+      },
+    })
+  }
+  if (k === 'requestManager') {
+    await sync({ op: k })
+    return toast(tr('Заявка на подписку принята', 'Request received'))
+  }
+  if (k === 'copyInvite') {
+    try {
+      await navigator.clipboard.writeText(referralLink())
+      toast(tr('Ссылка скопирована', 'Copied'))
+    } catch {
+      modal(
+        tr('Ссылка', 'Link'),
+        '<input readonly value="' + e(referralLink()) + '">',
+      )
+      D.querySelector('input').select()
+    }
     return
   }
   if (k === 'goal') {
@@ -3127,7 +3391,14 @@ async function click(k, id, el) {
       tr('Фильтры', 'Filters'),
       form(
         'filters',
-        geo(filter, true) +
+        inp(
+          'q',
+          tr('Поиск по тексту', 'Keywords'),
+          filter.q,
+          'search',
+          'maxlength="100"',
+        ) +
+          geo(filter, true) +
           pair(
             inp(
               'min',
@@ -3139,21 +3410,28 @@ async function click(k, id, el) {
             inp('max', tr('До', 'Up to'), filter.max, 'number', 'min="18"'),
           ) +
           sel(
-            'currency',
-            tr('Валюта', 'Currency'),
-            { '': tr('Любая', 'Any'), ...currencies },
-            filter.currency,
+            'interest',
+            tr('Общий интерес', 'Interest'),
+            options(interests),
+            filter.interest || '',
           ) +
-          pair(
-            inp(
-              'low',
-              tr('Бюджет от', 'Minimum budget'),
-              filter.low,
-              'number',
-              'min="0"',
-            ),
-            inp('high', tr('До', 'Up to'), filter.high, 'number', 'min="0"'),
+          sel(
+            'meeting',
+            tr('Первое свидание', 'First date'),
+            options(questions.meeting),
+            filter.meeting || '',
           ) +
+          sel(
+            'sort',
+            tr('Порядок', 'Sort'),
+            {
+              '': tr('По активности объявлений', 'Recently bumped'),
+              new: tr('Сначала новые', 'Newest first'),
+              online: tr('Сначала онлайн', 'Online first'),
+            },
+            filter.sort || '',
+          ) +
+          tick('photo', tr('Только с фото', 'With photo only'), filter.photo) +
           sel(
             'days',
             tr('Опубликовано', 'Published'),
@@ -3188,9 +3466,9 @@ async function click(k, id, el) {
               .map((g) => tag(tr(g), g === formats[0] ? 'single' : 'regular'))
               .join('') +
             '</div>' +
-            price(a) +
             b(tr('Профиль автора', 'Author’s profile'), 'person', id)
-          : '<p>' +
+          : answersView(a.author) +
+            '<p>' +
             e(a.author.bio) +
             tr('</p><small>На платформе с ', '</p><small>Member since ') +
             date(a.author.created) +
@@ -3360,12 +3638,21 @@ async function click(k, id, el) {
     return modal(
       tr('Видеоверификация', 'Video verification'),
       author(p, false) +
+        (p.photo ? '<div class="compare-photo">' + avatar(p) + '</div>' : '') +
         '<div class="state">' +
         ic('camera') +
         '<span>' +
         tr('Задание · ', 'Prompt · ') +
         e(tr(p.task)) +
         '</span></div>' +
+        (!p.photo && !v.demo
+          ? '<small>' +
+            tr(
+              'Для старой заявки нужно запросить фото и новый кружок через бота.',
+              'Ask the applicant to submit a photo and a fresh video note in the bot.',
+            ) +
+            '</small>'
+          : '') +
         (v.video
           ? tr(
               '<video class="review-video" playsinline controls controlslist="nodownload" preload="metadata" aria-label="Видеокружок участника" src="',
@@ -3383,7 +3670,7 @@ async function click(k, id, el) {
                 '<small>The video was not saved. Reject the request and ask the member to record a new one.</small>',
               )) +
         '<div class="review-actions stack">' +
-        (v.video || v.demo
+        ((v.video && p.photo) || v.demo
           ? form(
               'verify',
               revision + '<input type="hidden" name="accept" value="yes">',
@@ -3553,6 +3840,7 @@ async function click(k, id, el) {
     [
       'delete',
       'erase',
+      'removePartner',
       'ban',
       'recheck',
       'archive',
@@ -3573,12 +3861,6 @@ async function click(k, id, el) {
   await sync({ op: k === 'refresh' ? 'read' : k, id })
   close()
 }
-function setUploadBusy(form, disabled) {
-  for (const control of form.querySelectorAll(
-    '#submitProfile, [data-act="record"], [data-act="profile"], input[name="consent"]',
-  ))
-    control.disabled = disabled
-}
 async function submit(f) {
   const data = new FormData(f),
     op = f.dataset.op,
@@ -3586,7 +3868,7 @@ async function submit(f) {
     x = { ...Object.fromEntries(data), op, id }
   if (op === 'filters') {
     check(!x.max || +x.min <= +x.max)
-    check(!x.high || +x.low <= +x.high)
+    x.q = x.q.trim()
     filter = x
     delete filter.op
     delete filter.id
@@ -3694,58 +3976,36 @@ async function submit(f) {
     if (f.isConnected) close()
     return
   }
-  if (op === 'saveDraft') {
-    await sync({ ...x, adult: !!x.adult })
-    if (f.isConnected) verification()
+  if (op === 'basics') {
+    check(['m', 'w'].includes(x.sex), tr('Укажите пол', 'Choose your gender'))
+    return quiz({ ...x, answers: f.previousAnswers })
+  }
+  if (op === 'register') {
+    const selected = data.getAll('interests')
+    check(
+      selected.length >= 1 && selected.length <= 5,
+      tr('Выберите от 1 до 5 интересов', 'Pick 1 to 5 interests'),
+    )
+    await sync({
+      ...basics,
+      ...x,
+      answers: undefined,
+      interests: selected,
+      adult: !!basics.adult,
+      consent: !!x.consent,
+    })
+    basics = null
+    close()
+    page = 'me'
+    render()
+    scrollTo(0, 0)
     return
   }
-  if (op === 'profile') {
-    check(clip && challenge, tr('Запишите видео', 'Record a video'))
-    setUploadBusy(f, true)
-    const status = f.querySelector('#profile-upload-status')
-    status.textContent = tr(
-      'Отправляем кружок. Не закрывайте приложение…',
-      'Uploading your video. Keep the app open…',
-    )
-    try {
-      await sync({
-        ...x,
-        token: challenge.token,
-        video: clip,
-        consent: !!x.consent,
-      })
-    } catch (err) {
-      // If the server saved the upload but the response was lost, don't ask for another recording.
-      if (f.isConnected && !err.shown) {
-        try {
-          await sync()
-        } catch {}
-        if (!V || V.me.status !== 'pending') {
-          status.textContent =
-            tr('Кружок не отправлен. ', 'Video not sent. ') +
-            (err instanceof TypeError
-              ? tr(
-                  'Проверьте интернет и нажмите «Отправить» ещё раз.',
-                  'Check your connection and tap Submit again.',
-                )
-              : err.message)
-          return
-        }
-      } else {
-        return
-      }
-    } finally {
-      if (f.isConnected) setUploadBusy(f, false)
-    }
-    page = 'me'
+  if (op === 'uploadPhoto') {
+    const canvas = $('#photo-preview')
+    check(!canvas.hidden, tr('Выберите фото', 'Choose a picture'))
+    await sync({ op, image: canvas.toDataURL('image/jpeg', 0.9) })
     close()
-    render()
-    toast(
-      tr(
-        'Кружок получен. Анкета на проверке.',
-        'Video received. Your profile is under review.',
-      ),
-    )
     return
   }
   if (op === 'post') x.goals = data.getAll('goals')
@@ -3791,7 +4051,7 @@ async function submit(f) {
       ? x.accept
         ? tr('Верификация подтверждена', 'Verification approved')
         : tr('Заявка отклонена', 'Request rejected')
-      : ['profile', 'post'].includes(op)
+      : op === 'post'
         ? tr('Отправлено на проверку', 'Submitted for review')
         : tr('Сохранено', 'Saved'),
   )
