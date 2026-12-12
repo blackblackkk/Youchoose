@@ -37,7 +37,10 @@ async function api(method, body, timeout = 45000) {
   )
   const v = await res.json()
   if (!v.ok)
-    throw Object.assign(Error('Telegram'), { delay: v.parameters?.retry_after })
+    throw Object.assign(Error('Telegram'), {
+      code: Number(v.error_code) || res.status,
+      delay: v.parameters?.retry_after,
+    })
   return v.result
 }
 const channel = '@YouChooseone'
@@ -237,20 +240,47 @@ export function claimNotification(
   claimed.status = 'sending'
   return claimed
 }
+async function configure(method, body) {
+  for (;;) {
+    try {
+      return await api(method, body, 10000)
+    } catch (error) {
+      console.warn(
+        'YouChoose Telegram setup: ' +
+          method +
+          ' failed (' +
+          (error.code || 'network') +
+          '), retrying',
+      )
+      await wait(Math.max(30, Number(error.delay) || 0) * 1000)
+    }
+  }
+}
 export async function startBot(tx) {
-  const me = await api('getMe', {})
+  const me = await configure('getMe', {})
   if (/^[A-Za-z0-9_]{5,32}$/.test(me?.username || ''))
     console.info('YouChoose is connected to Telegram bot @' + me.username)
-  if ((await api('getWebhookInfo', {})).url)
-    throw Error('Webhook already configured')
-  await api('setMyCommands', { commands })
-  await api('setChatMenuButton', {
-    menu_button: { type: 'web_app', ...button },
-  })
-  console.info('YouChoose launch menu configured: ' + button.text)
   api('getChatMember', { chat_id: channel, user_id: me.id }, 5500)
     .then(reportChannelAccess)
-    .catch(() => reportChannelAccess(null))
+    .catch((error) =>
+      console.warn(
+        'YouChoose channel check: request failed (' +
+          (error.code || 'network') +
+          ')',
+      ),
+    )
+  while ((await configure('getWebhookInfo', {})).url) {
+    console.warn('YouChoose Telegram setup: existing webhook, polling paused')
+    await wait(60000)
+  }
+  // Bot settings are independent of receiving messages.
+  void configure('setMyCommands', { commands })
+  void configure('setChatMenuButton', {
+    menu_button: { type: 'web_app', ...button },
+  }).then(() =>
+    console.info('YouChoose launch menu configured: ' + button.text),
+  )
+  console.info('YouChoose Telegram polling started')
   let offset = 0
   async function poll() {
     for (;;)
@@ -270,8 +300,11 @@ export async function startBot(tx) {
           )
           offset = update.update_id + 1
         }
-      } catch {
-        await wait(5000)
+      } catch (error) {
+        console.warn(
+          'YouChoose polling error (' + (error.code || 'network') + ')',
+        )
+        await wait(Math.max(5, Number(error.delay) || 0) * 1000)
       }
   }
   poll()
