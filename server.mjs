@@ -367,6 +367,8 @@ const assets = new Map(
   [
     "app.js",
     "core.js",
+    "places.js",
+    "suggest.js",
     "avatar.js",
     "showcase.js",
     "style.css",
@@ -379,6 +381,7 @@ const assets = new Map(
     "manrope-OFL.txt",
   ].map((n) => ["/" + n, readFileSync("dist/" + n)]),
 );
+const cities = readFileSync("dist/cities.txt.gz");
 const html = readFileSync("dist/index.html", "utf8");
 http
   .createServer(async (req, res) => {
@@ -401,6 +404,12 @@ http
         }
         if (["/login", "/callback"].includes(path))
           return await login(req, res, url);
+        if (path === "/cities.txt") {
+          res.setHeader("Content-Type", "text/plain; charset=utf-8");
+          res.setHeader("Cache-Control", "public, max-age=86400");
+          res.setHeader("Content-Encoding", "gzip");
+          return res.end(cities);
+        }
         if (assets.has(path)) {
           res.setHeader(
             "Content-Type",

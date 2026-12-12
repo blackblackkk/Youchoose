@@ -1,3 +1,4 @@
+import { setupPlaces } from './suggest.js'
 import { makeShowcase } from './showcase.js'
 import {
   avatarArt,
@@ -1596,26 +1597,34 @@ function settings(u) {
     tr(
       '<small>Команды бота</small><div class="quotas"><div class="bar">Уведомления <strong>/on</strong></div><div class="bar">Рассылки <strong>/news</strong></div><div class="bar">Отключить всё <strong>/off</strong></div></div>',
       '<small>Bot commands</small><div class="quotas"><div class="bar">Notifications <strong>/on</strong></div><div class="bar">Broadcasts <strong>/news</strong></div><div class="bar">Turn everything off <strong>/off</strong></div></div>',
-    )
+    ) +
+    '<small>' +
+    tr('Города · ', 'Cities · ') +
+    '<a class="plain" target="_blank" rel="noopener noreferrer" href="https://www.geonames.org/">GeoNames</a> · <a class="plain" target="_blank" rel="noopener noreferrer" href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> · ' +
+    tr('выборка и локализация', 'adapted and localized') +
+    '</small>'
   )
 }
-const geo = (p = {}, optional = false) =>
-  pair(
-    inp(
-      'country',
-      tr('Страна', 'Country'),
-      p.country,
-      'text',
-      optional ? '' : 'required',
-    ),
-    inp(
-      'city',
-      tr('Город', 'City'),
-      p.city,
-      'text',
-      optional ? '' : 'required',
-    ),
+let locationIndex = 0
+setupPlaces(() => language)
+function geo(p = {}, optional = false) {
+  const id = 'places-' + ++locationIndex
+  const attributes =
+    'autocomplete="off" spellcheck="false" maxlength="60" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="' +
+    id +
+    '" ' +
+    (optional ? '' : 'required')
+  return (
+    '<div class="pair place-fields">' +
+    inp('country', tr('Страна', 'Country'), p.country, 'text', attributes) +
+    inp('city', tr('Город', 'City'), p.city, 'text', attributes) +
+    '<div class="place-options" id="' +
+    id +
+    '" role="listbox" aria-label="' +
+    tr('Подсказки', 'Suggestions') +
+    '" hidden></div></div>'
   )
+}
 function post(a = {}) {
   modal(
     a.id

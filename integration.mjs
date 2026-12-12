@@ -212,6 +212,14 @@ async function call(id, x, status = 200) {
   return v;
 }
 try {
+  const places = await fetch(base + "/cities.txt");
+  assert.equal(places.status, 200);
+  assert.match(await places.text(), /RU\tSaint Petersburg\tСанкт-Петербург/);
+  for (const asset of ["/places.js", "/suggest.js"]) {
+    const res = await fetch(base + asset);
+    assert.equal(res.status, 200);
+    assert.match(res.headers.get("content-type"), /javascript/);
+  }
   const tables = await db.query(
     "SELECT relrowsecurity FROM pg_class WHERE relname IN ('platform','recordings')",
   );

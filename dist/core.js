@@ -1,3 +1,4 @@
+import { placeMatches } from './places.js'
 import { avatarRecipe } from './avatar.js'
 
 export const day = 86400000,
@@ -90,7 +91,7 @@ export function searchAds(ads, me, goal, f = {}) {
       a.owner !== me &&
       (!goal || a.goals.includes(goal)) &&
       words.every((w) => text.includes(w)) &&
-      ['country', 'city'].every((k) => norm(a[k]).includes(norm(f[k]))) &&
+      placeMatches(a, f) &&
       p.age >= (+f.min || 18) &&
       p.age <= (+f.max || 110) &&
       (!f.online || p.online) &&

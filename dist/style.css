@@ -2324,3 +2324,52 @@ form[data-op='register'] {
 .invite-panel small {
   color: #d5d5d5;
 }
+
+.place-fields {
+  align-items: start;
+  row-gap: 6px;
+}
+.place-fields input[aria-expanded='true'] {
+  border-color: var(--ink);
+}
+.place-options {
+  grid-column: 1/-1;
+  max-height: min(216px, 34dvh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: white;
+  box-shadow: 0 6px 20px #0000000a;
+}
+.place-options [role='option'] {
+  display: flex;
+  gap: 12px;
+  justify-content: space-between;
+  align-items: center;
+  min-height: 46px;
+  padding: 10px 14px;
+  font-size: 15px;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.place-options [role='option'] + [role='option'] {
+  border-top: 1px solid #f1f1f1;
+}
+.place-options small {
+  text-align: right;
+  flex: none;
+  max-width: 52%;
+  color: #656565;
+  overflow-wrap: normal;
+  word-break: normal;
+}
+.place-options [aria-selected='true'],
+.place-options [role='option']:active {
+  background: #ededed;
+}
+@media (hover: hover) {
+  .place-options [role='option']:hover {
+    background: #f5f5f5;
+  }
+}
