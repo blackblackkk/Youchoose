@@ -12,7 +12,7 @@ import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
 import { storage } from "./store.mjs";
 import { verifyTelegramSignature } from "./telegram-auth.mjs";
-import { startBot, reminders } from "./bot.mjs";
+import { startBot, reminders, channelAccess } from "./bot.mjs";
 import { person, run, snapshot, rights, order, settle, refund, staffAccess, previewStaffFeed } from "./dist/core.js";
 const { BOT_TOKEN, ADMIN_IDS, ORIGIN, DATABASE_URL, MERCHANT, PAY_KEY } =
   process.env;
@@ -435,6 +435,16 @@ http
       const x = JSON.parse(Buffer.concat(chunks).toString());
       if (web && x.op === "logout") return logout(req, res);
       res.setHeader("Content-Type", "application/json");
+      if (!web) {
+        const state = await channelAccess(u.id, ["activity", "seen"].includes(x.op));
+        if (state !== "member") {
+          res.statusCode = state === "required" ? 403 : 503;
+          return res.end(JSON.stringify({
+            channel: state,
+            error: state === "required" ? "Подпишитесь на канал YouChoose" : "Проверка подписки временно недоступна",
+          }));
+        }
+      }
       res.end(JSON.stringify(await handle(String(u.id), x, web, u.username)));
     } catch (e) {
       res.statusCode = e.status || 400;

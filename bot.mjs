@@ -24,7 +24,7 @@ const commands = Object.entries({
   off: 'Выключить все уведомления',
   id: 'Мой ID',
 }).map(([command, description]) => ({ command, description }))
-async function api(method, body) {
+async function api(method, body, timeout = 45000) {
   const res = await fetch(
     'https://api.telegram.org/bot' + process.env.BOT_TOKEN + '/' + method,
     {
@@ -32,7 +32,7 @@ async function api(method, body) {
       headers:
         body instanceof FormData ? {} : { 'Content-Type': 'application/json' },
       body: body instanceof FormData ? body : JSON.stringify(body),
-      signal: AbortSignal.timeout(45000),
+      signal: AbortSignal.timeout(timeout),
     },
   )
   const v = await res.json()
@@ -40,6 +40,126 @@ async function api(method, body) {
     throw Object.assign(Error('Telegram'), { delay: v.parameters?.retry_after })
   return v.result
 }
+const channel = '@YouChooseone'
+const channelUrl = 'https://t.me/YouChooseone'
+const retryAction = 'check_channel'
+const membership = new Map()
+const pendingChecks = new Map()
+const unavailable =
+  'Пока не удалось проверить подписку. Попробуйте ещё раз чуть позже.'
+
+export function isSubscribed(member) {
+  return (
+    ['creator', 'administrator', 'member'].includes(member?.status) ||
+    (member?.status === 'restricted' && member.is_member === true)
+  )
+}
+
+// Only background refreshes may reuse a recent successful check. Never trust a client-supplied ID.
+export async function channelAccess(uid, allowCached = false) {
+  const id = Number(uid)
+  if (!Number.isSafeInteger(id) || id <= 0) return 'unavailable'
+  if (allowCached && membership.get(id) > Date.now()) return 'member'
+  if (pendingChecks.has(id)) return pendingChecks.get(id)
+  membership.delete(id)
+  const check = api('getChatMember', { chat_id: channel, user_id: id }, 5500)
+    .then((member) => {
+      if (member?.user?.id !== id || !member.status) return 'unavailable'
+      if (!isSubscribed(member)) return 'required'
+      if (pendingChecks.get(id) !== check) return 'unavailable'
+      if (membership.size >= 10000)
+        membership.delete(membership.keys().next().value)
+      membership.set(id, Date.now() + 20000)
+      return 'member'
+    })
+    .catch(() => 'unavailable')
+    .finally(() => {
+      if (pendingChecks.get(id) === check) pendingChecks.delete(id)
+    })
+  pendingChecks.set(id, check)
+  return check
+}
+function reportChannelAccess(member) {
+  const ready = ['administrator', 'creator'].includes(member?.status)
+  console.info(
+    'YouChoose channel check: ' +
+      (ready ? 'admin ready' : 'admin access not confirmed'),
+  )
+}
+function invite(uid, state) {
+  return api('sendMessage', {
+    chat_id: uid,
+    text:
+      'YouChoose · 18+\n\n' +
+      (state === 'required'
+        ? 'Чтобы открыть приложение, подпишитесь на канал @YouChooseone и нажмите «Проверить подписку».'
+        : unavailable),
+    reply_markup: {
+      inline_keyboard: [
+        [{ text: 'Подписаться на канал', url: channelUrl }],
+        [{ text: 'Проверить подписку', callback_data: retryAction }],
+      ],
+    },
+  })
+}
+
+export async function handleUpdate(update, tx) {
+  const change = update.chat_member || update.my_chat_member
+  if (change) {
+    if (change.chat?.username?.toLowerCase() !== channel.slice(1).toLowerCase())
+      return
+    if (update.my_chat_member) {
+      membership.clear()
+      pendingChecks.clear()
+      reportChannelAccess(change.new_chat_member)
+    } else {
+      const id = change.new_chat_member?.user?.id
+      membership.delete(id)
+      pendingChecks.delete(id)
+    }
+    return
+  }
+  const callback = update.callback_query
+  const m = callback ? callback.message : update.message
+  const from = callback ? callback.from : m?.from
+  if (m?.chat?.type !== 'private' || !from?.id || from.id !== m.chat.id) return
+  if (callback ? callback.data !== retryAction : !m.text) return
+  const uid = String(from.id)
+  const text = callback ? '/start' : m.text
+  const cmd = text.split(/[ @]/)[0]
+  if (cmd === '/off') {
+    return api('sendMessage', {
+      chat_id: uid,
+      text: await tx((s) => command(s, uid, text)),
+    })
+  }
+  const state = await channelAccess(uid)
+  if (callback) {
+    const notice =
+      state === 'member'
+        ? 'Подписка подтверждена'
+        : state === 'required'
+          ? 'Подписка пока не найдена. Подпишитесь на канал и повторите проверку.'
+          : unavailable
+    await api(
+      'answerCallbackQuery',
+      {
+        callback_query_id: callback.id,
+        text: notice,
+        show_alert: state !== 'member',
+      },
+      3000,
+    ).catch(() => {})
+    if (state !== 'member') return
+  }
+  if (state !== 'member') return invite(uid, state)
+  await deliver({
+    uid,
+    welcome: cmd === '/start',
+    text: await tx((s) => command(s, uid, text)),
+  })
+}
+
 export function command(s, uid, text) {
   const u = person(s, uid),
     cmd = text.split(/[ @]/)[0]
@@ -128,6 +248,9 @@ export async function startBot(tx) {
     menu_button: { type: 'web_app', ...button },
   })
   console.info('YouChoose launch menu configured: ' + button.text)
+  api('getChatMember', { chat_id: channel, user_id: me.id }, 5500)
+    .then(reportChannelAccess)
+    .catch(() => reportChannelAccess(null))
   let offset = 0
   async function poll() {
     for (;;)
@@ -135,17 +258,16 @@ export async function startBot(tx) {
         for (const update of await api('getUpdates', {
           offset,
           timeout: 30,
-          allowed_updates: ['message'],
+          allowed_updates: [
+            'message',
+            'callback_query',
+            'chat_member',
+            'my_chat_member',
+          ],
         })) {
-          const m = update.message
-          if (m?.chat.type === 'private' && m.text && m.from.id === m.chat.id) {
-            const uid = String(m.from.id)
-            await deliver({
-              uid,
-              welcome: m.text.split(/[ @]/)[0] === '/start',
-              text: await tx((s) => command(s, uid, m.text)),
-            }).catch(() => {})
-          }
+          await handleUpdate(update, tx).catch(() =>
+            console.warn('Could not handle Telegram update'),
+          )
           offset = update.update_id + 1
         }
       } catch {

@@ -1,0 +1,94 @@
+import assert from 'node:assert/strict'
+import { fresh } from './dist/core.js'
+import { handleUpdate, isSubscribed, channelAccess } from './bot.mjs'
+
+const s = fresh()
+const tx = async (f) => f(s)
+const user = { id: 1234 }
+const chat = { id: user.id, type: 'private' }
+const message = (text) => ({ message: { chat, from: user, text } })
+const callback = {
+  callback_query: {
+    id: 'retry',
+    from: user,
+    message: { chat },
+    data: 'check_channel',
+  },
+}
+let status = 'left'
+const sent = []
+let requests = 0
+globalThis.fetch = async (target, options) => {
+  const method = new URL(target).pathname.split('/').pop()
+  if (method === 'getChatMember') {
+    requests++
+    assert.deepEqual(JSON.parse(options.body), {
+      chat_id: '@YouChooseone',
+      user_id: user.id,
+    })
+    if (status === 'error') return Response.json({ ok: false, error_code: 403 })
+    return Response.json({ ok: true, result: { status, user } })
+  }
+  const body =
+    options.body instanceof FormData ? options.body : JSON.parse(options.body)
+  sent.push({ method, body })
+  return Response.json({ ok: true, result: true })
+}
+for (const status of ['administrator', 'creator', 'member'])
+  assert(isSubscribed({ status }))
+for (const status of ['left', 'kicked', 'restricted', null])
+  assert(!isSubscribed({ status }))
+assert(isSubscribed({ status: 'restricted', is_member: true }))
+await handleUpdate(message('/start'), tx)
+assert.equal(s.users.length, 0)
+const invite = sent.pop().body
+assert.equal(
+  invite.reply_markup.inline_keyboard[0][0].url,
+  'https://t.me/YouChooseone',
+)
+assert.equal(
+  invite.reply_markup.inline_keyboard[1][0].callback_data,
+  callback.callback_query.data,
+)
+await handleUpdate(message('/news'), tx)
+assert.equal(s.users.length, 0)
+await handleUpdate(callback, tx)
+assert.equal(sent.at(-1).method, 'answerCallbackQuery')
+assert.equal(sent.at(-1).body.show_alert, true)
+assert.equal(s.users.length, 0)
+status = 'member'
+await handleUpdate(callback, tx)
+assert.equal(sent.at(-1).method, 'sendPhoto')
+assert.equal(sent.at(-2).body.show_alert, false)
+assert.equal(s.users.length, 1)
+const before = requests
+assert.equal(await channelAccess(user.id, true), 'member')
+assert.equal(requests, before)
+status = 'left'
+await handleUpdate(
+  {
+    chat_member: {
+      chat: { username: 'youchooseone' },
+      new_chat_member: { user, status },
+    },
+  },
+  tx,
+)
+assert.equal(await channelAccess(user.id, true), 'required')
+await handleUpdate(message('/status'), tx)
+assert.equal(sent.at(-1).body.text, invite.text)
+status = 'error'
+await handleUpdate(message('/start'), tx)
+assert.match(sent.at(-1).body.text, /не удалось/)
+s.users[0].alerts = true
+await handleUpdate(message('/off'), tx)
+assert.equal(s.users[0].alerts, false)
+const count = sent.length
+await handleUpdate(
+  { callback_query: { ...callback.callback_query, from: { id: 5 } } },
+  tx,
+)
+assert.equal(sent.length, count)
+console.log(
+  'Channel gate: start, private callbacks, join, leave, unavailable API and /off passed',
+)

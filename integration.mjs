@@ -49,11 +49,20 @@ pg.Client = class {
   on() {}
 };
 const realFetch = globalThis.fetch;
+let channelStatus = "member", checks = 0;
 const oidc = generateKeyPairSync("ed25519");
 const webBuyer = 12345;
 let merchantInvoice, merchantPaid = false, merchantWrongAmount = false;
 globalThis.fetch = async (target, options) => {
   const url = new URL(target);
+  if (url.hostname === "api.telegram.org") {
+    assert.equal(url.pathname, "/bot123:test/getChatMember");
+    const {chat_id, user_id} = JSON.parse(options.body);
+    assert.equal(chat_id,"@YouChooseone");
+    checks++;
+    if (channelStatus === "error") return Response.json({ok:false,error_code:400});
+    return Response.json({ok:true,result:{status:channelStatus,user:{id:user_id}}});
+  }
   if (url.hostname === "oauth.telegram.org") {
     if (url.pathname === "/.well-known/jwks.json")
       return Response.json({ keys: [{ ...oidc.publicKey.export({format:"jwk"}), kid:"local" }] });
@@ -186,7 +195,17 @@ try {
       .error,
     /устарел/,
   );
+  assert.equal(checks,0);
+  channelStatus = "left";
+  assert.equal((await entry(fragment,403)).channel, "required");
+  assert.equal((await call(1,{op:"saveDraft",id:"99",user_id:99},403)).channel,"required");
+  channelStatus = "error";
+  assert.equal((await entry(fragment,503)).channel,"unavailable");
+  channelStatus = "member";
   assert.ok((await entry(fragment, 200)).me);
+  channelStatus = "kicked";
+  assert.equal((await call(1, {op:"read"},403)).channel,"required");
+  channelStatus = "member";
   await call(0, { op: "read" }, 401);
   await call(1, { op: "challenge" }, 400);
   const draft = {

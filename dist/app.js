@@ -740,6 +740,44 @@ function modal(title, body, variant = '') {
   D.showModal()
   D.scrollTop = 0
 }
+function channelScreen(state) {
+  close()
+  ++seq
+  V = null
+  signedOutView = () => {
+    document.body.className = 'entry'
+    signedOutHeader()
+    M.innerHTML = welcome(
+      state === 'required'
+        ? tr(
+            'Подпишитесь на канал YouChoose, чтобы открыть приложение.',
+            'Join the YouChoose channel to open the app.',
+          )
+        : tr(
+            'Сейчас не удалось проверить подписку. Попробуйте ещё раз чуть позже.',
+            'We could not check your membership. Please try again shortly.',
+          ),
+      '<a href="https://t.me/YouChooseone" target="_blank" rel="noopener" id="channelLink">' +
+        ic('plane') +
+        tr('Подписаться на канал', 'Join channel') +
+        '</a>' +
+        b(
+          ic('check') + tr('Проверить подписку', 'Check membership'),
+          'checkChannel',
+          '',
+          'channel-check',
+        ),
+      '<small>@YouChooseone</small>',
+    )
+    const link = $('#channelLink')
+    if (tg?.openTelegramLink)
+      link.onclick = (event) => {
+        event.preventDefault()
+        tg.openTelegramLink(link.href)
+      }
+  }
+  signedOutView()
+}
 async function request(x) {
   if (demo) {
     if (x.op === 'previewStaffFeed')
@@ -769,6 +807,10 @@ async function request(x) {
     body: JSON.stringify(x),
   })
   const v = await r.json()
+  if (!web && !r.ok && ['required', 'unavailable'].includes(v.channel)) {
+    channelScreen(v.channel)
+    throw Object.assign(new Error(v.error), { shown: true, channel: v.channel })
+  }
   if (r.status === 401) {
     close()
     signedOutView = () => {
@@ -855,6 +897,7 @@ async function sync(x = { op: 'read' }) {
   }
   if (n === seq) {
     V = v
+    signedOutView = null
     render()
   }
 }
@@ -3779,6 +3822,27 @@ document.addEventListener('click', async (ev) => {
   if (menu && !menu.contains(ev.target)) menu.open = false
   const el = ev.target.closest('[data-act]')
   if (!el) return
+  if (el.dataset.act === 'checkChannel') {
+    el.disabled = true
+    el.setAttribute('aria-busy', 'true')
+    try {
+      await sync()
+    } catch (err) {
+      if (err.channel === 'required')
+        toast(tr('Подписка пока не найдена', 'Membership not found yet'))
+      else if (!err.shown)
+        toast(
+          tr(
+            'Не удалось проверить подписку. Повторите попытку.',
+            'Unable to check membership. Try again.',
+          ),
+        )
+    } finally {
+      el.disabled = false
+      el.removeAttribute('aria-busy')
+    }
+    return
+  }
   if (el.dataset.act === 'language') {
     const next = el.dataset.id
     if (!['ru', 'en'].includes(next)) return

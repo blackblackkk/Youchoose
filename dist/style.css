@@ -2264,3 +2264,9 @@ dialog > .stack > .person > .portrait .avatar {
   width: 17px;
   height: 17px;
 }
+
+.actions .channel-check {
+  background: #ffffff0d;
+  color: #fff;
+  border: 1px solid #ffffff47;
+}
