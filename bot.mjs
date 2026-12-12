@@ -92,10 +92,13 @@ function reportChannelAccess(member) {
 function invite(uid, state) {
   return api('sendMessage', {
     chat_id: uid,
+    parse_mode: 'HTML',
+    link_preview_options: { is_disabled: true },
     text:
-      'YouChoose · 18+\n\n' +
+      '<b>YouChoose · 18+</b>\n\n' +
       (state === 'required'
-        ? 'Чтобы открыть приложение, подпишитесь на канал @YouChooseone и нажмите «Проверить подписку».'
+        ? `Чтобы войти, подпишитесь на наш канал <a href="${channelUrl}">${channel}</a>.\n\n` +
+          'Затем вернитесь в бот и нажмите <b>«Проверить подписку»</b>.'
         : unavailable),
     reply_markup: {
       inline_keyboard: [

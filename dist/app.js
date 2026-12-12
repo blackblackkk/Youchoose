@@ -323,25 +323,12 @@ const currencies = Object.fromEntries(
   ),
 )
 
-// A single twisted bundle of fine heart contours, used on the entry screen.
-const heart = `<svg class="heart" aria-hidden="true" viewBox="0 0 360 280" fill="none">
-<defs><linearGradient id="silk" x1="0" x2="1" y1=".15" y2=".85">
-<stop stop-color="#747474"/><stop offset=".19" stop-color="#f9f9f9"/><stop offset=".42" stop-color="#a0a0a0"/><stop offset=".58" stop-color="#e7e7e7"/><stop offset=".77" stop-color="#848484"/><stop offset="1" stop-color="#ffffff"/>
-</linearGradient></defs>
-<g stroke="url(#silk)" stroke-width=".92">${Array.from(
-  { length: 42 },
-  (_, i) => {
-    const f = i / 41
-    return `<path opacity="${0.58 + 0.35 * Math.cos(f * 6.28)}" transform="translate(180 140) rotate(${-23 + f * 62}) scale(${1 - f * 0.41} ${1 - f * 0.17})" d="M0 -52 C-42 -154 -186 -89 -108 17 C-77 60 -27 92 0 122 C30 90 84 54 110 12 C177 -98 42 -151 0 -52Z"/>`
-  },
-).join('')}</g>
-<path fill="#dedede" d="M297 35q0 13 10 13-10 0-10 13 0-13-10-13 10 0 10-13M47 178q0 9 7 9-7 0-7 9 0-9-7-9 7 0 7-9M267 215q0 6 5 6-5 0-5 6 0-6-5-6 5 0 5-6"/>
-</svg>`
 const feedHeart =
   '<img class="heart feed-heart" src="/feed-heart.webp" width="432" height="432" alt="" aria-hidden="true" decoding="async">'
 const logo = '<img class="logo" src="/youchoose.jpg" alt="YouChoose">'
 function welcome(message, action, extra = '') {
-  return `<div class="welcome"><div class="intro">${heart}
+  return `<div class="welcome"><div class="intro">
+    <div class="welcome-logo" aria-hidden="true">${logo}</div>
     <h1>YouChoose</h1><p>${message}</p></div>
     <div class="actions">${action}${extra}</div></div>`
 }
@@ -750,8 +737,8 @@ function channelScreen(state) {
     M.innerHTML = welcome(
       state === 'required'
         ? tr(
-            'Подпишитесь на канал YouChoose, чтобы открыть приложение.',
-            'Join the YouChoose channel to open the app.',
+            'Подпишитесь на <strong>@YouChooseone</strong><br>и вернитесь сюда для проверки.',
+            'Join <strong>@YouChooseone</strong><br>then come back to confirm.',
           )
         : tr(
             'Сейчас не удалось проверить подписку. Попробуйте ещё раз чуть позже.',
@@ -767,7 +754,6 @@ function channelScreen(state) {
           '',
           'channel-check',
         ),
-      '<small>@YouChooseone</small>',
     )
     const link = $('#channelLink')
     if (tg?.openTelegramLink)
@@ -3823,6 +3809,7 @@ document.addEventListener('click', async (ev) => {
   const el = ev.target.closest('[data-act]')
   if (!el) return
   if (el.dataset.act === 'checkChannel') {
+    $('output').hidden = true
     el.disabled = true
     el.setAttribute('aria-busy', 'true')
     try {

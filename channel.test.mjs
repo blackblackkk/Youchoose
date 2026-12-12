@@ -42,6 +42,12 @@ assert(isSubscribed({ status: 'restricted', is_member: true }))
 await handleUpdate(message('/start'), tx)
 assert.equal(s.users.length, 0)
 const invite = sent.pop().body
+assert.equal(invite.parse_mode, 'HTML')
+assert.equal(invite.link_preview_options.is_disabled, true)
+assert.ok(
+  invite.text.includes('<a href="https://t.me/YouChooseone">@YouChooseone</a>'),
+)
+assert.ok(invite.text.includes('<b>«Проверить подписку»</b>'))
 assert.equal(
   invite.reply_markup.inline_keyboard[0][0].url,
   'https://t.me/YouChooseone',
