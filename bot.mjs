@@ -2,6 +2,7 @@ import { randomInt, randomUUID } from 'node:crypto'
 import { normalizeMedia, savePhoto } from './media.mjs'
 import { readFileSync } from 'node:fs'
 import {
+  botName,
   person,
   run,
   check,
@@ -409,6 +410,18 @@ async function configure(method, body) {
     }
   }
 }
+// Read-only checks. Do not fetch updates or modify Telegram settings during staging.
+export async function checkBot() {
+  const me = await api('getMe', {}, 10000)
+  if (me.username?.toLowerCase() !== botName.toLowerCase())
+    throw Error('Wrong bot')
+  if ((await api('getWebhookInfo', {}, 10000)).url !== '')
+    throw Error('Webhook active')
+  const member = await api('getChatMember', { chat_id: channel, user_id: me.id }, 10000)
+  if (!['administrator', 'creator'].includes(member.status))
+    throw Error('Missing channel admin')
+}
+
 export async function startBot(tx) {
   const me = await configure('getMe', {})
   if (/^[A-Za-z0-9_]{5,32}$/.test(me?.username || ''))

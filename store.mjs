@@ -23,6 +23,11 @@ export async function storage(client) {
     await client.query("ROLLBACK");
     throw error;
   }
+  return transactions(client);
+}
+
+// The standalone Telegram worker uses the existing schema, never initializes a new one.
+export function transactions(client) {
   let tail = Promise.resolve();
   return (fn) => {
     const task = tail.then(async () => {

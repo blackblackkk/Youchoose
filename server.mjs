@@ -1,9 +1,8 @@
 import http from "node:http";
-import pg from "pg";
+import { databaseClient } from "./database.mjs";
 import { createHmac, timingSafeEqual, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { normalizeMedia, savePhoto, dropPhoto } from "./media.mjs";
-import { fileURLToPath } from "node:url";
 import { storage } from "./store.mjs";
 import { verifyTelegramSignature } from "./telegram-auth.mjs";
 import { startBot, reminders, channelAccess } from "./bot.mjs";
@@ -36,19 +35,7 @@ if (missing.length) {
 const { login, logout, webUser, provider } = await import("./web.mjs");
 let client, tx;
 try {
-  const database = new URL(DATABASE_URL);
-  if (/^aws-\d+-[a-z0-9-]+\.pooler\.supabase\.com$/i.test(database.hostname)) {
-    database.searchParams.delete("uselibpqcompat");
-    database.searchParams.set("sslmode", "verify-full");
-    database.searchParams.set(
-      "sslrootcert",
-      fileURLToPath(new URL("./certs/supabase-root-2021.crt", import.meta.url)),
-    );
-  }
-  client = new pg.Client({
-    connectionString: database.toString(),
-    connectionTimeoutMillis: 10000,
-  });
+  client = databaseClient(DATABASE_URL);
   await client.connect();
   tx = await storage(client);
 } catch {
