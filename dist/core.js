@@ -88,7 +88,7 @@ export const interests = [
 export const brand = 'You Found'
 export const channel = '@youfounddating'
 export const channelUrl = 'https://t.me/' + channel.slice(1)
-export const botName = 'YouChooseAp_bot'
+export const botName = 'Youfoundappbot'
 function survey(x) {
   const answers = {}
   for (const [k, values] of Object.entries(questions)) {

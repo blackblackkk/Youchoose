@@ -91,7 +91,7 @@ globalThis.fetch = async (target, options) => {
       reply = JSON.parse(options.body).text;
       return Response.json({ ok: true, result: true });
     }
-    assert.equal(url.pathname, "/bot123:test/getChatMember");
+    assert.equal(url.pathname, "/bot" + process.env.BOT_TOKEN + "/getChatMember");
     const { chat_id, user_id } = JSON.parse(options.body);
     assert.equal(chat_id, "@youfounddating");
     checks++;
@@ -422,6 +422,15 @@ try {
   await call(78, draft, 400);
   await call(78, { op: "requestManager" }, 400);
   assert.match(await send(78, { text: "/start verify" }), /фото/);
+  assert.match(await send(78, photoMessage), /Фото получено/);
+  const oldBotToken = process.env.BOT_TOKEN;
+  process.env.BOT_TOKEN = "456:replacement-test";
+  try {
+    assert.match(await send(78, circleMessage), /Пришлите одно своё фото/);
+  } finally {
+    process.env.BOT_TOKEN = oldBotToken;
+  }
+  assert.equal((await call(78, { op: "read" })).entryStep, "media");
   for (const accept of [false, true]) {
     assert.match(await send(78, photoMessage), /Фото получено/);
     assert.match(await send(78, circleMessage), /ручную проверку/);
