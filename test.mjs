@@ -191,7 +191,7 @@ const welcomeBot = await import('./bot.mjs?welcome-test')
 const greeting = welcomeBot.welcomeMessage('123')
 assert.equal(
   greeting.get('caption'),
-  'YouChoose · 18+\n\nРазмещайте объявления и знакомьтесь по всему миру.',
+  'You Found · 18+\n\nРазмещайте объявления и знакомьтесь по всему миру.',
 )
 assert.equal(
   greeting.get('caption'),
@@ -208,3 +208,65 @@ assert.deepEqual(JSON.parse(greeting.get('reply_markup')).inline_keyboard, [
   ],
 ])
 console.log('Welcome photo, caption and Mini App button passed')
+
+const brandState = fresh()
+const txBrand = (fn) => fn(brandState)
+const currentBot = { username: 'YouChooseAp_bot', id: 123 }
+const names = { '': 'YouChoose', ru: 'YouChoose', en: '' }
+const calls = []
+const originalFetch = globalThis.fetch
+try {
+  globalThis.fetch = async (target, options) => {
+    const method = new URL(target).pathname.split('/').pop()
+    calls.push(method)
+    const result = (value) => Response.json({ ok: true, result: value })
+    if (method === 'setMyProfilePhoto') {
+      assert.deepEqual(JSON.parse(options.body.get('photo')), {
+        type: 'static',
+        photo: 'attach://avatar',
+      })
+      assert.equal(options.body.get('avatar').type, 'image/jpeg')
+      assert(options.body.get('avatar').size > 1000)
+      return result(true)
+    }
+    const input = JSON.parse(options.body)
+    if (method === 'getMyName')
+      return result({ name: names[input.language_code] })
+    if (method === 'setMyName') {
+      names[input.language_code] = input.name
+      return result(true)
+    }
+    if (method === 'getMyDescription')
+      return result({
+        description: 'YouChoose. @YouChooseAp_bot @YouChooseone',
+      })
+    if (method === 'getMyShortDescription')
+      return result({ short_description: '' })
+    assert.equal(method, 'setMyDescription')
+    assert.equal(
+      input.description,
+      'You Found. @YouChooseAp_bot @youfounddating',
+    )
+    return result(true)
+  }
+  await welcomeBot.applyBrand({ username: 'unrelated_bot', id: 999 }, txBrand)
+  assert.equal(calls.length, 0)
+  await welcomeBot.applyBrand(currentBot, txBrand)
+  assert.equal(names[''], 'You Found')
+  assert.equal(names.ru, 'You Found')
+  assert.equal(names.en, '')
+  assert(
+    brandState.botBrand.name &&
+      brandState.botBrand.avatar &&
+      brandState.botBrand.descriptions,
+  )
+  assert.equal(calls.filter((x) => x === 'setMyProfilePhoto').length, 1)
+  const count = calls.length
+  await welcomeBot.applyBrand(currentBot, txBrand)
+  assert.equal(calls.length, count)
+} finally {
+  globalThis.fetch = originalFetch
+}
+console.log(
+  'You Found name, avatar, description, existing links and one-time setup passed',
+)

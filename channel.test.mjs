@@ -23,7 +23,7 @@ globalThis.fetch = async (target, options) => {
   if (method === 'getChatMember') {
     requests++
     assert.deepEqual(JSON.parse(options.body), {
-      chat_id: '@YouChooseone',
+      chat_id: '@youfounddating',
       user_id: user.id,
     })
     if (status === 'error') return Response.json({ ok: false, error_code: 403 })
@@ -45,12 +45,12 @@ const invite = sent.pop().body
 assert.equal(invite.parse_mode, 'HTML')
 assert.equal(invite.link_preview_options.is_disabled, true)
 assert.ok(
-  invite.text.includes('<a href="https://t.me/YouChooseone">@YouChooseone</a>'),
+  invite.text.includes('<a href="https://t.me/youfounddating">@youfounddating</a>'),
 )
 assert.ok(invite.text.includes('<b>«Проверить подписку»</b>'))
 assert.equal(
   invite.reply_markup.inline_keyboard[0][0].url,
-  'https://t.me/YouChooseone',
+  'https://t.me/youfounddating',
 )
 assert.equal(
   invite.reply_markup.inline_keyboard[1][0].callback_data,
@@ -74,7 +74,7 @@ status = 'left'
 await handleUpdate(
   {
     chat_member: {
-      chat: { username: 'youchooseone' },
+      chat: { username: 'youfounddating' },
       new_chat_member: { user, status },
     },
   },

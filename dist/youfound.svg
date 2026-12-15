@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 280 158" fill="white" role="img" aria-label="You Found">
+  <g id="lens" transform="translate(93 1)">
+    <circle cx="46" cy="46" r="39" fill="none" stroke="white" stroke-width="14"/>
+    <path d="M75 75L96 96" fill="none" stroke="white" stroke-linecap="round" stroke-width="15"/>
+    <path d="M46 26C50 39 53 42 65 46C53 50 50 53 46 66C42 53 39 50 27 46C39 42 42 39 46 26Z"/>
+  </g>
+  <g transform="translate(0 122)" fill-rule="evenodd">
+    <path d="M0 0H10L17.5 13L25 0H35L22 21V34H13V21Z"/>
+    <path id="o" d="M52 0a17.5 17.5 0 1 1 0 35a17.5 17.5 0 1 1 0-35ZM52 8.3a9.2 9.2 0 1 0 0 18.4 9.2 9.2 0 1 0 0-18.4Z" transform="translate(0 -.5)"/>
+    <path id="u" d="M73 0H82V19C82 24 84 26.4 89 26.4S96 24 96 19V0H105V19C105 29 99 34.6 89 34.6S73 29 73 19Z"/>
+    <path d="M110 0H136V8H119V14H134V22H119V34H110Z"/>
+    <use href="#o" x="104"/>
+    <use href="#u" x="104"/>
+    <path d="M214 0H222L237 19V0H246V34H238L223 15V34H214Z"/>
+    <path d="M251 0H263C274 0 280 6.5 280 17S274 34 263 34H251ZM260 8V26H263C268 26 271 23 271 17S268 8 263 8Z"/>
+  </g>
+</svg>

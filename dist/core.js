@@ -51,6 +51,9 @@ export const interests = [
   'Мода',
   'Игры',
 ]
+export const brand = 'You Found'
+export const channel = '@youfounddating'
+export const channelUrl = 'https://t.me/' + channel.slice(1)
 export const botName = 'YouChooseAp_bot'
 function survey(x) {
   const answers = {}
@@ -567,7 +570,7 @@ export function run(s, u, x, web = true) {
         notify(
           s,
           m,
-          'В YouChoose новый участник. Анкета ждёт видеопроверки в панели управления.',
+          'В You Found новый участник. Анкета ждёт видеопроверки в панели управления.',
           registrationNotice,
           registrationNotice + ':' + u.id + ':' + m.id,
         )
@@ -591,8 +594,8 @@ export function run(s, u, x, web = true) {
       v,
       x.accept
         ? v.firstEntry
-          ? 'Верификация пройдена. Заполните анкету в YouChoose, чтобы создать объявление.'
-          : 'Анкета одобрена. Проверьте доступ в YouChoose.'
+          ? 'Верификация пройдена. Заполните анкету в You Found, чтобы создать объявление.'
+          : 'Анкета одобрена. Проверьте доступ в You Found.'
         : v.firstEntry
           ? 'Верификацию нужно пройти ещё раз. Причина указана в приложении.'
           : 'Исправьте анкету. Причина в приложении.',
@@ -780,7 +783,7 @@ export function run(s, u, x, web = true) {
       ) {
         const text = str(x.text, 2000)
         if (!t.messages.some((m) => m.from === u.id && !m.seen))
-          notify(s, other, 'Новое сообщение в YouChoose.')
+          notify(s, other, 'Новое сообщение в You Found.')
         t.messages.push({ from: u.id, text, at: now, nonce: x.nonce })
       }
     }
@@ -864,8 +867,8 @@ export function run(s, u, x, web = true) {
         s,
         v,
         v.firstEntry && v.sex === 'm' && x.plan === 'base'
-          ? 'Подписка активирована. Заполните анкету в YouChoose, чтобы создать объявление.'
-          : 'Подписка активирована. Срок указан в профиле YouChoose.',
+          ? 'Подписка активирована. Заполните анкету в You Found, чтобы создать объявление.'
+          : 'Подписка активирована. Срок указан в профиле You Found.',
       )
     }
     if (op === 'note') v.note = String(x.note || '').slice(0, 1000)
@@ -880,7 +883,7 @@ export function run(s, u, x, web = true) {
       if (v.managerRequest) {
         v.managerReply = now
         delete v.managerRequest
-        notify(s, v, 'Ответ менеджера YouChoose\n\n' + text, 'manager-reply')
+        notify(s, v, 'Ответ менеджера You Found\n\n' + text, 'manager-reply')
       } else {
         check(v.alerts, 'Сервисные уведомления отключены')
         notify(s, v, text)

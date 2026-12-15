@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-21 -22 146 146" fill="white" role="img" aria-label="You Found">
+  <rect x="-21" y="-22" width="146" height="146" rx="26" fill="#000"/>
+  <g id="lens">
+    <circle cx="46" cy="46" r="39" fill="none" stroke="white" stroke-width="14"/>
+    <path d="M75 75L96 96" fill="none" stroke="white" stroke-linecap="round" stroke-width="15"/>
+    <path d="M46 26C50 39 53 42 65 46C53 50 50 53 46 66C42 53 39 50 27 46C39 42 42 39 46 26Z"/>
+  </g>
+</svg>

@@ -93,7 +93,7 @@ globalThis.fetch = async (target, options) => {
     }
     assert.equal(url.pathname, "/bot123:test/getChatMember");
     const { chat_id, user_id } = JSON.parse(options.body);
-    assert.equal(chat_id, "@YouChooseone");
+    assert.equal(chat_id, "@youfounddating");
     checks++;
     if (channelStatus === "error")
       return Response.json({ ok: false, error_code: 400 });
@@ -242,6 +242,24 @@ try {
     const html = await (await fetch(base + path)).text();
     assert(html.includes('data-mode="' + mode + '"'));
   }
+  for (const asset of [
+    "youfound.svg",
+    "youfound-icon.svg",
+    "youfound.jpg",
+    "youfound-avatar.jpg",
+  ]) {
+    const response = await fetch(base + "/" + asset);
+    assert.equal(response.status, 200);
+    assert.equal(
+      response.headers.get("content-type"),
+      asset.endsWith(".svg") ? "image/svg+xml" : "image/jpeg",
+    );
+    assert((await response.arrayBuffer()).byteLength > 300);
+  }
+  const branded = await (await fetch(base + "/mini")).text();
+  assert.match(branded, /You Found · Объявления/);
+  assert.match(branded, /youfound-icon\.svg/);
+  assert.doesNotMatch(branded, /youchoose/i);
   const { privateKey, publicKey } = generateKeyPairSync("ed25519");
   const proof = new URLSearchParams({
     user: '{"id":1}',

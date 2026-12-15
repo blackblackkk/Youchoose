@@ -243,8 +243,7 @@ main {
 .logo {
   width: 88px;
   height: 54px;
-  object-fit: cover;
-  transform: scale(1.47);
+  object-fit: contain;
 }
 header button {
   background: transparent;
@@ -630,7 +629,7 @@ nav .plus {
 }
 .welcome-logo {
   width: min(66%, 34svh, 275px);
-  aspect-ratio: 1.6;
+  aspect-ratio: 280 / 158;
   margin: 0 auto clamp(28px, 6svh, 56px);
   overflow: hidden;
   mix-blend-mode: screen;
@@ -642,11 +641,6 @@ nav .plus {
 }
 .intro strong {
   color: #fff;
-}
-.intro h1 {
-  font-size: clamp(54px, 9vw, 76px);
-  letter-spacing: -0.06em;
-  margin: 0 0 16px;
 }
 .intro p,
 .actions p {
@@ -1197,9 +1191,6 @@ dialog .wrap:has([data-act^='report']) button {
   }
   .actions {
     gap: 10px;
-  }
-  .intro h1 {
-    font-size: 48px;
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -2399,7 +2390,7 @@ body.entry:has(.first-screen) {
   padding-top: 4svh;
 }
 .entry-intro .welcome-logo {
-  width: min(52vw, 26svh, 236px);
+  width: min(63vw, 33svh, 294px);
   margin: 0;
 }
 .entry-intro p {

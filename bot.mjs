@@ -2,6 +2,10 @@ import { randomInt, randomUUID } from 'node:crypto'
 import { normalizeMedia, savePhoto } from './media.mjs'
 import { readFileSync } from 'node:fs'
 import {
+  botName,
+  channel,
+  channelUrl,
+  brand,
   person,
   run,
   check,
@@ -14,16 +18,16 @@ import {
   isStaffNotice,
 } from './dist/core.js'
 const welcome =
-  'YouChoose · 18+\n\nРазмещайте объявления и знакомьтесь по всему миру.'
+  'You Found · 18+\n\nРазмещайте объявления и знакомьтесь по всему миру.'
 const logo = new Blob(
-  [readFileSync(new URL('./dist/youchoose.jpg', import.meta.url))],
+  [readFileSync(new URL('./dist/youfound.jpg', import.meta.url))],
   { type: 'image/jpeg' },
 )
 const wait = (ms) => new Promise((r) => setTimeout(r, ms))
 const url = process.env.ORIGIN + '/mini',
   button = { text: 'Открыть', web_app: { url } }
 const commands = Object.entries({
-  start: 'Открыть YouChoose',
+  start: 'Открыть You Found',
   status: 'Статус доступа',
   on: 'Сервисные уведомления',
   news: 'Подписаться на новости и акции',
@@ -61,8 +65,6 @@ async function api(method, body, timeout = 45000) {
     })
   return v.result
 }
-const channel = '@YouChooseone'
-const channelUrl = 'https://t.me/YouChooseone'
 const retryAction = 'check_channel'
 const membership = new Map()
 const pendingChecks = new Map()
@@ -103,7 +105,7 @@ export async function channelAccess(uid, allowCached = false) {
 function reportChannelAccess(member) {
   const ready = ['administrator', 'creator'].includes(member?.status)
   console.info(
-    'YouChoose channel check: ' +
+    'You Found channel check: ' +
       (ready ? 'admin ready' : 'admin access not confirmed'),
   )
 }
@@ -113,7 +115,7 @@ function invite(uid, state) {
     parse_mode: 'HTML',
     link_preview_options: { is_disabled: true },
     text:
-      '<b>YouChoose · 18+</b>\n\n' +
+      '<b>You Found · 18+</b>\n\n' +
       (state === 'required'
         ? `Чтобы войти, подпишитесь на наш канал <a href="${channelUrl}">${channel}</a>.\n\n` +
           'Затем вернитесь в бот и нажмите <b>«Проверить подписку»</b>.'
@@ -168,7 +170,7 @@ async function reviewMedia(tx, uid, m) {
   if (!validDraft(prior))
     return prior?.status === 'pending'
       ? 'Анкета уже у модератора.'
-      : 'Откройте YouChoose и перейдите к верификации. Для отправки фото и кружка сначала подтвердите согласие в приложении.'
+      : 'Откройте You Found и перейдите к верификации. Для отправки фото и кружка сначала подтвердите согласие в приложении.'
   if (m.forward_origin || m.forward_date || m.via_bot || m.media_group_id)
     return 'Отправьте одно собственное фото или новый кружок без пересылки.'
   const photo = m.photo?.at(-1)
@@ -367,12 +369,12 @@ export function command(s, uid, text) {
         : u.status === 'pending'
           ? 'Анкета на проверке.'
           : 'Проверьте статус в профиле.'
-  return 'YouChoose · 18+\n\nРазмещайте объявления и знакомьтесь по всему миру. Отклик сразу открывает личный чат. Для регистрации нажмите «Создать объявление» в приложении.\n\n/on — уведомления об откликах и проверке\n/news — получать новости и акции\n/off — отключить всё'
+  return 'You Found · 18+\n\nРазмещайте объявления и знакомьтесь по всему миру. Отклик сразу открывает личный чат. Для регистрации нажмите «Создать объявление» в приложении.\n\n/on — уведомления об откликах и проверке\n/news — получать новости и акции\n/off — отключить всё'
 }
 export function welcomeMessage(uid, create = false) {
   const form = new FormData()
   form.set('chat_id', uid)
-  form.set('photo', logo, 'youchoose.jpg')
+  form.set('photo', logo, 'youfound.jpg')
   form.set('caption', welcome)
   const open = create
     ? { ...button, web_app: { url: url + '?create=1' } }
@@ -428,7 +430,7 @@ async function configure(method, body) {
       return await api(method, body, 10000)
     } catch (error) {
       console.warn(
-        'YouChoose Telegram setup: ' +
+        'You Found Telegram setup: ' +
           method +
           ' failed (' +
           (error.code || 'network') +
@@ -450,7 +452,7 @@ async function checkChannelSetup(user_id) {
       return
     } catch (error) {
       console.warn(
-        'YouChoose channel check: request failed (' +
+        'You Found channel check: request failed (' +
           (error.code || 'network') +
           ', ' +
           (error.reason || 'unknown') +
@@ -462,13 +464,88 @@ async function checkChannelSetup(user_id) {
   }
 }
 
+// Run each branding update once on our bot. Never hold a database lock across a Telegram call.
+export async function applyBrand(me, tx) {
+  if (me.username?.toLowerCase() !== botName.toLowerCase()) return
+  const version = 'youfound-v1-' + me.id
+  const done = await tx((s) =>
+    s.botBrand?.version === version ? s.botBrand : {},
+  )
+  for (const [part, update] of Object.entries({
+    async name() {
+      for (const language_code of ['', 'ru', 'en']) {
+        const { name } = await api('getMyName', { language_code }, 10000)
+        if (name === brand || (language_code && !name)) continue
+        await api('setMyName', { name: brand, language_code }, 10000)
+      }
+      const result = await api('getMyName', { language_code: '' }, 10000)
+      if (result.name !== brand) throw Error()
+    },
+    async avatar() {
+      const file = readFileSync(
+        new URL('./dist/youfound-avatar.jpg', import.meta.url),
+      )
+      const form = new FormData()
+      form.set(
+        'photo',
+        JSON.stringify({ type: 'static', photo: 'attach://avatar' }),
+      )
+      form.set(
+        'avatar',
+        new Blob([file], { type: 'image/jpeg' }),
+        'youfound-avatar.jpg',
+      )
+      if ((await api('setMyProfilePhoto', form, 20000)) !== true) throw Error()
+    },
+    async descriptions() {
+      for (const language_code of ['', 'ru', 'en']) {
+        for (const [suffix, field] of [
+          ['Description', 'description'],
+          ['ShortDescription', 'short_description'],
+        ]) {
+          const info = await api('getMy' + suffix, { language_code }, 10000)
+          const current = info[field]
+          if (!current) continue
+          const next = current
+            .replace(/\bYouChooseone\b/gi, channel.slice(1))
+            .replace(/(?<![@/])\bYouChoose\b(?!-|\.[a-z])/gi, brand)
+          if (current !== next)
+            await api('setMy' + suffix, { language_code, [field]: next }, 10000)
+        }
+      }
+    },
+  })) {
+    if (done[part]) continue
+    try {
+      await update()
+      await tx((s) => {
+        if (s.botBrand?.version !== version) s.botBrand = { version }
+        s.botBrand[part] = true
+      })
+      console.info(brand + ' branding: ' + part + ' ready')
+    } catch (error) {
+      console.warn(
+        brand +
+          ' branding: ' +
+          part +
+          ' failed (' +
+          (error.code || 'network or verification') +
+          ')',
+      )
+    }
+  }
+}
+
 export async function startBot(tx) {
   const me = await configure('getMe', {})
   if (/^[A-Za-z0-9_]{5,32}$/.test(me?.username || ''))
-    console.info('YouChoose is connected to Telegram bot @' + me.username)
+    console.info('You Found is connected to Telegram bot @' + me.username)
   void checkChannelSetup(me.id)
+  void applyBrand(me, tx).catch(() =>
+    console.warn('You Found branding: storage unavailable'),
+  )
   while ((await configure('getWebhookInfo', {})).url) {
-    console.warn('YouChoose Telegram setup: existing webhook, polling paused')
+    console.warn('You Found Telegram setup: existing webhook, polling paused')
     await wait(60000)
   }
   // Bot settings are independent of receiving messages.
@@ -476,9 +553,9 @@ export async function startBot(tx) {
   void configure('setChatMenuButton', {
     menu_button: { type: 'web_app', ...button },
   }).then(() =>
-    console.info('YouChoose launch menu configured: ' + button.text),
+    console.info('You Found launch menu configured: ' + button.text),
   )
-  console.info('YouChoose Telegram polling started')
+  console.info('You Found Telegram polling started')
   let offset = 0
   async function poll() {
     for (;;)
@@ -500,7 +577,7 @@ export async function startBot(tx) {
         }
       } catch (error) {
         console.warn(
-          'YouChoose polling error (' + (error.code || 'network') + ')',
+          'You Found polling error (' + (error.code || 'network') + ')',
         )
         await wait(Math.max(5, Number(error.delay) || 0) * 1000)
       }
