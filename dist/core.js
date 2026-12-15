@@ -437,7 +437,10 @@ export function run(s, u, x, web = true) {
       notify(
         s,
         m,
-        'Запрос на оформление подписки. Ответьте через «Участники» → Telegram ID ' +
+        (active(u)
+          ? 'Запрос на продление подписки. '
+          : 'Запрос на оформление подписки. ') +
+          'Ответьте через «Участники» → Telegram ID ' +
           u.uid,
         registrationNotice,
       )
