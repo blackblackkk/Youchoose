@@ -95,3 +95,94 @@ assert.deepEqual(user.saved, [])
 console.log(
   'Home: favorites, visibility, communication ratings, concierge and partner slots passed',
 )
+
+// Ads created from the category picker use the same moderation and visibility gates.
+{
+  const { state, viewer } = makeShowcase()
+  const mod = Object.assign(person(state, 'reviewer'), { role: 'mod' })
+  const [allowed, excepted, outside, late] = state.users.slice(1, 5)
+  Object.assign(excepted, { username: 'Hidden_User' })
+  outside.age = 45
+  late.age = 31
+  const write = (params) =>
+    run(state, viewer, {
+      op: 'post',
+      category: 'Другое',
+      goals: ['Другое'],
+      body: 'Ищу компанию для книжного клуба',
+      country: 'Россия',
+      city: 'Москва',
+      minAge: '24',
+      maxAge: '31',
+      availability: 'Выходные',
+      pace: 'Сначала переписка',
+      exclusions: '@Hidden_User, @future_name @HIDDEN_USER',
+      ...params,
+    })
+  for (const params of [
+    { minAge: 17 },
+    { maxAge: '111' },
+    { minAge: 36 },
+    { body: 'a'.repeat(501) },
+    { category: 'Test' },
+    { goals: ['Общение'] },
+    { exclusions: 'https://t.me/invalid' },
+    { pace: 'unknown' },
+  ])
+    assert.throws(() => write(params))
+  write()
+  const item = state.ads.at(-1)
+  const get = (u) => snapshot(state, u, false).ads.find((a) => a.id === item.id)
+  const approve = () =>
+    run(state, mod, {
+      op: 'moderate',
+      id: item.id,
+      revision: item.revision,
+      accept: true,
+    })
+  assert.equal(item.status, 'pending')
+  assert(!get(allowed))
+  assert.deepEqual(get(viewer).excluded, ['hidden_user', 'future_name'])
+  assert(!('excludedIds' in get(viewer)))
+  assert(
+    !JSON.stringify(snapshot(state, mod, false).admin.ads).includes(
+      'future_name',
+    ),
+  )
+  approve()
+  assert.equal(get(allowed).title, 'Другое')
+  assert.equal(get(allowed).availability, 'Выходные')
+  assert(!('excluded' in get(allowed)) && !('excludedIds' in get(allowed)))
+  assert(!get(excepted) && !get(outside))
+  excepted.username = 'changed_name'
+  assert(!get(excepted))
+  assert(get(late))
+  late.username = 'Future_Name'
+  run(state, late, { op: 'read' })
+  assert(!get(late))
+  late.username = 'another_name'
+  assert(!get(late))
+  for (const op of ['reply', 'view', 'bookmark'])
+    assert.throws(() =>
+      run(state, excepted, { op, id: item.id, text: 'Привет!', enabled: true }),
+    )
+  write({
+    id: item.id,
+    exclusions: '@future_name',
+    title: 'Клуб',
+    body: 'А'.repeat(500),
+  })
+  assert(!get(allowed))
+  approve()
+  assert(get(excepted) && !get(late))
+  assert.equal(get(allowed).title, 'Клуб')
+  assert.equal(
+    searchAds(snapshot(state, allowed, false).ads, allowed.id, 'Другое', {
+      city: 'Москва',
+    }).length,
+    1,
+  )
+}
+console.log(
+  'Listing wizard: moderation, age range, usernames, edits and privacy passed',
+)

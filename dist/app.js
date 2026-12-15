@@ -21,6 +21,10 @@ import {
   run,
   snapshot,
   formats,
+  categories,
+  categoryName,
+  descriptionLimit,
+  hiddenHandles,
   roles,
   day,
   order,
@@ -51,6 +55,12 @@ const labelsEN = new Map(
     'Серьёзные отношения': 'Serious relationships',
     Путешествия: 'Travel',
     Другое: 'Other',
+    'Знакомства и отношения': 'Dating and relationships',
+    'Совместные путешествия': 'Travel together',
+    'Отдых и досуг': 'Leisure and activities',
+    Общение: 'Conversation',
+    'Проверьте @username. Можно указать до 50 имён.':
+      'Check the usernames. Enter up to 50 names.',
     Партнёры: 'Partners',
     Рассылки: 'Broadcasts',
     Обзор: 'Overview',
@@ -176,6 +186,15 @@ const e = (x) =>
     }),
   money = (n) => Number(n).toLocaleString(language === 'en' ? 'en-GB' : 'ru-RU')
 const icons = {
+  flight:
+    'M2 6.5 4 5l9 3 5-5c3-2.5 5 .3 3 3L16 11l3 9-1.6 1.5-5-7.5-5.3 4.5.2 3L6 22l-1.5-3L2 17.8l1-1.4 2.8.2 4.4-5.1Z',
+  glass: 'M3 4h18l-9 10ZM12 14v7M8 21h8M7 8h10',
+  talk: 'M16 11a7 6 0 1 1-14 0 7 6 0 1 1 14 0M5 16l-2 2 5-1m6-10c5 0 8 3 8 7 0 1.6-.6 3-1.7 4.2L22 21l-5-1.6a8 8 0 0 1-8-2.4',
+  dots: 'M4 12h.1M12 12h.1M20 12h.1',
+  invisible:
+    'M3 3l18 18M6 6.5Q3 8.5 1.5 12q4 7 10.5 7 2.1 0 4.5-.9M9 5.4A10 10 0 0 1 12 5Q19 5 22.5 12q-1 2-3.1 4M9.5 9.5a3.5 3.5 0 0 0 5 5M12 8.5a3.5 3.5 0 0 1 3.5 3.5',
+  target:
+    'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M16 12a4 4 0 1 1-8 0 4 4 0 1 1 8 0M1 12h4M19 12h4M12 1v4M12 19v4',
   home: 'M3 10 11 3a1.5 1.5 0 0 1 2 0l8 7v9a2 2 0 0 1-2 2h-4v-6a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v6H5a2 2 0 0 1-2-2Z',
   document:
     'M5 5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2ZM9 8h6M9 12h6M9 16h3',
@@ -1142,7 +1161,9 @@ function card(a, readOnly = false) {
       ? '<span class="tag listing-premium">' + ic('sparkle') + 'Premium</span>'
       : '') +
     a.goals
-      .map((g) => tag(tr(g), g === formats[0] ? 'single' : 'regular'))
+      .map((g) =>
+        tag(categoryLabel(g), g === formats[0] ? 'single' : 'regular'),
+      )
       .join('') +
     '</div>' +
     '<div>' +
@@ -1262,7 +1283,7 @@ function staffPreview() {
     ['', ...formats]
       .map((category) =>
         b(
-          category ? tr(category) : tr('Все', 'All'),
+          category ? categoryLabel(category) : tr('Все', 'All'),
           'staffPreviewCategory',
           category,
           category === staffPreviewCategory ? 'selected' : 'outline',
@@ -1662,7 +1683,7 @@ function searchTools() {
     '</div>' +
     (place || count || sort
       ? '<div class="active-criteria">' +
-        (goal ? '<span>' + tr(goal) + '</span>' : '') +
+        (goal ? '<span>' + categoryLabel(goal) + '</span>' : '') +
         (sort ? '<span>' + sorts()[sort] + '</span>' : '') +
         b(tr('Сбросить', 'Reset') + ic('x'), 'reset') +
         '</div>'
@@ -1767,6 +1788,10 @@ function render() {
   const memberView =
     V.access && !['admin', 'staffPreview', 'subscribe'].includes(page)
   document.body.className = entry ? 'entry' : memberView ? 'member' : ''
+  if (memberView && page === 'post')
+    document.body.className += choosingCategory
+      ? ' compose choose'
+      : ' compose write'
   H.innerHTML =
     '<div>' +
     b(logo, 'go', 'feed', 'brand') +
@@ -1780,7 +1805,10 @@ function render() {
         ]
           .map(([icon, dest, label]) =>
             b(
-              ic(icon) + '<span>' + label + '</span>',
+              ic(page === 'post' && dest === 'post' ? 'add' : icon) +
+                '<span>' +
+                label +
+                '</span>',
               dest === 'post' ? 'post' : 'go',
               dest,
               page === dest ? 'on' : '',
@@ -1849,6 +1877,8 @@ function render() {
   } else if (page === 'staffPreview' && V.staffAccess)
     M.innerHTML = staffPreview()
   else if (page === 'me' || !V.access) M.innerHTML = profile()
+  else if (page === 'post')
+    M.innerHTML = choosingCategory ? chooseCategory() : listingForm()
   else if (page === 'membership') M.innerHTML = subscriptionPage()
   else if (page === 'favorites') M.innerHTML = favoritesPage()
   else if (page === 'mine')
@@ -1953,7 +1983,19 @@ function myListings() {
           (a) =>
             '<div class="stack line"><h3>' +
             e(a.title) +
-            '</h3><small>' +
+            '</h3><p>' +
+            e(a.body) +
+            '</p>' +
+            listingDetails(a) +
+            (a.excluded?.length
+              ? '<small>' +
+                ic('invisible') +
+                ' ' +
+                tr('Скрыто от аккаунтов · ', 'Excluded accounts · ') +
+                a.excluded.length +
+                '</small>'
+              : '') +
+            '<small>' +
             statuses[a.status] +
             (a.hidden ? tr(' · Скрыто', ' · Hidden') : '') +
             tr(' · До ', ' · Up to ') +
@@ -2135,44 +2177,430 @@ function geo(p = {}, optional = false) {
     '" hidden></div></div>'
   )
 }
+const templates = [
+  [
+    'heart',
+    'Поиск партнёра для серьёзных отношений',
+    'Find a partner for a serious relationship',
+    'Расскажите, кого вы ищете и какой формат общения вам интересен…',
+    'Who would you like to meet? What kind of relationship are you looking for?',
+  ],
+  [
+    'flight',
+    'Поиск попутчика для поездок по России и за границу',
+    'Find a travel companion at home or abroad',
+    'Куда и когда вы хотите поехать? Расскажите, с кем хотели бы путешествовать…',
+    'Where and when would you like to go? Describe your ideal travel companion…',
+  ],
+  [
+    'glass',
+    'Для интересного и активного отдыха',
+    'Spend time together and try something new',
+    'Что хотите сделать вместе? Укажите место, день и время…',
+    'What would you like to do together? Suggest a place, day and time…',
+  ],
+  [
+    'talk',
+    'Для регулярного общения и новых знакомств',
+    'Meet new people and keep in touch',
+    'Расскажите о своих увлечениях и темах, которые вам интересно обсуждать…',
+    'Tell us about your interests and what you enjoy discussing…',
+  ],
+  [
+    'dots',
+    'Свой вариант объявления',
+    'Write your own listing',
+    'Опишите свою идею знакомства и кого вы хотите встретить…',
+    'Describe your idea and who you would like to meet…',
+  ],
+]
+const categoryLabel = (key) => tr(categoryName(key))
+const categoryTemplate = (key) => templates[categories.indexOf(key)]
+const publishLabel = () => tr('Сохранить', 'Save')
+let listingDraft,
+  choosingCategory = true
 function post(a = {}) {
-  modal(
-    a.id
-      ? tr('Изменить объявление', 'Edit listing')
-      : tr('Новое объявление', 'New listing'),
-    form(
-      'post',
-      inp(
-        'title',
-        tr('Заголовок', 'Title'),
-        a.title,
-        'text',
-        tr(
-          'required maxlength="90" placeholder="Например, вечер в Петербурге"',
-          'required maxlength="90" placeholder="For example, an evening in St. Petersburg"',
-        ),
-      ) +
-        area('body', tr('Описание', 'Description'), a.body, 1200) +
-        geo(a.id ? a : V.me) +
-        tr(
-          '<fieldset><legend>Формат знакомства <small>Можно несколько</small></legend>',
-          '<fieldset><legend>Type of connection <small>Select one or more</small></legend>',
-        ) +
-        formats
-          .map((g) => tick('goals', tr(g), a.goals?.includes(g), g))
-          .join('') +
-        '</fieldset>' +
-        tr('<small>Публикация на ', '<small>Listed for ') +
-        V.limits[3] +
-        tr(
-          ' дней после ручной проверки. Изменения тоже проходят проверку.</small>',
-          ' days after approval. Edits are reviewed too.</small>',
-        ),
-      tr('Отправить на проверку', 'Submit for review'),
-      a.id,
-    ),
+  close()
+  if (
+    a.id ||
+    !listingDraft ||
+    listingDraft.id ||
+    listingDraft.owner !== V.me.id
+  ) {
+    const category =
+      a.category ||
+      a.goals?.find((g) => categories.includes(g)) ||
+      (a.id ? categories[0] : '')
+    listingDraft = {
+      owner: V.me.id,
+      id: a.id || '',
+      category,
+      title: a.title === categoryName(category) ? '' : a.title || '',
+      body: a.body || '',
+      limit: descriptionLimit(a),
+      city: a.city || V.me.city || '',
+      country: a.country || V.me.country || '',
+      minAge: a.minAge || '',
+      maxAge: a.maxAge || '',
+      pace: a.pace || '',
+      availability: a.availability || '',
+      extra: (a.goals || []).filter((g) => g !== category),
+      exclusions: (a.excluded || []).map((h) => '@' + h).join(' '),
+    }
+    choosingCategory = !a.id
+  }
+  page = 'post'
+  render()
+  scrollTo(0, 0)
+}
+function chooseCategory() {
+  return (
+    '<section class="publish category-picker"><h1>' +
+    tr('Создать объявление', 'Create listing') +
+    '</h1><p>' +
+    tr(
+      'Выберите категорию вашего объявления',
+      'Choose a category for your listing',
+    ) +
+    '</p><div class="category-list">' +
+    categories
+      .map((key) => {
+        const [icon, ru, en] = categoryTemplate(key)
+        return b(
+          '<span class="category-icon">' +
+            ic(icon) +
+            '</span><span><strong>' +
+            categoryLabel(key) +
+            '</strong><small>' +
+            tr(ru, en) +
+            '</small></span>' +
+            ic('next'),
+          'selectCategory',
+          key,
+          'category-card',
+        )
+      })
+      .join('') +
+    '</div></section>'
   )
 }
+function partnerRange(d) {
+  if (d.minAge && d.maxAge)
+    return d.minAge === d.maxAge ? e(d.minAge) : e(d.minAge) + '–' + e(d.maxAge)
+  if (d.minAge) return tr('От ', 'From ') + e(d.minAge)
+  if (d.maxAge) return tr('До ', 'Up to ') + e(d.maxAge)
+  return tr('Не важно', 'Any')
+}
+function listingDetails(a) {
+  const values = [
+    a.minAge || a.maxAge
+      ? tr('Возраст партнёра · ', 'Partner age · ') + partnerRange(a)
+      : '',
+    a.pace ? e(tr(a.pace)) : '',
+    a.availability ? e(tr(a.availability)) : '',
+  ].filter(Boolean)
+  return values.length ? '<small>' + values.join(' · ') + '</small>' : ''
+}
+function listingForm() {
+  const d = listingDraft
+  const [icon, , , hint, hintEN] = categoryTemplate(d.category)
+  const row = (name, label, value, action) =>
+    b(
+      ic(name) +
+        '<strong>' +
+        label +
+        '</strong><span>' +
+        value +
+        '</span>' +
+        ic('next'),
+      action,
+      '',
+      'publish-row',
+    )
+  const count = [d.pace, d.availability, d.title, ...d.extra].filter(
+    Boolean,
+  ).length
+  const hidden = !!d.exclusions
+  return (
+    '<section class="publish"><div class="publish-head">' +
+    b(
+      ic('next') + '<span class="sr">' + tr('Назад', 'Back') + '</span>',
+      'postBack',
+    ) +
+    '<h1>' +
+    (d.id
+      ? tr('Изменить объявление', 'Edit listing')
+      : tr('Новое объявление', 'New listing')) +
+    '</h1></div><form data-op="post" class="publish-form" data-id="' +
+    e(d.id) +
+    '">' +
+    b(
+      ic(icon) +
+        '<span><strong>' +
+        tr('Категория', 'Category') +
+        '</strong><span>' +
+        categoryLabel(d.category) +
+        '</span></span>' +
+        ic('chevron'),
+      'changeCategory',
+      '',
+      'publish-category',
+    ) +
+    '<label class="publish-description">' +
+    ic('document') +
+    '<strong>' +
+    tr('Описание', 'Description') +
+    '</strong>' +
+    '<textarea name="body" aria-label="' +
+    tr('Описание', 'Description') +
+    '" required maxlength="' +
+    d.limit +
+    '" placeholder="' +
+    e(tr(hint, hintEN)) +
+    '">' +
+    e(d.body) +
+    '</textarea>' +
+    '<small><span id="listing-length">' +
+    d.body.length +
+    '</span> / ' +
+    d.limit +
+    '</small></label>' +
+    '<div class="publish-options">' +
+    row(
+      'pin',
+      tr('Геолокация', 'Location'),
+      e(d.city) || tr('Выбрать', 'Choose'),
+      'postGeo',
+    ) +
+    row(
+      'target',
+      tr('Возраст партнёра', 'Partner age'),
+      partnerRange(d),
+      'postAge',
+    ) +
+    row(
+      'filter',
+      tr('Доп. параметры', 'More options'),
+      count ? tr('Выбрано · ', 'Selected · ') + count : tr('Уточнить', 'Set'),
+      'postOptions',
+    ) +
+    '</div>' +
+    '<div class="publish-privacy">' +
+    ic('invisible') +
+    b(
+      '<strong>' +
+        tr('Скрыть от знакомых', 'Hide from people I know') +
+        '</strong><small>' +
+        (hidden
+          ? tr('Изменить список · ', 'Edit list · ') +
+            hiddenHandles(d.exclusions).length
+          : tr(
+              'Укажите @username в Telegram. Эти люди не увидят объявление в ленте.',
+              'Enter Telegram usernames to hide this listing from them in the feed.',
+            )) +
+        '</small>',
+      'postPrivacy',
+      '',
+      'privacy-text',
+    ) +
+    '<button type="button" class="privacy-switch" role="switch" aria-label="' +
+    tr('Скрыть от знакомых', 'Hide from people I know') +
+    '" aria-checked="' +
+    hidden +
+    '" data-act="' +
+    (hidden ? 'clearPrivacy' : 'postPrivacy') +
+    '"></button></div>' +
+    '<div class="publish-footer"><button class="dark">' +
+    (d.id
+      ? tr('Сохранить изменения', 'Save changes')
+      : tr('Опубликовать', 'Publish')) +
+    '</button><small>' +
+    (d.id
+      ? tr(
+          'Изменения появятся после повторной проверки.',
+          'Updates will appear after review.',
+        )
+      : tr(
+          'После проверки объявление появится в ленте на ',
+          'After review your listing will appear for ',
+        ) +
+        V.limits[3] +
+        tr(' дн.', ' days.')) +
+    '</small></div></form></section>'
+  )
+}
+document.addEventListener('input', (ev) => {
+  if (page !== 'post' || ev.target.name !== 'body' || !listingDraft) return
+  listingDraft.body = ev.target.value
+  $('#listing-length').textContent = String(listingDraft.body.length)
+})
+function changeListing(k, id) {
+  const d = listingDraft
+  if (k === 'postBack') {
+    if (d.id) {
+      listingDraft = null
+      page = 'mine'
+    } else choosingCategory = true
+  } else if (k === 'changeCategory') {
+    return modal(
+      tr('Категория', 'Category'),
+      categories
+        .map((key) =>
+          b(
+            ic(categoryTemplate(key)[0]) +
+              categoryLabel(key) +
+              (key === d.category ? ic('check') : ''),
+            'selectCategory',
+            key,
+            'category-option',
+          ),
+        )
+        .join(''),
+    )
+  } else if (k === 'selectCategory') {
+    check(categories.includes(id))
+    d.category = id
+    d.extra = d.extra.filter((g) => g !== id)
+    choosingCategory = false
+    close()
+  } else if (k === 'postGeo') {
+    return modal(tr('Геолокация', 'Location'), form(k, geo(d), publishLabel()))
+  } else if (k === 'postAge') {
+    return modal(
+      tr('Возраст партнёра', 'Partner age'),
+      form(
+        k,
+        pair(
+          inp(
+            'minAge',
+            tr('От', 'From'),
+            d.minAge,
+            'number',
+            'min="18" max="110" placeholder="18"',
+          ),
+          inp(
+            'maxAge',
+            tr('До', 'To'),
+            d.maxAge,
+            'number',
+            'min="18" max="110" placeholder="110"',
+          ),
+        ) +
+          '<small>' +
+          tr(
+            'Объявление увидят только участники выбранного возраста.',
+            'Only members in this age range will see your listing.',
+          ) +
+          '</small>',
+        publishLabel(),
+      ) + b(tr('Не важно', 'Any'), 'clearAge'),
+    )
+  } else if (k === 'postOptions') {
+    return modal(
+      tr('Дополнительные параметры', 'More options'),
+      form(
+        k,
+        inp(
+          'title',
+          tr('Свой заголовок', 'Custom title'),
+          d.title,
+          'text',
+          'maxlength="90" placeholder="' + e(categoryLabel(d.category)) + '"',
+        ) +
+          sel(
+            'pace',
+            tr('Как начать знакомство', 'How to connect'),
+            options(questions.pace),
+            d.pace,
+          ) +
+          sel(
+            'availability',
+            tr('Удобное время', 'Availability'),
+            options(questions.time),
+            d.availability,
+          ) +
+          '<fieldset><legend>' +
+          tr('Дополнительные форматы', 'Additional formats') +
+          '</legend>' +
+          formats
+            .filter((g) => g !== d.category)
+            .map((g) => tick('extra', categoryLabel(g), d.extra.includes(g), g))
+            .join('') +
+          '</fieldset>',
+        publishLabel(),
+      ),
+    )
+  } else if (k === 'postPrivacy') {
+    return modal(
+      tr('Скрыть от знакомых', 'Hide from people I know'),
+      form(
+        k,
+        '<p>' +
+          tr(
+            'Укажите до 50 имён Telegram через пробел или запятую. Скроем это объявление из ленты и избранного для указанных аккаунтов.',
+            'Enter up to 50 Telegram usernames separated by spaces or commas. This hides the listing from these accounts in the feed and favorites.',
+          ) +
+          '</p>' +
+          '<label>' +
+          tr('Имена в Telegram', 'Telegram usernames') +
+          '<textarea name="exclusions" maxlength="2000" required autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="@username1, @username2">' +
+          e(d.exclusions) +
+          '</textarea></label>' +
+          '<small>' +
+          tr(
+            'Адресную книгу не загружаем. Укажите актуальные имена. Другие аккаунты, прежние чаты и проверка модератором остаются без изменений.',
+            'Your address book is not uploaded. Use current usernames. Other accounts, previous chats and moderation remain unaffected.',
+          ) +
+          '</small>',
+        publishLabel(),
+      ) +
+        (d.exclusions
+          ? b(tr('Очистить список', 'Clear list'), 'clearPrivacy')
+          : ''),
+    )
+  } else if (k === 'clearPrivacy') {
+    d.exclusions = ''
+    close()
+  } else if (k === 'clearAge') {
+    d.minAge = d.maxAge = ''
+    close()
+  }
+  render()
+  if (['postBack', 'selectCategory'].includes(k)) scrollTo(0, 0)
+}
+function saveListingOption(op, x, data) {
+  const d = listingDraft
+  if (op === 'postAge') {
+    check(
+      !x.maxAge || +x.minAge <= +x.maxAge,
+      tr('Проверьте диапазон возраста', 'Check the age range'),
+    )
+    Object.assign(d, { minAge: x.minAge, maxAge: x.maxAge })
+  } else if (op === 'postGeo') {
+    check(
+      x.city.trim() && x.country.trim(),
+      tr('Укажите страну и город', 'Enter a country and city'),
+    )
+    Object.assign(d, { country: x.country.trim(), city: x.city.trim() })
+  } else if (op === 'postPrivacy') {
+    const names = hiddenHandles(x.exclusions)
+    check(
+      names.length,
+      tr('Укажите хотя бы один @username', 'Enter at least one @username'),
+    )
+    d.exclusions = names.map((name) => '@' + name).join(' ')
+  } else if (op === 'postOptions') {
+    Object.assign(d, {
+      title: x.title.trim(),
+      extra: data.getAll('extra'),
+      pace: x.pace,
+      availability: x.availability,
+    })
+  }
+  close()
+  render()
+}
+
 function paymentLabel(o) {
   if (o.status === 'paid' && o.review === 'pending')
     return o.amount
@@ -3253,9 +3681,10 @@ function admin() {
             '</p>' +
             locationText(a) +
             ' · ' +
-            a.goals.map((g) => e(tr(g))).join(', ') +
+            a.goals.map((g) => e(categoryLabel(g))).join(', ') +
             ' · ' +
             statuses[a.status] +
+            listingDetails(a) +
             (a.status === 'pending'
               ? b(tr('Рассмотреть', 'Review'), 'moderate', a.id)
               : b(tr('Снять публикацию', 'Unlist'), 'removeAd', a.id)),
@@ -3752,6 +4181,7 @@ async function click(k, id, el) {
     A = V.admin,
     a = ad(id)
   if (k === 'close') return close()
+  if (sending && page === 'post') return
   if (k === 'toggleFeedDemo' && V.staffAccess && !demo && page === 'feed') {
     const shown =
       staffFeedMode === 'demo' ||
@@ -4103,7 +4533,10 @@ async function click(k, id, el) {
           sel(
             'format',
             tr('Формат знакомства', 'Type of connection'),
-            options(formats),
+            Object.fromEntries([
+              ['', tr('Любой вариант', 'Any')],
+              ...formats.map((g) => [g, categoryLabel(g)]),
+            ]),
             goal,
           ) +
           pair(
@@ -4150,8 +4583,28 @@ async function click(k, id, el) {
         tr('Применить', 'Apply'),
       ) + b(tr('Сбросить', 'Reset'), 'reset'),
     )
+  if (
+    page === 'post' &&
+    listingDraft &&
+    [
+      'postBack',
+      'selectCategory',
+      'changeCategory',
+      'postGeo',
+      'postAge',
+      'postOptions',
+      'postPrivacy',
+      'clearPrivacy',
+      'clearAge',
+    ].includes(k)
+  )
+    return changeListing(k, id)
   if (k === 'post')
-    return V.staffAccess && !V.staffProfileReady ? edit() : post(a)
+    return page === 'post'
+      ? scrollTo(0, 0)
+      : V.staffAccess && !V.staffProfileReady
+        ? edit()
+        : post(a)
   if (k === 'ad' || k === 'person') {
     await sync({ op: 'view', id })
     return modal(
@@ -4170,9 +4623,12 @@ async function click(k, id, el) {
               : '') +
             '<div class="formats">' +
             a.goals
-              .map((g) => tag(tr(g), g === formats[0] ? 'single' : 'regular'))
+              .map((g) =>
+                tag(categoryLabel(g), g === formats[0] ? 'single' : 'regular'),
+              )
               .join('') +
             '</div>' +
+            listingDetails(a) +
             b(tr('Профиль автора', 'Author’s profile'), 'person', id)
           : answersView(a.author) +
             '<p>' +
@@ -4574,6 +5030,8 @@ async function submit(f) {
     op = f.dataset.op,
     id = f.dataset.id,
     x = { ...Object.fromEntries(data), op, id }
+  if (['postGeo', 'postAge', 'postPrivacy', 'postOptions'].includes(op))
+    return saveListingOption(op, x, data)
   if (op === 'rate') {
     check(x.score, tr('Выберите оценку', 'Choose a rating'))
     await sync(x)
@@ -4752,7 +5210,27 @@ async function submit(f) {
     return
   }
   if (op === 'partner') x.onSubscription = data.has('onSubscription')
-  if (op === 'post') x.goals = data.getAll('goals')
+  if (op === 'post') {
+    const d = listingDraft
+    check(
+      d && d.owner === V.me.id && id === d.id && d.category && x.body.trim(),
+      tr('Добавьте описание', 'Enter a description'),
+    )
+    if (!d.city || !d.country) return changeListing('postGeo')
+    Object.assign(x, {
+      category: d.category,
+      goals: [d.category, ...d.extra],
+      title: d.title,
+      body: x.body.trim(),
+      city: d.city,
+      country: d.country,
+      minAge: d.minAge,
+      maxAge: d.maxAge,
+      pace: d.pace,
+      availability: d.availability,
+      exclusions: d.exclusions,
+    })
+  }
   if (op === 'settings' || op === 'limits')
     for (const k of op === 'settings' ? ['m', 'w', 'plus'] : ['l'])
       x[k === 'l' ? 'limits' : k] = Array.from({ length: 5 }, (_, i) =>
@@ -4787,8 +5265,10 @@ async function submit(f) {
     return
   }
   if (op === 'post') {
+    listingDraft = null
     page = 'mine'
     render()
+    scrollTo(0, 0)
   }
   toast(
     op === 'verify'
@@ -4909,6 +5389,7 @@ if (!demo)
       H.querySelector('.language-picker[open]') ||
       M.querySelector('.admin-more[open]') ||
       page === 'staffPreview' ||
+      page === 'post' ||
       (D.open && !thread) ||
       (page === 'admin' && document.querySelector('main form'))
     )
