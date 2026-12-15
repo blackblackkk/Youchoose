@@ -430,7 +430,7 @@ http
                 'data-mode="' +
                   (path === "/mini" ? "mini" : "web") +
                   '"' +
-                  (path === "/subscribe" && !process.env.TG_CLIENT_SECRET
+                  (path !== "/mini" && !process.env.TG_CLIENT_SECRET
                     ? ' data-web-login="off"'
                     : ""),
               )

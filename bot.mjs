@@ -8,6 +8,7 @@ import {
   check,
   attachReferral,
   active,
+  entryStep,
   notify,
   day,
   canNotify,
@@ -150,13 +151,13 @@ const validDraft = (u) =>
   u.status !== 'pending' &&
   u.draft?.sex === 'w' &&
   u.draft.ticket &&
-  u.draft.answers
+  (u.firstEntry ? entryStep(u) === 'media' : u.draft.answers)
 async function reviewMedia(tx, uid, m) {
   const prior = await tx((s) => s.users.find((p) => p.uid === uid))
   if (!validDraft(prior))
     return prior?.status === 'pending'
       ? 'Анкета уже у модератора.'
-      : 'Сначала заполните анкету и тест в приложении.'
+      : 'Откройте YouChoose и перейдите к верификации. Для отправки фото и кружка сначала подтвердите согласие в приложении.'
   if (m.forward_origin || m.forward_date || m.via_bot || m.media_group_id)
     return 'Отправьте одно собственное фото или новый кружок без пересылки.'
   const photo = m.photo?.at(-1)
@@ -291,7 +292,19 @@ export async function handleUpdate(update, tx) {
                 '. Для замены аватара отправьте новое фото.'
               : photoPrompt,
         }
-      if (u.sex === 'm' && u.status === 'approved' && !active(u))
+      const step = entryStep(u)
+      if (step === 'details')
+        return { text: 'Осталось заполнить анкету, чтобы создать объявление.' }
+      if (step === 'pending')
+        return { text: 'Фото и кружок на проверке у модератора.' }
+      if (step === 'consent')
+        return {
+          text: 'Пройдите верификацию повторно. Откройте приложение, чтобы увидеть причину и подтвердить согласие.',
+        }
+      if (
+        step === 'payment' ||
+        (u.sex === 'm' && u.status === 'approved' && !active(u))
+      )
         return {
           text: s.manager
             ? 'Для оформления подписки напишите менеджеру @' +
@@ -311,6 +324,7 @@ export async function handleUpdate(update, tx) {
   await deliver({
     uid,
     welcome: cmd === '/start',
+    create: text === '/start create',
     text: await tx((s) => command(s, uid, text)),
   })
 }
@@ -342,18 +356,21 @@ export function command(s, uid, text) {
         : u.status === 'pending'
           ? 'Анкета на проверке.'
           : 'Проверьте статус в профиле.'
-  return 'YouChoose · 18+\n\nРазмещайте объявления и знакомьтесь по всему миру. Отклик сразу открывает личный чат. Заполните анкету и пройдите короткий тест.\n\n/on — уведомления об откликах и проверке\n/news — получать новости и акции\n/off — отключить всё'
+  return 'YouChoose · 18+\n\nРазмещайте объявления и знакомьтесь по всему миру. Отклик сразу открывает личный чат. Для регистрации нажмите «Создать объявление» в приложении.\n\n/on — уведомления об откликах и проверке\n/news — получать новости и акции\n/off — отключить всё'
 }
-export function welcomeMessage(uid) {
+export function welcomeMessage(uid, create = false) {
   const form = new FormData()
   form.set('chat_id', uid)
   form.set('photo', logo, 'youchoose.jpg')
   form.set('caption', welcome)
-  form.set('reply_markup', JSON.stringify({ inline_keyboard: [[button]] }))
+  const open = create
+    ? { ...button, web_app: { url: url + '?create=1' } }
+    : button
+  form.set('reply_markup', JSON.stringify({ inline_keyboard: [[open]] }))
   return form
 }
 async function deliver(j) {
-  if (j.welcome) return api('sendPhoto', welcomeMessage(j.uid))
+  if (j.welcome) return api('sendPhoto', welcomeMessage(j.uid, j.create))
   const media = { photo: 'photo', video: 'video', gif: 'animation' }[j.type],
     buttons = [[button]]
   if (j.link) buttons.unshift([{ text: j.label || 'Подробнее', url: j.link }])

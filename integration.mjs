@@ -374,6 +374,70 @@ try {
   const photoMessage = {
     photo: [{ file_id: "image.jpg", width: 360, height: 480 }],
   };
+  // Entry from "Create listing": no public profile or feed until both gates pass.
+  const begin = { op: "beginEntry", adult: true, sex: "m" };
+  const man = { ...draft, sex: "m" };
+  await call(77, { ...begin, adult: false }, 400);
+  const payment = await call(77, begin);
+  assert.equal(payment.entryStep, "payment");
+  assert(!payment.access && !payment.me.name && !payment.me.draft);
+  assert.equal(payment.basePrice, 50);
+  await call(77, man, 400);
+  await call(77, { op: "post" }, 400);
+  await call(77, { op: "changeEntry" });
+  await call(77, begin);
+  assert.match(await send(77, { text: "/status" }), /TestManager/);
+  await call(99, { op: "grant", id: payment.me.id, plan: "base", days: 30 });
+  await call(77, { op: "changeEntry" }, 400);
+  const paidEntry = await call(77, { op: "read" });
+  assert.equal(paidEntry.entryStep, "details");
+  assert(!paidEntry.access);
+  await call(77, draft, 400);
+  assert((await call(77, man)).access);
+  await call(77, begin, 400);
+  const verify = { ...begin, sex: "w", consent: true };
+  await call(78, { ...verify, consent: false }, 400);
+  assert.match(await send(78, photoMessage), /согласие/);
+  const media = await call(78, verify);
+  assert(media.me.privacyAt && !media.me.name && !media.access);
+  assert.equal(media.entryStep, "media");
+  await call(78, draft, 400);
+  await call(78, { op: "requestManager" }, 400);
+  assert.match(await send(78, { text: "/start verify" }), /фото/);
+  for (const accept of [false, true]) {
+    assert.match(await send(78, photoMessage), /Фото получено/);
+    assert.match(await send(78, circleMessage), /ручную проверку/);
+    const queued = await call(78, { op: "read" });
+    assert.equal(queued.entryStep, "pending");
+    await call(78, draft, 400);
+    await call(78, { op: "changeEntry" }, 400);
+    const decision = {
+      op: "verify",
+      id: queued.me.id,
+      revision: queued.me.revision,
+      accept,
+      reason: "Retry",
+    };
+    await call(99, decision);
+    const result = await call(78, { op: "read" });
+    assert(!result.access);
+    if (!accept) {
+      assert.equal(result.entryStep, "consent");
+      assert(!result.me.photo);
+      await call(78, begin, 400);
+      await call(78, verify);
+    } else {
+      assert.equal(result.entryStep, "details");
+      await call(78, man, 400);
+      const completed = await call(78, draft);
+      assert(
+        completed.access &&
+          completed.me.profileVerified &&
+          !completed.entryStep &&
+          !completed.me.draft,
+      );
+    }
+  }
   assert.match(await send(1, circleMessage), /фото/);
   assert.match(await send(1, photoMessage), /Фото получено/);
   assert.match(

@@ -186,11 +186,21 @@ const profileReady = (u) => {
     p.age <= 110
   )
 }
+// The account must pass its entry check before completing a public profile.
+export function entryStep(u) {
+  if (!u.firstEntry || staffAccess(u)) return ''
+  if (u.sex === 'm') return u.base > Date.now() ? 'details' : 'payment'
+  if (u.status === 'pending') return 'pending'
+  if (u.status === 'approved' && u.photo) return 'details'
+  return u.draft?.ticket && u.privacyAt ? 'media' : 'consent'
+}
+
 export const active = (u) =>
   !!u &&
   !u.banned &&
   (staffAccess(u) ||
-    (u.status === 'approved' &&
+    (!u.firstEntry &&
+      u.status === 'approved' &&
       (u.sex === 'w'
         ? !!u.photo || u.illustratedDemo === true
         : u.sex === 'm' && u.base > Date.now())))
@@ -360,9 +370,54 @@ export function run(s, u, x, web = true) {
     check(Array.isArray(z) && z.length === 5)
     return z.map((n, i) => num(n, i === 3 ? 1 : 0, 10000))
   }
-  if (op === 'requestManager') {
+  if (op === 'beginEntry') {
+    const retry = entryStep(u) === 'consent' && x.sex === 'w'
     allowed(
-      !staffAccess(u) && u.sex === 'm' && u.status === 'approved' && !s.manager,
+      !staffAccess(u) &&
+        (retry ||
+          (u.status === 'new' &&
+            !u.firstEntry &&
+            !u.sex &&
+            !u.name &&
+            !u.draft)),
+    )
+    check(x.adult === true && ['m', 'w'].includes(x.sex))
+    if (x.sex === 'w') check(x.consent === true, 'Подтвердите согласие')
+    u.firstEntry ||= now
+    u.sex = x.sex
+    if (u.sex === 'm') {
+      u.managed = true
+    } else {
+      u.privacyAt = now
+      u.draft = { sex: 'w', ticket: id() }
+      delete u.challenge
+    }
+  } else if (op === 'changeEntry') {
+    allowed(
+      u.firstEntry &&
+        !staffAccess(u) &&
+        u.status === 'new' &&
+        !u.revision &&
+        !u.managerRequest &&
+        !u.managerReply &&
+        !u.base &&
+        !u.photo,
+    )
+    for (const key of [
+      'firstEntry',
+      'sex',
+      'privacyAt',
+      'draft',
+      'challenge',
+      'managed',
+    ])
+      delete u[key]
+  } else if (op === 'requestManager') {
+    allowed(
+      !staffAccess(u) &&
+        u.sex === 'm' &&
+        (u.status === 'approved' || entryStep(u) === 'payment') &&
+        !s.manager,
     )
     check(
       !u.managerRequest && (!u.managerReply || now - u.managerReply > 3600000),
@@ -414,6 +469,8 @@ export function run(s, u, x, web = true) {
     s.partners = (s.partners || []).filter((p) => p.id !== x.id)
     log()
   } else if (op === 'register') {
+    const completing = !!u.firstEntry
+    if (completing) allowed(entryStep(u) === 'details')
     const answers = survey(x)
     check(x.consent === true, 'Подтвердите согласие')
     run(s, u, { ...x, op: 'saveDraft' })
@@ -423,8 +480,9 @@ export function run(s, u, x, web = true) {
     }
     u.draft.answers = answers
     u.draft.ticket = id()
-    if (u.draft.sex === 'm') {
-      u.managed = true
+    if (u.draft.sex === 'm' || completing) {
+      if (u.draft.sex === 'm') u.managed = true
+      delete u.firstEntry
       const first = !u.revision
       Object.assign(u, u.draft, {
         status: 'approved',
@@ -439,7 +497,9 @@ export function run(s, u, x, web = true) {
           notify(
             s,
             m,
-            'Новый участник заполнил анкету. После оплаты выдайте основной доступ в разделе «Участники». Telegram ID ' +
+            (completing
+              ? 'Новый участник завершил регистрацию. Telegram ID '
+              : 'Новый участник заполнил анкету. После оплаты выдайте основной доступ в разделе «Участники». Telegram ID ') +
               u.uid,
             registrationNotice,
             registrationNotice + ':' + u.id + ':' + m.id,
@@ -491,6 +551,7 @@ export function run(s, u, x, web = true) {
       u.draft && u.status !== 'pending' && x.consent === true,
       'Заполните анкету и подтвердите согласие',
     )
+    if (u.firstEntry) allowed(entryStep(u) === 'media' && u.photo)
     const registration = u.role === 'user' && u.status === 'new' && !u.revision
     Object.assign(u, u.draft, {
       status: 'pending',
@@ -529,8 +590,12 @@ export function run(s, u, x, web = true) {
       s,
       v,
       x.accept
-        ? 'Анкета одобрена. Проверьте доступ в YouChoose.'
-        : 'Исправьте анкету. Причина в приложении.',
+        ? v.firstEntry
+          ? 'Верификация пройдена. Заполните анкету в YouChoose, чтобы создать объявление.'
+          : 'Анкета одобрена. Проверьте доступ в YouChoose.'
+        : v.firstEntry
+          ? 'Верификацию нужно пройти ещё раз. Причина указана в приложении.'
+          : 'Исправьте анкету. Причина в приложении.',
     )
     log()
   } else if (op === 'reviewPayment') {
@@ -795,7 +860,13 @@ export function run(s, u, x, web = true) {
       allowed(['base', 'premium'].includes(x.plan))
       if (x.plan === 'base') delete v.managerRequest
       v[x.plan] = Math.max(now, v[x.plan]) + num(x.days, 1, 3650) * day
-      notify(s, v, 'Подписка активирована. Срок указан в профиле YouChoose.')
+      notify(
+        s,
+        v,
+        v.firstEntry && v.sex === 'm' && x.plan === 'base'
+          ? 'Подписка активирована. Заполните анкету в YouChoose, чтобы создать объявление.'
+          : 'Подписка активирована. Срок указан в профиле YouChoose.',
+      )
     }
     if (op === 'note') v.note = String(x.note || '').slice(0, 1000)
     if (op === 'limits') v.limits = x.limits ? validLimits(x.limits) : null
@@ -958,11 +1029,17 @@ export function snapshot(s, u, web) {
   }
   return {
     me,
+    entryStep: entryStep(u),
+    basePrice: Math.round(s.settings.base * (100 - s.settings.discount)) / 100,
     manager: s.manager || '',
     partners: active(u) || R.marketing ? s.partners || [] : [],
     referrals: active(u)
       ? s.users.filter(
-          (p) => p.invitedBy === u.id && p.status === 'approved' && !p.banned,
+          (p) =>
+            p.invitedBy === u.id &&
+            p.status === 'approved' &&
+            !p.firstEntry &&
+            !p.banned,
         ).length
       : 0,
     paymentReviewPending: s.orders.some(
@@ -994,7 +1071,7 @@ export function order(s, u, x) {
       .toUpperCase()
   check(!staffAccess(u), 'Служебный доступ не требует подписки')
   check(
-    u.status === 'approved' && !u.banned,
+    !u.firstEntry && u.status === 'approved' && !u.banned,
     'Оплата доступна после одобрения анкеты модератором',
   )
   check(!u.managed, 'Свяжитесь с менеджером для оформления подписки')
