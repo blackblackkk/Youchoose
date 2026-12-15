@@ -1202,9 +1202,7 @@ function card(a, readOnly = false) {
     ' ' +
     ago(a.bump) +
     (a.city !== a.author.city ? ' · ' + locationText(a) : '') +
-    '</small><div class="bar foot">' +
-    (mock ? staffDemoAction(a) : preview ? '' : respond(a)) +
-    '</div></article>'
+    '</small></article>'
   )
 }
 const localDemoFeeds = new Map()
@@ -1705,11 +1703,6 @@ function listingCard(a, mock = false) {
       'row-open',
     ) +
     (mock ? '' : bookmark(a)) +
-    (mock || showcase
-      ? '<div class="demo-row-action">' +
-        (mock ? staffDemoAction(a) : respond(a)) +
-        '</div>'
-      : '') +
     '</article>'
   )
 }
@@ -5228,7 +5221,9 @@ async function click(k, id, el) {
             tr('</p><small>На платформе с ', '</p><small>Member since ') +
             date(a.author.created) +
             '</small>') +
-        respond(a) +
+        (k === 'ad'
+          ? respond(a)
+          : b(tr('К объявлению', 'Back to listing'), 'ad', id)) +
         bookmark(a, true) +
         wrap(
           b(tr('Пожаловаться', 'Report'), 'report', id) +
