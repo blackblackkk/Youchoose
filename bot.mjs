@@ -173,6 +173,7 @@ async function reviewMedia(tx, uid, m) {
       : 'Откройте You Found и перейдите к верификации. Для отправки фото и кружка сначала подтвердите согласие в приложении.'
   if (m.forward_origin || m.forward_date || m.via_bot || m.media_group_id)
     return 'Отправьте одно собственное фото или новый кружок без пересылки.'
+  const botId = process.env.BOT_TOKEN?.split(':')[0]
   const photo = m.photo?.at(-1)
   if (photo) {
     if (photo.file_size > 4000000 || Math.min(photo.width, photo.height) < 200)
@@ -189,6 +190,7 @@ async function reviewMedia(tx, uid, m) {
       u.challenge = {
         task,
         at: Date.now(),
+        botId,
         photo: { file_id: photo.file_id, file_size: photo.file_size },
         token: randomUUID(),
         messageId: m.message_id,
@@ -201,7 +203,8 @@ async function reviewMedia(tx, uid, m) {
     )
   }
   const c = prior.challenge
-  if (!c?.photo || Date.now() - c.at > 600000) return photoPrompt
+  if (!c?.photo || c.botId !== botId || Date.now() - c.at > 600000)
+    return photoPrompt
   if (
     !Number.isInteger(m.video_note?.duration) ||
     m.video_note.duration < 4 ||
@@ -507,6 +510,7 @@ export async function applyBrand(me, tx) {
           const current = info[field]
           if (!current) continue
           const next = current
+            .replace(/@YouChooseAp_bot\b/gi, '@' + botName)
             .replace(/\bYouChooseone\b/gi, channel.slice(1))
             .replace(/(?<![@/])\bYouChoose\b(?!-|\.[a-z])/gi, brand)
           if (current !== next)
