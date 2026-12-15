@@ -7,6 +7,8 @@ export const day = 86400000,
     'Содержание',
     'Серьёзные отношения',
     'Путешествия',
+    'Отдых и досуг',
+    'Общение',
     'Другое',
   ],
   roles = {
@@ -18,6 +20,32 @@ export const day = 86400000,
     finance: 'Финансы',
     user: 'Участник',
   }
+export const categories = formats.slice(2)
+export function categoryName(key) {
+  return key === 'Серьёзные отношения'
+    ? 'Знакомства и отношения'
+    : key === 'Путешествия'
+      ? 'Совместные путешествия'
+      : key
+}
+export const descriptionLimit = (ad) => Math.max(500, ad?.body?.length || 0)
+export function hiddenHandles(input = '') {
+  check(typeof input === 'string' && input.length <= 2000)
+  const names = [
+    ...new Set(
+      input
+        .split(/[\s,;]+/)
+        .filter(Boolean)
+        .map((name) => name.replace(/^@/, '').toLowerCase()),
+    ),
+  ]
+  check(
+    names.length <= 50 &&
+      names.every((name) => /^[a-z][a-z0-9_]{3,31}$/.test(name)),
+    'Проверьте @username. Можно указать до 50 имён.',
+  )
+  return names
+}
 export const questions = {
   meeting: [
     'Кофе и прогулка',
@@ -254,6 +282,14 @@ const published = (a) =>
 const visible = (s, u, a) => {
   const author = by(s, a.owner)
   if (!published(a) || !connected(u, author)) return false
+  const age = profileFor(u).age
+  if (a.minAge && !(age >= a.minAge)) return false
+  if (a.maxAge && !(age <= a.maxAge)) return false
+  if (
+    a.excluded?.includes(u.username?.toLowerCase()) ||
+    a.excludedIds?.some((item) => item.key === u.id)
+  )
+    return false
   return s.ads
     .filter((i) => i.owner === a.owner && published(i))
     .sort((l, r) => r.bump - l.bump)
@@ -362,7 +398,24 @@ export function run(s, u, x, web = true) {
     t = s.threads.find((i) => i.id === x.id),
     L = limits(s, u)
   check(!u.banned, 'Доступ приостановлен')
-  if (op === 'read' || op === 'activity') u.last = now
+  if (op === 'read' || op === 'activity') {
+    u.last = now
+    // Keep an account excluded if it later changes its Telegram handle.
+    if (u.username)
+      for (const ad of s.ads) {
+        if (
+          ad.excluded?.includes(u.username.toLowerCase()) &&
+          !ad.excludedIds?.some(
+            (item) =>
+              item.key === u.id && item.handle === u.username.toLowerCase(),
+          )
+        )
+          (ad.excludedIds ||= []).push({
+            key: u.id,
+            handle: u.username.toLowerCase(),
+          })
+      }
+  }
   const mine = s.ads.filter((i) => i.owner === u.id)
   const count = () =>
     mine.filter(
@@ -655,8 +708,63 @@ export function run(s, u, x, web = true) {
         count() < L[1],
       'Достигнут лимит активных объявлений',
     )
-    const goals = formats.filter((g) => x.goals?.includes(g))
-    check(goals.length, 'Выберите формат')
+    check(
+      Array.isArray(x.goals) &&
+        x.goals.length &&
+        x.goals.every((g) => formats.includes(g)),
+      'Выберите формат',
+    )
+    const goals = [...new Set(x.goals)]
+    const category = x.category || ''
+    check(category || x.title)
+    if (category)
+      check(
+        categories.includes(category) && goals[0] === category,
+        'Выберите категорию',
+      )
+    const minAge = x.minAge ? num(x.minAge, 18, 110) : null
+    const maxAge = x.maxAge ? num(x.maxAge, 18, 110) : null
+    check(!minAge || !maxAge || minAge <= maxAge, 'Проверьте диапазон возраста')
+    const pace = x.pace || '',
+      availability = x.availability || ''
+    check(
+      (!pace || questions.pace.includes(pace)) &&
+        (!availability || questions.time.includes(availability)),
+    )
+    // Only the owner may read the exclusion list. Never return matched user IDs.
+    const excluded =
+      x.exclusions === undefined
+        ? a?.excluded || []
+        : hiddenHandles(x.exclusions)
+    const excludedIds = (a?.excludedIds || []).filter((item) =>
+      excluded.includes(item.handle),
+    )
+    if (excluded.length)
+      for (const user of s.users) {
+        const handle = user.username?.toLowerCase()
+        if (
+          handle &&
+          excluded.includes(handle) &&
+          !excludedIds.some(
+            (item) => item.key === user.id && item.handle === handle,
+          )
+        )
+          excludedIds.push({ key: user.id, handle })
+      }
+    const fields = {
+      title: str(x.title || categoryName(category), 90),
+      body: str(x.body, descriptionLimit(a)),
+      country: str(x.country, 60),
+      city: str(x.city, 60),
+      category,
+      goals,
+      minAge,
+      maxAge,
+      pace,
+      availability,
+      excluded,
+      excludedIds,
+    }
     const ad = a || {
       owner: u.id,
       id: id(),
@@ -667,12 +775,7 @@ export function run(s, u, x, web = true) {
     delete ad.amount
     delete ad.currency
     Object.assign(ad, {
-      title: str(x.title, 90),
-      body: str(x.body, 1200),
-      country: str(x.country, 60),
-      city: str(x.city, 60),
-
-      goals,
+      ...fields,
       status: 'pending',
       revision: id(),
       reason: '',
@@ -966,6 +1069,9 @@ function erase(s, u) {
     if (other.saved) other.saved = other.saved.filter((k) => !removed.has(k))
   s.users = s.users.filter((v) => v !== u)
   s.ads = s.ads.filter((a) => a.owner !== u.id)
+  for (const a of s.ads)
+    if (a.excludedIds)
+      a.excludedIds = a.excludedIds.filter((item) => item.key !== u.id)
   s.threads = s.threads.filter((t) => ![t.from, t.to].includes(u.id))
   s.jobs = s.jobs.filter((j) => j.uid !== u.uid)
 }
@@ -994,11 +1100,12 @@ export function snapshot(s, u, web) {
   const member = (p) => ({ ...publicUser(p), rating: rating(p.id) })
   const ads = s.ads
     .filter((a) => a.owner === u.id || visible(s, u, a))
-    .map(({ views, amount, currency, ...a }) => ({
+    .map(({ views, amount, currency, excluded, excludedIds, ...a }) => ({
       ...a,
       author: member(by(s, a.owner)),
       ...(a.owner === u.id
         ? {
+            excluded: excluded || [],
             views: views.length,
             replies: s.threads.filter((t) => t.ad === a.id).length,
           }
@@ -1057,7 +1164,7 @@ export function snapshot(s, u, web) {
       .map((p) => ({ ...publicUser(p), revision: p.revision, task: p.task }))
     admin.ads = s.ads
       .filter((a) => a.owner !== u.id)
-      .map(({ views, amount, currency, ...a }) => ({
+      .map(({ views, amount, currency, excluded, excludedIds, ...a }) => ({
         ...a,
         author: member(by(s, a.owner)),
       }))
