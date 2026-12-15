@@ -3725,3 +3725,187 @@ body.entry:has(.first-screen) {
 .profile-score-bars { display: grid; gap: .35rem; margin-block: .6rem; }
 .profile-score-bars div { display: grid; grid-template-columns: 2rem 1fr 3rem; align-items: center; gap: .6rem; }
 .profile-score-bars meter { width: 100%; }
+
+/* A complete canvas, including Telegram's overscroll and areas behind fixed navigation. */
+html {
+  min-height: 100%;
+  background: #f5f5f5;
+}
+html:is([data-shell='entry'], [data-shell='member']),
+html[data-mode='mini']:not([data-shell]) {
+  color-scheme: dark;
+  background: #101012;
+}
+body {
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+body.member {
+  --paper: #101012;
+  --soft: #27272c;
+  --line: #ffffff25;
+  --muted: #aaaab4;
+  --surface: linear-gradient(135deg, #212126, #18181c);
+}
+.member header {
+  border-bottom: 1px solid #ffffff0f;
+}
+.member :is(.panel, .next-card, .next-note) {
+  background: #19191d;
+}
+.member :is(.state, .photo-pick, .history) {
+  background: #222226;
+}
+.member .empty i,
+.member [data-act='save']:not(.bookmark) {
+  background: #252529;
+  border-color: var(--line);
+  color: #e4e3e9;
+}
+.member .empty {
+  margin-inline: auto;
+  padding-top: 30px;
+}
+.member .empty i {
+  width: 52px;
+  height: 52px;
+  margin-bottom: 12px;
+}
+.member .danger {
+  background: #2a1c20;
+  border-color: #78454e;
+  color: #ffaaa9;
+}
+.member :focus-visible {
+  outline-color: #bfbac9;
+}
+.member .back-home {
+  min-height: 44px;
+  width: fit-content;
+}
+.member nav .on {
+  color: #fff;
+  background: #ffffff12;
+}
+.member nav .on svg {
+  fill: none;
+  stroke-width: 2;
+}
+.member .profile-center {
+  --profile-accent: #d7cefb;
+  gap: 20px;
+}
+.profile-heading {
+  display: grid;
+  gap: 7px;
+}
+.member .profile-group > h2 {
+  margin: 0 2px 9px;
+  color: #b9b8c2;
+  font-size: 13px;
+  letter-spacing: 0.015em;
+}
+.profile-menu {
+  border: 1px solid var(--line);
+  border-radius: 17px;
+  background: #19191d;
+  gap: 0;
+  overflow: hidden;
+}
+.member .profile-menu .profile-row {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  min-height: 50px;
+  grid-template-columns: 24px minmax(0, 1fr) 16px;
+  padding: 9px 14px;
+}
+.member .profile-menu .profile-row + .profile-row {
+  border-top: 1px solid #ffffff10;
+}
+.member .profile-row > svg:first-child {
+  color: #c9c4d5;
+}
+.member .profile-menu .profile-row:focus-visible {
+  outline-offset: -3px;
+  border-radius: 5px;
+}
+.member .rating-panel {
+  background: linear-gradient(145deg, #232229 0%, #19191d 72%);
+  border-radius: 20px;
+  padding: clamp(16px, 5vw, 26px);
+  display: grid;
+  gap: 19px;
+}
+.rating-summary {
+  display: grid;
+  align-items: center;
+  grid-template-columns: 48px minmax(0, 1fr);
+  gap: 13px;
+}
+.rating-emblem {
+  width: 48px;
+  height: 48px;
+  display: grid;
+  place-items: center;
+  border: 1px solid #c7b4ff47;
+  border-radius: 14px;
+  background: #c2adff17;
+  color: var(--profile-accent, #d7cefb);
+}
+.rating-emblem svg {
+  width: 23px;
+  height: 23px;
+}
+.member .rating-summary h2 {
+  margin-bottom: 4px;
+  font-size: 19px;
+}
+.member .rating-summary .rating-value {
+  font-size: 30px;
+}
+.rating-value small {
+  margin-inline-start: 2px;
+}
+.rating-summary p,
+.rating-note p {
+  font-size: 14px;
+  line-height: 1.5;
+}
+.rating-note {
+  padding-top: 15px;
+  border-top: 1px solid #ffffff1a;
+}
+.rating-note strong {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 13px;
+}
+.rating-panel meter {
+  accent-color: var(--profile-accent);
+}
+@container signedin (max-width: 840px) {
+  .member header > div {
+    height: 62px;
+  }
+  .member main {
+    padding-top: 12px;
+  }
+  .member nav {
+    background: #19191c;
+    border-radius: 19px 19px 0 0;
+    box-shadow: 0 -7px 25px #0005;
+    padding: 5px 5px calc(7px + var(--bottom));
+    gap: 3px;
+  }
+  .member nav button {
+    flex: 1 1 0;
+    width: auto;
+    border-radius: 13px;
+    min-width: 0;
+    font-size: 11px;
+  }
+  .member :is(.profile-center, .profile-center.narrow) {
+    margin-top: 5px;
+  }
+}

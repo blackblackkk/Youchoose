@@ -39,9 +39,24 @@ const mode = document.documentElement.dataset.mode,
   D = $('dialog'),
   M = $('main'),
   H = $('header')
+let shellTheme
+function syncShell(theme) {
+  if (shellTheme === theme) return
+  shellTheme = theme
+  document.documentElement.dataset.shell = theme
+  const background = theme === 'light' ? '#f5f5f5' : '#101012'
+  const bottom = theme === 'member' ? '#19191c' : background
+  document
+    .querySelector('meta[name="theme-color"]')
+    ?.setAttribute('content', background)
+  if (mode !== 'mini' || !tg) return
+  if (tg.isVersionAtLeast?.('6.9')) tg.setHeaderColor?.('#101012')
+  if (tg.isVersionAtLeast?.('6.1')) tg.setBackgroundColor?.(background)
+  if (tg.isVersionAtLeast?.('7.10')) tg.setBottomBarColor?.(bottom)
+}
+syncShell('entry')
 tg?.ready()
 tg?.expand()
-if (tg?.isVersionAtLeast?.('6.9')) tg.setHeaderColor('#080808')
 
 const languageKey = 'youchoose.language'
 let language = 'ru'
@@ -200,6 +215,7 @@ const icons = {
   heart: 'M12 21 3.8 12.6C-1 7.4 5 0.6 10 5.2L12 7l2-1.8c5-4.6 11 2.2 6.2 7.4Z',
   bell: 'M9 5a3 3 0 0 1 6 0M3 18c4-5 0-14 9-14s5 9 9 14ZM10 21q2 2 4 0',
   create: 'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M7 12h10M12 7v10',
+  rating: 'm12 2 3 6.1 6.7 1-4.9 4.7 1.2 6.7L12 17.4l-6 3.1 1.2-6.7-4.9-4.7 6.7-1Z',
   crown: 'M2 6l5.5 5L12 3l4.5 8L22 6l-2 13H4Z',
   next: 'm9 5 7 7-7 7',
   sort: 'M7 20V4L3 8M7 4l4 4m6-4v16l-4-4m4 4 4-4',
@@ -233,8 +249,10 @@ const ic = (k) =>
   '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="' +
   icons[k] +
   '"/></svg>'
-const b = (label, action, id = '', cls = '') =>
-    '<button type="button" class="' +
+const b = (label, action, id = '', cls = '', current = false) =>
+    '<button type="button"' +
+    (current ? ' aria-current="page"' : '') +
+    ' class="' +
     cls +
     '" data-act="' +
     action +
@@ -952,6 +970,7 @@ function channelScreen(state) {
   V = null
   signedOutView = () => {
     document.body.className = 'entry'
+    syncShell('entry')
     signedOutHeader()
     M.innerHTML = welcome(
       state === 'required'
@@ -1027,6 +1046,7 @@ async function request(x) {
     close()
     signedOutView = () => {
       document.body.className = 'entry'
+      syncShell('entry')
       signedOutHeader()
       if (web && location.pathname === '/subscribe') {
         M.innerHTML =
@@ -1912,6 +1932,7 @@ function render() {
         : ' compose write'
       : '')
   if (document.body.className !== bodyClass) document.body.className = bodyClass
+  syncShell(memberView ? 'member' : entry ? 'entry' : 'light')
   const header = withPortraitScope('header', () =>
     renderHeader(u, n, entry, memberView),
   )
@@ -1938,17 +1959,21 @@ function renderHeader(u, n, entry, memberView) {
           ['heart', 'favorites', tr('Избранное', 'Favorites')],
           ['me', 'me', tr('Профиль', 'Profile')],
         ]
-          .map(([icon, dest, label]) =>
-            b(
+          .map(([icon, dest, label]) => {
+            const active =
+              page === dest ||
+              (dest === 'me' && profileMenu.some(([id]) => id === page))
+            return b(
               ic(page === 'post' && dest === 'post' ? 'add' : icon) +
                 '<span>' +
                 label +
                 '</span>',
               dest === 'post' ? 'post' : 'go',
               dest,
-              page === dest ? 'on' : '',
-            ),
-          )
+              active ? 'on' : '',
+              active,
+            )
+          })
           .join('') +
         '</nav>'
       : '') +
@@ -2220,7 +2245,7 @@ const profileMenu = [
   ['membership', 'crown', 'Подписка', 'Subscription'],
   ['services', 'sparkle', 'Услуги', 'Services'],
   ['mine', 'document', 'Мои объявления', 'My listings'],
-  ['rating', 'heart', 'Мой рейтинг', 'My rating'],
+  ['rating', 'rating', 'Мой рейтинг', 'My rating'],
   ['review', 'shield', 'Верификация', 'Verification'],
   ['preferences', 'filter', 'Настройки', 'Settings'],
   ['notifications', 'bell', 'Уведомления', 'Notifications'],
@@ -2246,11 +2271,11 @@ const profileRow = (icon, label, action, id = '', detail = '') =>
 const profileBack = () =>
   b(ic('back') + tr('Профиль', 'Profile'), 'go', 'me', 'back-home')
 const profileSection = (title, body) =>
-  '<section class="narrow stack profile-center">' +
+  '<section class="narrow stack profile-center"><div class="profile-heading">' +
   profileBack() +
   '<h1>' +
   title +
-  '</h1>' +
+  '</h1></div>' +
   body +
   '</section>'
 const labeled = (label, value) =>
@@ -2352,13 +2377,24 @@ function profileContent(key) {
       )
   } else if (key === 'rating') {
     const r = u.rating
-    body = panel(
+    body =
+      '<section class="panel rating-panel"><div class="rating-summary">' +
+      '<span class="rating-emblem">' + ic('rating') + '</span><div>' +
       (r
-        ? '<h2>' + scoreText(u) + '</h2>'
-        : empty(
-            tr('Рейтинг пока не опубликован', 'No published rating yet'),
-            'heart',
-          )) +
+        ? '<h2 class="rating-value">' + r.score.toFixed(1) +
+          '<small>' + tr(' из 5', ' out of 5') + '</small></h2><p>' +
+          r.count + ' ' + tr(
+            { one: 'оценка', few: 'оценки' }[
+              new Intl.PluralRules('ru').select(r.count)
+            ] || 'оценок',
+            r.count === 1 ? 'rating' : 'ratings',
+          ) + '</p>'
+        : '<h2>' + tr('Пока нет рейтинга', 'No rating yet') +
+          '</h2><p>' + tr(
+            'Появится после трёх оценок от разных участников.',
+            'Your rating appears after three different members rate you.',
+          ) + '</p>') +
+      '</div></div>' +
         (r && V.ratingBreakdown
           ? '<div class="profile-score-bars">' +
             [5, 4, 3, 2, 1]
@@ -2381,13 +2417,13 @@ function profileContent(key) {
               .join('') +
             '</div>'
           : '') +
-        '<p>' +
-        tr(
-          'Оценки могут оставить только участники взаимной переписки. Рейтинг отображается после трёх оценок от разных пользователей.',
-          'Only people who exchanged messages can rate each other. A rating appears after three different users have rated you.',
-        ) +
-        '</p>',
-    )
+      '<div class="rating-note"><strong>' +
+      tr('Кто может оценить?', 'Who can rate me?') + '</strong><p>' +
+      tr(
+        'Только собеседники, с которыми вы обменялись сообщениями.',
+        'Only people you have exchanged at least one message each with.',
+      ) +
+      '</p></div></section>'
   } else if (key === 'review') {
     body = panel(
       '<div class="state">' +
@@ -2552,11 +2588,18 @@ function profile() {
             ? b(tr('Панель управления', 'Admin panel'), 'go', 'admin')
             : ''),
       ) +
-      '<div class="profile-menu">' +
-      profileMenu
-        .map(([id, icon, ru, en]) => profileRow(icon, tr(ru, en), 'go', id))
-        .join('') +
-      '</div></div>'
+      [
+        [0, 5, 'Аккаунт и активность', 'Account and activity'],
+        [5, 10, 'Настройки и приватность', 'Preferences and privacy'],
+        [10, 13, 'О сервисе', 'Help and information'],
+      ].map(([start, end, ru, en]) =>
+        '<section class="profile-group"><h2>' + tr(ru, en) + '</h2><div class="profile-menu">' +
+        profileMenu.slice(start, end)
+          .map(([id, icon, ru, en]) => profileRow(icon, tr(ru, en), 'go', id))
+          .join('') +
+        '</div></section>',
+      ).join('') +
+      '</div>'
     )
   const staffIntro = panel(
     (V.staffProfileReady
