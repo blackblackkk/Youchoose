@@ -10,14 +10,17 @@ for (const sex of ['m', 'w']) {
   assert(
     ads.every(
       (ad) =>
-        ad.goals.length === 1 && ad.author.sex !== sex && ad.author.avatar,
+        ad.goals.length >= 1 &&
+        ad.goals.every((g) => formats.includes(g)) &&
+        ad.author.sex !== sex &&
+        ad.author.avatar,
     ),
   )
-  for (const goal of formats)
+  for (const goal of formats.slice(0, 2))
     assert.equal(ads.filter((ad) => ad.goals.includes(goal)).length, 10)
 }
 console.log(
-  'Showcase verified: 20 unique fictional authors and 10 listings per format in each view',
+  'Showcase verified: 20 unique fictional authors and 10 listings per original format in each view',
 )
 
 // A staff account gets operational privileges, not a public subscription mark.

@@ -2,7 +2,13 @@ import { placeMatches } from './places.js'
 import { avatarRecipe } from './avatar.js'
 
 export const day = 86400000,
-  formats = ['Разовые встречи', 'Содержание'],
+  formats = [
+    'Разовые встречи',
+    'Содержание',
+    'Серьёзные отношения',
+    'Путешествия',
+    'Другое',
+  ],
   roles = {
     owner: 'Владелец',
     admin: 'Администратор',
@@ -435,9 +441,9 @@ export function run(s, u, x, web = true) {
           u.uid,
         registrationNotice,
       )
-  } else if (op === 'manager') {
+  } else if (op === 'manager' || op === 'conciergeContact') {
     allowed(R.manage)
-    const handle = str(x.manager, 80)
+    const handle = str(x[op], 80)
       .replace(/^https:\/\/t\.me\//i, '')
       .replace(/^@/, '')
       .replace(/\/$/, '')
@@ -445,7 +451,7 @@ export function run(s, u, x, web = true) {
       /^[A-Za-z][A-Za-z0-9_]{3,31}$/.test(handle),
       'Укажите Telegram менеджера',
     )
-    s.manager = handle
+    s[op] = handle
     log()
   } else if (op === 'partner') {
     allowed(R.marketing)
@@ -463,6 +469,7 @@ export function run(s, u, x, web = true) {
       title: str(x.title, 60),
       body: str(x.body, 300),
       link: url.href,
+      onSubscription: x.onSubscription === true,
     }
     if (existing) Object.assign(existing, partner)
     else s.partners.push(partner)
@@ -708,6 +715,25 @@ export function run(s, u, x, web = true) {
     check(a.status === 'approved' && a.until > now)
     check(now >= a.bump + L[4] * 3600000, 'Следующее поднятие пока недоступно')
     a.bump = now
+  } else if (op === 'bookmark') {
+    need()
+    allowed(a && visible(s, u, a))
+    check(typeof x.enabled === 'boolean')
+    const others = (u.saved || []).filter((key) => key !== a.id)
+    u.saved = x.enabled ? [a.id, ...others] : others
+  } else if (op === 'rate') {
+    need()
+    allowed(t && [t.from, t.to].includes(u.id))
+    const peer = by(s, t.from === u.id ? t.to : t.from)
+    allowed(
+      connected(u, peer) &&
+        [u.id, peer.id].every((key) => t.messages.some((m) => m.from === key)),
+    )
+    const score = num(x.score, 1, 5)
+    s.ratings ||= []
+    const previous = s.ratings.find((r) => r.from === u.id && r.to === peer.id)
+    if (previous) previous.score = score
+    else s.ratings.push({ from: u.id, to: peer.id, score })
   } else if (['view', 'reply', 'report', 'block'].includes(op)) {
     need()
     allowed(a && visible(s, u, a))
@@ -928,6 +954,13 @@ export function run(s, u, x, web = true) {
   } else check(['read', 'activity'].includes(op))
 }
 function erase(s, u) {
+  if (s.ratings)
+    s.ratings = s.ratings.filter((r) => r.from !== u.id && r.to !== u.id)
+  const removed = new Set(
+    s.ads.filter((a) => a.owner === u.id).map((a) => a.id),
+  )
+  for (const other of s.users)
+    if (other.saved) other.saved = other.saved.filter((k) => !removed.has(k))
   s.users = s.users.filter((v) => v !== u)
   s.ads = s.ads.filter((a) => a.owner !== u.id)
   s.threads = s.threads.filter((t) => ![t.from, t.to].includes(u.id))
@@ -937,11 +970,30 @@ export function snapshot(s, u, web) {
   const R = rights(u),
     now = Date.now(),
     mine = s.ads.filter((a) => a.owner === u.id)
+  // The aggregate is public. Individual votes only go back to the voter.
+  const totals = new Map(),
+    myVotes = new Map()
+  const banned = new Set(s.users.filter((p) => p.banned).map((p) => p.id))
+  for (const { from, to, score } of s.ratings || []) {
+    if (banned.has(from)) continue
+    const stat = totals.get(to) || { sum: 0, count: 0 }
+    stat.sum += score
+    stat.count++
+    totals.set(to, stat)
+    if (from === u.id) myVotes.set(to, score)
+  }
+  function rating(key) {
+    const row = totals.get(key)
+    return row?.count >= 3
+      ? { score: Math.round((10 * row.sum) / row.count) / 10, count: row.count }
+      : null
+  }
+  const member = (p) => ({ ...publicUser(p), rating: rating(p.id) })
   const ads = s.ads
     .filter((a) => a.owner === u.id || visible(s, u, a))
     .map(({ views, amount, currency, ...a }) => ({
       ...a,
-      author: publicUser(by(s, a.owner)),
+      author: member(by(s, a.owner)),
       ...(a.owner === u.id
         ? {
             views: views.length,
@@ -954,10 +1006,17 @@ export function snapshot(s, u, web) {
     .filter((t) => [t.from, t.to].includes(u.id))
     .flatMap((t) => {
       const p = by(s, t.from === u.id ? t.to : t.from)
-      return connected(u, p) ? [{ ...t, peer: publicUser(p) }] : []
+      return connected(u, p)
+        ? [{ ...t, peer: member(p), myScore: myVotes.get(p.id) }]
+        : []
     })
     .sort((a, b) => b.messages.at(-1).at - a.messages.at(-1).at)
   const { note, challenge, staffProfile, invitedBy, saved, ...me } = u
+  me.rating = rating(u.id)
+  const available = new Set(
+    ads.filter((a) => a.owner !== u.id).map((a) => a.id),
+  )
+  me.saved = (saved || []).filter((key) => available.has(key))
   me.profileVerified = videoVerified(u)
   me.needsPhoto = u.sex === 'w' && !u.photo && !u.illustratedDemo
   me.legacyPending = u.status === 'pending' && !u.photo && !u.illustratedDemo
@@ -997,7 +1056,7 @@ export function snapshot(s, u, web) {
       .filter((a) => a.owner !== u.id)
       .map(({ views, amount, currency, ...a }) => ({
         ...a,
-        author: publicUser(by(s, a.owner)),
+        author: member(by(s, a.owner)),
       }))
     admin.reports = s.reports
   }
@@ -1035,6 +1094,8 @@ export function snapshot(s, u, web) {
     entryStep: entryStep(u),
     basePrice: Math.round(s.settings.base * (100 - s.settings.discount)) / 100,
     manager: s.manager || '',
+    conciergeContact: s.conciergeContact || 'YouFoundsupport',
+    activeListings: Math.min(mine.filter(published).length, limits(s, u)[1]),
     partners: active(u) || R.marketing ? s.partners || [] : [],
     referrals: active(u)
       ? s.users.filter(

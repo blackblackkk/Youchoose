@@ -233,7 +233,16 @@ export function makeShowcase(viewerSex = 'm') {
       city,
       country,
 
-      goals: [formats[i < 10 ? 0 : 1]],
+      goals: [
+        formats[i < 10 ? 0 : 1],
+        ...(i === 9
+          ? ['Другое']
+          : i === 10
+            ? ['Серьёзные отношения']
+            : i === 7
+              ? ['Путешествия']
+              : []),
+      ],
     })
     const stamp = now - ((i % 10) * 2 + (i >= 10 ? 1 : 0)) * 25 * 60000
     Object.assign(state.ads.at(-1), {
