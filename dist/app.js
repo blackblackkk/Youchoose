@@ -333,6 +333,173 @@ function welcome(message, action, extra = '') {
     <h1>YouChoose</h1><p>${message}</p></div>
     <div class="actions">${action}${extra}</div></div>`
 }
+function firstScreen(signedIn) {
+  const create = tr('Создать объявление', 'Create listing')
+  const viaBot = document.documentElement.dataset.webLogin === 'off'
+  const bot = 'https://t.me/' + botName
+  const actions = signedIn
+    ? b(create, 'chooseSex')
+    : '<a href="' +
+      (viaBot ? bot + '?start=create' : '/login?return=create') +
+      '">' +
+      create +
+      '</a><a class="sign-in" href="' +
+      (viaBot ? bot + '?start=login' : '/login') +
+      '">' +
+      tr('Войти', 'Sign in') +
+      '</a>'
+  return `<div class="welcome first-screen">
+    <div class="entry-intro">
+      <h1 class="welcome-logo">${logo}</h1>
+      <p>${tr('Биржа объявлений<br>для знакомств', 'Personal listings<br>for dating')}</p>
+    </div>
+    <svg class="entry-wave" aria-hidden="true" viewBox="0 0 420 150" preserveAspectRatio="none">
+      <defs>
+        <linearGradient id="mist" x1="0" x2="0" y1="0" y2="1">
+          <stop stop-color="#292929"/><stop offset="1" stop-color="#000" stop-opacity="0"/>
+        </linearGradient>
+        <linearGradient id="edge">
+          <stop stop-color="#777"/><stop offset=".35" stop-color="#444"/>
+          <stop offset="1" stop-color="#141414"/>
+        </linearGradient>
+        <radialGradient id="silk" cx=".1" cy=".03" r=".93">
+          <stop stop-color="#424242"/><stop offset="1" stop-color="#030303"/>
+        </radialGradient>
+      </defs>
+      <path d="M0 102 Q84 37 164 62 C268 97 310 0 420 6 V150 H0Z" fill="url(#mist)"/>
+      <path d="M0 70 Q73 4 175 59 T420 86 V150 H0Z" fill="url(#silk)"/>
+      <path d="M0 70 Q73 4 175 59 T420 86" stroke="url(#edge)" stroke-width="1.25" fill="none"/>
+    </svg>
+    <div class="actions">${actions}</div></div>`
+}
+function chooseSex() {
+  const choice = (sex, title) =>
+    b(
+      '<span>' + title + '</span>' + ic('arrow'),
+      'chooseEntry',
+      sex,
+      'entry-choice',
+    )
+  modal(
+    tr('Регистрация', 'Registration'),
+    '<p>' +
+      tr('Укажите свой пол', 'Select your gender') +
+      '</p>' +
+      choice('m', tr('Я мужчина', 'I’m a man')) +
+      choice('w', tr('Я женщина', 'I’m a woman')) +
+      '<small>' +
+      tr(
+        'Выбирая вариант, вы подтверждаете, что вам исполнилось 18 лет.',
+        'By choosing an option, you confirm that you are at least 18 years old.',
+      ) +
+      '</small>',
+  )
+}
+function privacy() {
+  modal(
+    tr('Верификация', 'Verification'),
+    '<p>' +
+      tr(
+        'В чате с ботом отправьте фото и запишите кружок на 5 секунд по заданию.',
+        'Send a photo and record a 5-second video note following the bot’s instructions.',
+      ) +
+      '</p>' +
+      '<details class="privacy"><summary>' +
+      tr('Условия конфиденциальности', 'Privacy terms') +
+      '</summary><p>' +
+      tr(
+        'YouChoose связывает фото и видео с вашим Telegram ID для ручной проверки. Фото станет аватаром и будет видно другим участникам после завершения регистрации.',
+        'YouChoose links your photo and video to your Telegram ID for manual review. Your photo becomes your avatar and is visible to members after registration.',
+      ) +
+      '</p><p>' +
+      tr(
+        'Кружок доступен только команде проверки. После решения запись удаляется из базы YouChoose. Сообщения в Telegram можно удалить отдельно в чате с ботом.',
+        'Only the review team can see the video. It is deleted from the YouChoose database after a decision. You can delete Telegram messages separately in the bot chat.',
+      ) +
+      '</p></details>' +
+      form(
+        'privacy',
+        tick(
+          'consent',
+          tr(
+            'Мне исполнилось 18 лет. Принимаю условия конфиденциальности. Согласна на проверку фото и видео, а также на показ аватара участникам.',
+            'I’m 18 or older. I accept the privacy terms and agree to photo and video review and to sharing my avatar with members.',
+          ),
+          false,
+          '1',
+          'required',
+        ),
+        tr('Продолжить', 'Continue'),
+      ) +
+      (!V.entryStep
+        ? b(ic('back') + tr('Назад', 'Back'), 'chooseSex', '', 'outline')
+        : ''),
+  )
+}
+function entryProgress(u) {
+  const step = V.entryStep
+  let body
+  if (step === 'payment') body = managerCard(u)
+  else if (step === 'media') body = verification()
+  else if (step === 'pending')
+    body = panel(
+      '<h2>' +
+        tr('Идёт проверка', 'Under review') +
+        '</h2><p>' +
+        tr(
+          'Модератор проверит фото и кружок. После одобрения вы сможете заполнить анкету и создать объявление.',
+          'A moderator will check your photo and video. Once approved you can complete your profile and create a listing.',
+        ) +
+        '</p>' +
+        b(tr('Обновить статус', 'Refresh status'), 'refresh', '', 'dark'),
+    )
+  else if (step === 'consent')
+    body = panel(
+      '<h2>' +
+        tr('Повторная проверка', 'Try again') +
+        '</h2><p>' +
+        e(tr(u.reason || '')) +
+        '</p>' +
+        b(tr('Пройти верификацию', 'Verify again'), 'privacy', '', 'dark'),
+    )
+  else
+    body = panel(
+      '<h2>' +
+        (u.sex === 'w'
+          ? tr('Верификация пройдена', 'Verification complete')
+          : tr('Подписка активна', 'Subscription active')) +
+        '</h2><p>' +
+        tr(
+          'Заполните анкету и ответьте на несколько вопросов. Затем откроется форма объявления.',
+          'Complete your profile and answer a few questions to create your listing.',
+        ) +
+        '</p>' +
+        b(
+          tr('Заполнить анкету', 'Complete profile') + ic('arrow'),
+          'profile',
+          '',
+          'dark',
+        ),
+    )
+  return (
+    '<div class="entry-progress stack">' +
+    body +
+    (u.status === 'new' &&
+    !u.revision &&
+    !u.managerRequest &&
+    !u.managerReply &&
+    !u.base &&
+    !u.photo
+      ? b(
+          ic('back') + tr('Изменить пол', 'Change gender'),
+          'changeEntry',
+          '',
+          'plain',
+        )
+      : '') +
+    '</div>'
+  )
+}
 let avatarDraft, avatarBefore, avatarGroup, staffAvatarTarget
 let avatarHistory = []
 let portraitId = 0
@@ -586,6 +753,11 @@ let S,
   adminFilter = {},
   sending = false
 function seed() {
+  if (showcase && params.has('entry')) {
+    S = fresh()
+    U = person(S, '777')
+    return
+  }
   if (showcase) {
     const { state, viewer } = makeShowcase(params.has('woman') ? 'w' : 'm')
     S = state
@@ -829,31 +1001,21 @@ async function request(x) {
           '</div>'
         return
       }
-      M.innerHTML = welcome(
-        tr(
-          'Размещайте объявления и знакомьтесь по всему миру.',
-          'Post listings and meet people around the world.',
-        ),
-        web
-          ? '<a href="/login">' +
-              ic('plane') +
-              tr(' Войти через Telegram</a>', ' Sign in with Telegram</a>')
-          : '<p>' +
-              e(
-                tr(v.error) ||
-                  tr(
-                    'Откройте приложение через /start в боте.',
-                    'Send /start to the bot and open the app.',
-                  ),
-              ) +
-              '</p>',
-        '<small>' +
-          ic('shield') +
-          tr(
-            ' Анкеты проходят ручную проверку</small>',
-            ' Profiles are reviewed by a moderator</small>',
-          ),
-      )
+      M.innerHTML = web
+        ? firstScreen(false)
+        : welcome(
+            e(
+              tr(v.error) ||
+                tr(
+                  'Откройте приложение через бота.',
+                  'Open the app from the bot.',
+                ),
+            ),
+            telegramLink(
+              'https://t.me/' + botName,
+              tr('Открыть бота', 'Open bot'),
+            ),
+          )
     }
     signedOutView()
     V = null
@@ -902,9 +1064,9 @@ function author(p, showPremium = true) {
     avatar(p) +
     '</span>' +
     '<div><strong>' +
-    e(p.name) +
-    ', ' +
-    p.age +
+    (p.name
+      ? e(p.name) + ', ' + e(p.age)
+      : tr('Заявка №', 'Request #') + e(p.id?.slice(0, 6))) +
     (p.profileVerified !== true ||
     (p.status && p.status !== 'approved') ||
     p.task
@@ -919,11 +1081,8 @@ function author(p, showPremium = true) {
     (showPremium && p.premium === true
       ? '<span class="premium">' + ic('sparkle') + ' Premium</span>'
       : '') +
-    '<small>' +
-    ic('pin') +
-    ' ' +
-    locationText(p) +
-    '</small></div></div>'
+    (p.city ? '<small>' + ic('pin') + ' ' + locationText(p) + '</small>' : '') +
+    '</div></div>'
   )
 }
 const ago = (t) => {
@@ -1260,6 +1419,7 @@ function render() {
     n = V.threads.reduce((a, t) => a + unread(t), 0)
   const entry =
     !V.access &&
+    !V.entryStep &&
     (page !== 'admin' || u.role === 'user') &&
     !u.name &&
     !u.draft &&
@@ -1308,7 +1468,7 @@ function render() {
         )
       : '') +
     languagePicker() +
-    (entry && !demo
+    (entry && (!demo || showcase)
       ? '<span class="age">18+</span>'
       : b(
           (entry ? '<span class="age">18+</span>' : avatar(u)) +
@@ -1325,7 +1485,9 @@ function render() {
           'account',
         )) +
     '</div></div>'
-  if (page === 'subscribe' && web && !demo) {
+  if (V.entryStep && (page !== 'admin' || u.role === 'user')) {
+    M.innerHTML = entryProgress(u)
+  } else if (page === 'subscribe' && web && !demo) {
     M.innerHTML =
       '<div class="narrow stack"><h1>' +
       tr('Подписки', 'Subscriptions') +
@@ -1334,25 +1496,7 @@ function render() {
       b(tr('В профиль', 'Back to profile'), 'go', 'me', 'outline') +
       '</div>'
   } else if (entry) {
-    M.innerHTML = welcome(
-      tr(
-        'Размещайте объявления и знакомьтесь по всему миру.',
-        'Post listings and meet people around the world.',
-      ),
-      b(tr('Создать анкету', 'Create profile') + ic('arrow'), 'profile'),
-      '<small>' +
-        ic('shield') +
-        ' ' +
-        tr(
-          'Короткий тест при регистрации · 18+',
-          'Quick registration quiz · 18+',
-        ) +
-        '</small>' +
-        (u.role !== 'user'
-          ? b(tr('Панель управления', 'Admin panel'), 'go', 'admin', 'link')
-          : '') +
-        b(tr('Настройки', 'Settings'), 'settingsMenu', '', 'link'),
-    )
+    M.innerHTML = firstScreen(true)
   } else if (page === 'admin' && u.role !== 'user') {
     M.innerHTML = admin()
   } else if (page === 'staffPreview' && V.staffAccess)
@@ -1871,6 +2015,7 @@ function quiz(data) {
   basics = data
   const a = data.answers || V.me.draft?.answers || V.me.answers || {}
   const woman = data.sex === 'w'
+  const completing = V.entryStep === 'details'
   modal(
     tr('О вас', 'About you'),
     form(
@@ -1894,34 +2039,46 @@ function quiz(data) {
           )
           .join('') +
         '<p class="next-note">' +
-        (woman
+        (completing
           ? tr(
-              'Дальше отправьте в бот своё фото для аватара и запишите кружок по заданию. Видео увидит только модератор. На время проверки доступ к ленте будет закрыт.',
-              'Next, send a profile photo and a video note to the bot. Only a moderator sees your video. Feed access pauses during review.',
+              'После сохранения откроется форма объявления.',
+              'Your listing form will open after saving.',
             )
-          : tr(
-              'Фото по желанию. После теста вы сможете связаться с менеджером для оплаты подписки.',
-              'Photo optional. Contact the manager after this step to subscribe.',
-            )) +
+          : woman
+            ? tr(
+                'Дальше отправьте в бот своё фото для аватара и запишите кружок по заданию. Видео увидит только модератор. На время проверки доступ к ленте будет закрыт.',
+                'Next, send a profile photo and a video note to the bot. Only a moderator sees your video. Feed access pauses during review.',
+              )
+            : tr(
+                'Фото по желанию. После теста вы сможете связаться с менеджером для оплаты подписки.',
+                'Photo optional. Contact the manager after this step to subscribe.',
+              )) +
         '</p>' +
         tick(
           'consent',
-          woman
+          woman && completing
             ? tr(
-                'Согласна на показ анкеты, ответов и фото участникам и проверку кружка модератором.',
-                'I agree to share my profile, answers and photo with members and to moderator review of my video.',
+                'Согласна на показ анкеты, ответов и фото участникам.',
+                'I agree to share my profile, answers and photo with members.',
               )
-            : tr(
-                'Согласен на показ анкеты и ответов участникам.',
-                'I agree to share my profile and answers with members.',
-              ),
+            : woman
+              ? tr(
+                  'Согласна на показ анкеты, ответов и фото участникам и проверку кружка модератором.',
+                  'I agree to share my profile, answers and photo with members and to moderator review of my video.',
+                )
+              : tr(
+                  'Согласен на показ анкеты и ответов участникам.',
+                  'I agree to share my profile and answers with members.',
+                ),
           false,
           '1',
           'required',
         ),
-      woman
-        ? tr('Перейти к проверке', 'Continue to review')
-        : tr('Завершить анкету', 'Complete profile'),
+      completing
+        ? tr('Перейти к объявлению', 'Create listing')
+        : woman
+          ? tr('Перейти к проверке', 'Continue to review')
+          : tr('Завершить анкету', 'Complete profile'),
     ) + b(ic('back') + tr('Назад', 'Back'), 'backBasics', '', 'outline'),
   )
 }
@@ -1945,8 +2102,17 @@ document.addEventListener('click', (ev) => {
 function managerCard(u) {
   return (
     '<section class="next-card stack"><h2>' +
-    tr('Подписка', 'Subscription') +
+    (V.entryStep === 'payment'
+      ? tr('Оплата подписки', 'Subscription payment')
+      : tr('Подписка', 'Subscription')) +
     '</h2>' +
+    (V.entryStep === 'payment'
+      ? '<strong class="entry-price">' +
+        money(V.basePrice) +
+        ' USDT <small> / ' +
+        tr('30 дней', '30 days') +
+        '</small></strong>'
+      : '') +
     (V.manager
       ? '<p>' +
         tr(
@@ -1970,27 +2136,34 @@ function managerCard(u) {
                 'Hello! I’d like to subscribe to YouChoose. My Telegram ID is ',
               ) + u.uid,
             ),
-          '@' + e(V.manager),
+          tr('Написать ', 'Message ') + '@' + e(V.manager),
         )
-      : u.managerRequest
-        ? '<p>' +
-          tr(
-            'Заявка принята. Менеджер ответит в чате с ботом.',
-            'Request received. The manager will reply in the bot chat.',
-          ) +
-          '</p>'
-        : '<p>' +
-          tr(
-            'Оставьте заявку на подписку. Менеджер ответит в чате с ботом. После оплаты администратор откроет доступ.',
-            'Request a subscription. The manager will reply in the bot chat and an administrator will activate access after payment.',
-          ) +
-          '</p>' +
-          b(
-            tr('Связаться с менеджером', 'Contact manager'),
-            'requestManager',
-            '',
-            'dark',
-          )) +
+      : u.managerReply && Date.now() - u.managerReply < 3600000
+        ? telegramLink(
+            'https://t.me/' + botName,
+            tr('Посмотреть ответ в боте', 'View reply in the bot'),
+          )
+        : u.managerRequest
+          ? '<p>' +
+            tr(
+              'Заявка принята. Менеджер ответит в чате с ботом.',
+              'Request received. The manager will reply in the bot chat.',
+            ) +
+            '</p>'
+          : '<p>' +
+            tr(
+              'Оставьте заявку на подписку. Менеджер ответит в чате с ботом. После оплаты администратор откроет доступ.',
+              'Request a subscription. The manager will reply in the bot chat and an administrator will activate access after payment.',
+            ) +
+            '</p>' +
+            b(
+              demo && V.entryStep === 'payment'
+                ? tr('Демо · Подтвердить оплату', 'Demo · Simulate payment')
+                : tr('Запросить оплату у менеджера', 'Request payment details'),
+              'requestManager',
+              '',
+              'dark',
+            )) +
     b(tr('Обновить статус', 'Refresh status'), 'refresh', '', 'outline') +
     '</section>'
   )
@@ -2015,10 +2188,17 @@ function verification() {
       'Only moderators see your video. It is deleted from the app database after review.',
     ) +
     '</small>' +
-    telegramLink(
-      'https://t.me/' + botName + '?start=verify',
-      tr('Перейти в бот', 'Open bot'),
-    ) +
+    (demo
+      ? b(
+          tr('Демо · Пройти проверку', 'Demo · Simulate review'),
+          'demoVerify',
+          '',
+          'dark',
+        )
+      : telegramLink(
+          'https://t.me/' + botName + '?start=verify',
+          tr('Перейти в бот', 'Open bot'),
+        )) +
     b(tr('Обновить статус', 'Refresh status'), 'refresh', '', 'outline') +
     '</section>'
   )
@@ -3352,6 +3532,18 @@ async function click(k, id, el) {
     close()
     return sync()
   }
+  if (k === 'chooseSex') return chooseSex()
+  if (k === 'privacy') return privacy()
+  if (k === 'chooseEntry') {
+    if (id === 'w') return privacy()
+    await sync({ op: 'beginEntry', sex: 'm', adult: true })
+    close()
+    return
+  }
+  if (k === 'changeEntry') {
+    await sync({ op: k })
+    return chooseSex()
+  }
   if (k === 'profile') return edit()
   if (k === 'verification')
     return u.draft?.ticket
@@ -3367,6 +3559,23 @@ async function click(k, id, el) {
         interests: fields.getAll('interests'),
       },
     })
+  }
+  if (demo && V.entryStep === 'media' && k === 'demoVerify') {
+    U.photo = crypto.randomUUID()
+    photos.set(U.photo, '/youchoose.jpg')
+    run(S, U, { op: 'profile', consent: true, task: 'Demo' })
+    const reviewer = Object.assign(person(S, '9999'), { role: 'mod' })
+    run(S, reviewer, {
+      op: 'verify',
+      id: U.id,
+      revision: U.revision,
+      accept: true,
+    })
+    return sync()
+  }
+  if (demo && V.entryStep === 'payment' && k === 'requestManager') {
+    U.base = Date.now() + 30 * day
+    return sync()
   }
   if (k === 'requestManager') {
     await sync({ op: k })
@@ -3985,11 +4194,22 @@ async function submit(f) {
     if (f.isConnected) close()
     return
   }
+  if (op === 'privacy') {
+    await sync({
+      op: 'beginEntry',
+      sex: 'w',
+      consent: !!x.consent,
+      adult: !!x.consent,
+    })
+    close()
+    return
+  }
   if (op === 'basics') {
     check(['m', 'w'].includes(x.sex), tr('Укажите пол', 'Choose your gender'))
     return quiz({ ...x, answers: f.previousAnswers })
   }
   if (op === 'register') {
+    const completing = V.entryStep === 'details'
     const selected = data.getAll('interests')
     check(
       selected.length >= 1 && selected.length <= 5,
@@ -4005,6 +4225,12 @@ async function submit(f) {
     })
     basics = null
     close()
+    if (completing && V.access) {
+      page = 'feed'
+      render()
+      scrollTo(0, 0)
+      return post()
+    }
     page = 'me'
     render()
     scrollTo(0, 0)
@@ -4147,6 +4373,10 @@ signedOutHeader()
 sync()
   .then(() => {
     if (showcase && params.has('avatar')) openAvatar()
+    if (params.get('create') === '1') {
+      if ($('.first-screen')) chooseSex()
+      else if (V?.access && !V.staffAccess) post()
+    }
   })
   .catch((err) => {
     if (!err.shown) {

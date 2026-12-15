@@ -97,7 +97,11 @@ export async function login(req, res, url) {
       code_verifier,
       until: Date.now() + 600000,
       destination:
-        url.searchParams.get('return') === 'subscribe' ? '/subscribe' : '/',
+        url.searchParams.get('return') === 'subscribe'
+          ? '/subscribe'
+          : url.searchParams.get('return') === 'create'
+            ? '/?create=1'
+            : '/',
     })
     set(res, 'state', state, 600)
     return redirect(
