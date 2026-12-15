@@ -1430,7 +1430,7 @@ function subscriptionPage() {
             : plan(u.base),
       ) +
         line('Premium', plan(u.premium)) +
-        b(tr('Управление в профиле', 'Manage in profile'), 'go', 'me'),
+        b(tr('Мой профиль', 'My profile'), 'go', 'me'),
     ) +
     (u.sex === 'm' && !V.staffAccess ? managerCard(u) : '') +
     managerBanner() +
@@ -2470,7 +2470,9 @@ function managerCard(u) {
     '<section class="next-card stack"><h2>' +
     (V.entryStep === 'payment'
       ? tr('Оплата подписки', 'Subscription payment')
-      : tr('Подписка', 'Subscription')) +
+      : V.access
+        ? tr('Продление подписки', 'Renew subscription')
+        : tr('Подписка', 'Subscription')) +
     '</h2>' +
     (V.entryStep === 'payment'
       ? '<strong class="entry-price">' +
@@ -2498,8 +2500,12 @@ function managerCard(u) {
             '?text=' +
             encodeURIComponent(
               tr(
-                'Здравствуйте! Хочу оформить подписку You Found. Мой Telegram ID — ',
-                'Hello! I’d like to subscribe to You Found. My Telegram ID is ',
+                V.access
+                  ? 'Здравствуйте! Хочу продлить подписку You Found. Мой Telegram ID — '
+                  : 'Здравствуйте! Хочу оформить подписку You Found. Мой Telegram ID — ',
+                V.access
+                  ? 'Hello! I’d like to renew my You Found subscription. My Telegram ID is '
+                  : 'Hello! I’d like to subscribe to You Found. My Telegram ID is ',
               ) + u.uid,
             ),
           tr('Написать ', 'Message ') + '@' + e(V.manager),
@@ -2518,14 +2524,23 @@ function managerCard(u) {
             '</p>'
           : '<p>' +
             tr(
-              'Оставьте заявку на подписку. Менеджер ответит в чате с ботом. После оплаты администратор откроет доступ.',
-              'Request a subscription. The manager will reply in the bot chat and an administrator will activate access after payment.',
+              V.access
+                ? 'Менеджер пришлёт условия продления в чат с ботом. Текущий доступ остаётся активным.'
+                : 'Оставьте заявку на подписку. Менеджер ответит в чате с ботом. После оплаты администратор откроет доступ.',
+              V.access
+                ? 'The manager will send renewal details in the bot chat. Your current access stays active.'
+                : 'Request a subscription. The manager will reply in the bot chat and an administrator will activate access after payment.',
             ) +
             '</p>' +
             b(
               demo && V.entryStep === 'payment'
                 ? tr('Демо · Подтвердить оплату', 'Demo · Simulate payment')
-                : tr('Запросить оплату у менеджера', 'Request payment details'),
+                : V.access
+                  ? tr('Запросить продление', 'Request renewal')
+                  : tr(
+                      'Запросить оплату у менеджера',
+                      'Request payment details',
+                    ),
               'requestManager',
               '',
               'dark',
