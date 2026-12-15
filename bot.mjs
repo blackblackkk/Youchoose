@@ -47,6 +47,18 @@ async function api(method, body, timeout = 45000) {
     throw Object.assign(Error('Telegram'), {
       code: Number(v.error_code) || res.status,
       delay: v.parameters?.retry_after,
+      // Never log raw API responses, user IDs, or credential-bearing URLs.
+      reason: [
+        'chat not found',
+        'bot is not a member',
+        'bot was kicked',
+        'chat_admin_required',
+        'not enough rights',
+        'member list is inaccessible',
+        'user not found',
+        'participant_id_invalid',
+        'user_id_invalid',
+      ].find((label) => String(v.description).toLowerCase().includes(label)),
     })
   return v.result
 }
@@ -434,24 +446,44 @@ export async function checkBot() {
     throw Error('Wrong bot')
   if ((await api('getWebhookInfo', {}, 10000)).url !== '')
     throw Error('Webhook active')
-  const member = await api('getChatMember', { chat_id: channel, user_id: me.id }, 10000)
+  const member = await api(
+    'getChatMember',
+    { chat_id: channel, user_id: me.id },
+    10000,
+  )
   if (!['administrator', 'creator'].includes(member.status))
     throw Error('Missing channel admin')
+}
+
+async function checkChannelSetup(user_id) {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const member = await api(
+        'getChatMember',
+        { chat_id: channel, user_id },
+        5500,
+      )
+      reportChannelAccess(member)
+      return
+    } catch (error) {
+      console.warn(
+        'YouChoose channel check: request failed (' +
+          (error.code || 'network') +
+          ', ' +
+          (error.reason || 'unknown') +
+          ')',
+      )
+      if (attempt || error.code === 403) return
+      await wait(Math.max(8, Number(error.delay) || 0) * 1000)
+    }
+  }
 }
 
 export async function startBot(tx) {
   const me = await configure('getMe', {})
   if (/^[A-Za-z0-9_]{5,32}$/.test(me?.username || ''))
     console.info('YouChoose is connected to Telegram bot @' + me.username)
-  api('getChatMember', { chat_id: channel, user_id: me.id }, 5500)
-    .then(reportChannelAccess)
-    .catch((error) =>
-      console.warn(
-        'YouChoose channel check: request failed (' +
-          (error.code || 'network') +
-          ')',
-      ),
-    )
+  void checkChannelSetup(me.id)
   while ((await configure('getWebhookInfo', {})).url) {
     console.warn('YouChoose Telegram setup: existing webhook, polling paused')
     await wait(60000)
