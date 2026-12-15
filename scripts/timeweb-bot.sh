@@ -32,4 +32,4 @@ config | "${engine[@]}" run --rm "${args[@]}" "$image" node worker.mjs check
 config | "${engine[@]}" create --name "$name" --restart=no --log-opt max-size=5m --log-opt max-file=3 \
   "${args[@]}" "$image" node worker.mjs start >/dev/null
 unset BOT_TOKEN DATABASE_URL ADMIN_IDS
-echo 'YouChoose подготовлен. Контейнер остановлен. Дождитесь отключения бота на Render.'
+echo 'You Found подготовлен. Контейнер остановлен. Дождитесь отключения бота на Render.'

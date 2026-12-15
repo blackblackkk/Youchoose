@@ -359,7 +359,10 @@ const assets = new Map(
     "avatar.js",
     "showcase.js",
     "style.css",
-    "youchoose.jpg",
+    "youfound.svg",
+    "youfound-icon.svg",
+    "youfound-avatar.jpg",
+    "youfound.jpg",
     "feed-heart.webp",
     "Manrope_400Regular.woff",
     "Manrope_700Bold.woff",
@@ -408,9 +411,11 @@ http
                   ? "font/woff"
                   : path.endsWith(".txt")
                     ? "text/plain"
-                    : path.endsWith(".webp")
-                      ? "image/webp"
-                      : "image/jpeg",
+                    : path.endsWith(".svg")
+                      ? "image/svg+xml"
+                      : path.endsWith(".webp")
+                        ? "image/webp"
+                        : "image/jpeg",
           );
           return res.end(assets.get(path));
         }
@@ -472,7 +477,7 @@ http
               channel: state,
               error:
                 state === "required"
-                  ? "Подпишитесь на канал YouChoose"
+                  ? "Подпишитесь на канал You Found"
                   : "Проверка подписки временно недоступна",
             }),
           );

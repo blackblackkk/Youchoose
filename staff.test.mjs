@@ -98,5 +98,5 @@ assert.deepEqual(view.admin, {})
 assert.equal(view.ads[0].author.name, undefined)
 assert.equal(s.orders.length, 0)
 console.log(
-  'YouChoose: staff access, age gates, banned/demoted users, no invented video or payment state OK',
+  'You Found: staff access, age gates, banned/demoted users, no invented video or payment state OK',
 )

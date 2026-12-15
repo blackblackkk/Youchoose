@@ -39,7 +39,7 @@ if (process.argv.includes('--apply')) {
           created: row.submitted,
           status: 'rejected',
           reason:
-            'Заполните страну и пройдите видеопроверку для новой версии YouChoose.',
+            'Заполните страну и пройдите видеопроверку для новой версии You Found.',
         })
         if (row.paid && days) u.base = Date.now() + days * day
       }

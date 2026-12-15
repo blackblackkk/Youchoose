@@ -13,6 +13,8 @@ import {
   interests,
   questions,
   botName,
+  channel,
+  channelUrl,
   searchAds,
   miniInitData,
   person,
@@ -110,7 +112,7 @@ const tr = (ru, en = labelsEN.get(ru)) => (language === 'en' ? (en ?? ru) : ru)
 let signedOutView
 function applyLanguage() {
   document.documentElement.lang = language
-  document.title = tr('YouChoose · Объявления', 'YouChoose · Listings')
+  document.title = tr('You Found · Объявления', 'You Found · Listings')
 }
 applyLanguage()
 function languagePicker() {
@@ -326,11 +328,10 @@ const sexes = {
   }
 const feedHeart =
   '<img class="heart feed-heart" src="/feed-heart.webp" width="432" height="432" alt="" aria-hidden="true" decoding="async">'
-const logo = '<img class="logo" src="/youchoose.jpg" alt="YouChoose">'
+const logo = '<img class="logo" src="/youfound.svg" alt="You Found">'
 function welcome(message, action, extra = '') {
   return `<div class="welcome"><div class="intro">
-    <div class="welcome-logo" aria-hidden="true">${logo}</div>
-    <h1>YouChoose</h1><p>${message}</p></div>
+    <h1 class="welcome-logo">${logo}</h1><p>${message}</p></div>
     <div class="actions">${action}${extra}</div></div>`
 }
 function firstScreen(signedIn) {
@@ -408,13 +409,13 @@ function privacy() {
       tr('Условия конфиденциальности', 'Privacy terms') +
       '</summary><p>' +
       tr(
-        'YouChoose связывает фото и видео с вашим Telegram ID для ручной проверки. Фото станет аватаром и будет видно другим участникам после завершения регистрации.',
-        'YouChoose links your photo and video to your Telegram ID for manual review. Your photo becomes your avatar and is visible to members after registration.',
+        'You Found связывает фото и видео с вашим Telegram ID для ручной проверки. Фото станет аватаром и будет видно другим участникам после завершения регистрации.',
+        'You Found links your photo and video to your Telegram ID for manual review. Your photo becomes your avatar and is visible to members after registration.',
       ) +
       '</p><p>' +
       tr(
-        'Кружок доступен только команде проверки. После решения запись удаляется из базы YouChoose. Сообщения в Telegram можно удалить отдельно в чате с ботом.',
-        'Only the review team can see the video. It is deleted from the YouChoose database after a decision. You can delete Telegram messages separately in the bot chat.',
+        'Кружок доступен только команде проверки. После решения запись удаляется из базы You Found. Сообщения в Telegram можно удалить отдельно в чате с ботом.',
+        'Only the review team can see the video. It is deleted from the You Found database after a decision. You can delete Telegram messages separately in the bot chat.',
       ) +
       '</p></details>' +
       form(
@@ -908,14 +909,20 @@ function channelScreen(state) {
     M.innerHTML = welcome(
       state === 'required'
         ? tr(
-            'Подпишитесь на <strong>@YouChooseone</strong><br>и вернитесь сюда для проверки.',
-            'Join <strong>@YouChooseone</strong><br>then come back to confirm.',
+            'Подпишитесь на <strong>' +
+              channel +
+              '</strong><br>и вернитесь сюда для проверки.',
+            'Join <strong>' +
+              channel +
+              '</strong><br>then come back to confirm.',
           )
         : tr(
             'Сейчас не удалось проверить подписку. Попробуйте ещё раз чуть позже.',
             'We could not check your membership. Please try again shortly.',
           ),
-      '<a href="https://t.me/YouChooseone" target="_blank" rel="noopener" id="channelLink">' +
+      '<a href="' +
+        channelUrl +
+        '" target="_blank" rel="noopener" id="channelLink">' +
         ic('plane') +
         tr('Подписаться на канал', 'Join channel') +
         '</a>' +
@@ -2132,8 +2139,8 @@ function managerCard(u) {
             '?text=' +
             encodeURIComponent(
               tr(
-                'Здравствуйте! Хочу оформить подписку YouChoose. Мой Telegram ID — ',
-                'Hello! I’d like to subscribe to YouChoose. My Telegram ID is ',
+                'Здравствуйте! Хочу оформить подписку You Found. Мой Telegram ID — ',
+                'Hello! I’d like to subscribe to You Found. My Telegram ID is ',
               ) + u.uid,
             ),
           tr('Написать ', 'Message ') + '@' + e(V.manager),
@@ -2402,7 +2409,7 @@ function partnersPage() {
       : telegramLink(
           'https://t.me/share/url?url=' +
             encodeURIComponent(link) +
-            '&text=YouChoose%20%C2%B7%2018%2B',
+            '&text=You%20Found%20%C2%B7%2018%2B',
           tr('Поделиться', 'Share'),
         ) +
         b(tr('Скопировать ссылку', 'Copy link'), 'copyInvite', '', 'outline')) +
@@ -3489,7 +3496,7 @@ async function click(k, id, el) {
     return modal(tr('Настройки', 'Settings'), settings(u))
   if (k === 'menu')
     return modal(
-      'YouChoose',
+      'You Found',
       (showcase
         ? '<small>' +
           tr(
@@ -3562,7 +3569,7 @@ async function click(k, id, el) {
   }
   if (demo && V.entryStep === 'media' && k === 'demoVerify') {
     U.photo = crypto.randomUUID()
-    photos.set(U.photo, '/youchoose.jpg')
+    photos.set(U.photo, '/youfound.jpg')
     run(S, U, { op: 'profile', consent: true, task: 'Demo' })
     const reviewer = Object.assign(person(S, '9999'), { role: 'mod' })
     run(S, reviewer, {
@@ -4049,7 +4056,7 @@ async function click(k, id, el) {
         { type: 'text/csv' },
       ),
     )
-    link.download = 'YouChoose.csv'
+    link.download = 'You Found.csv'
     link.click()
     setTimeout(() => URL.revokeObjectURL(link.href), 2000)
     return
@@ -4384,8 +4391,8 @@ sync()
         M.innerHTML =
           empty(
             tr(
-              'Не удалось загрузить YouChoose. Проверьте подключение.',
-              'Could not load YouChoose. Check your connection.',
+              'Не удалось загрузить You Found. Проверьте подключение.',
+              'Could not load You Found. Check your connection.',
             ),
           ) + tr('<a href="">Повторить</a>', '<a href="">Try again</a>')
       else toast(err.message)
