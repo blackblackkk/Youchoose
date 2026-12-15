@@ -48,6 +48,9 @@ try {
 const labelsEN = new Map(
   Object.entries({
     Объявления: 'Listings',
+    'Серьёзные отношения': 'Serious relationships',
+    Путешествия: 'Travel',
+    Другое: 'Other',
     Партнёры: 'Partners',
     Рассылки: 'Broadcasts',
     Обзор: 'Overview',
@@ -173,6 +176,17 @@ const e = (x) =>
     }),
   money = (n) => Number(n).toLocaleString(language === 'en' ? 'en-GB' : 'ru-RU')
 const icons = {
+  home: 'M3 10 11 3a1.5 1.5 0 0 1 2 0l8 7v9a2 2 0 0 1-2 2h-4v-6a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v6H5a2 2 0 0 1-2-2Z',
+  document:
+    'M5 5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2ZM9 8h6M9 12h6M9 16h3',
+  heart: 'M12 21 3.8 12.6C-1 7.4 5 0.6 10 5.2L12 7l2-1.8c5-4.6 11 2.2 6.2 7.4Z',
+  bell: 'M9 5a3 3 0 0 1 6 0M3 18c4-5 0-14 9-14s5 9 9 14ZM10 21q2 2 4 0',
+  create: 'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M7 12h10M12 7v10',
+  crown: 'M2 6l5.5 5L12 3l4.5 8L22 6l-2 13H4Z',
+  next: 'm9 5 7 7-7 7',
+  sort: 'M7 20V4L3 8M7 4l4 4m6-4v16l-4-4m4 4 4-4',
+  female: 'M18 9a6 6 0 1 1-12 0 6 6 0 1 1 12 0M12 15v7m-3.5-3.5h7',
+  male: 'M16 14a6 6 0 1 1-12 0 6 6 0 1 1 12 0M14 10l7-7h-6m6 0v6',
   feed: 'M4 3h6v10H3V4q0-1 1-1ZM14 3h6q1 0 1 1v4h-7ZM3 17h7v4H4q-1 0-1-1ZM14 12h7v8q0 1-1 1h-6Z',
   globe:
     'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M2 12h20M12 2c-6 6-6 14 0 20 6-6 6-14 0-20',
@@ -326,8 +340,6 @@ const sexes = {
       return tr('Возврат', 'Refunded')
     },
   }
-const feedHeart =
-  '<img class="heart feed-heart" src="/feed-heart.webp" width="432" height="432" alt="" aria-hidden="true" decoding="async">'
 const logo = '<img class="logo" src="/youfound.svg" alt="You Found">'
 function welcome(message, action, extra = '') {
   return `<div class="welcome"><div class="intro">
@@ -735,6 +747,8 @@ function avatar(p) {
 }
 const params = new URLSearchParams(location.search)
 const showcase = demo && location.pathname === '/demo'
+if (showcase && params.has('phone'))
+  document.documentElement.dataset.preview = 'phone'
 let S,
   U,
   V,
@@ -1306,6 +1320,356 @@ async function loadStaffPreview(sex) {
   }
 }
 
+const star = '<span class="star" aria-hidden="true">★</span>'
+const scoreText = (p) =>
+  p.rating
+    ? star +
+      ' ' +
+      p.rating.score.toFixed(1) +
+      ' · ' +
+      p.rating.count +
+      ' ' +
+      tr(
+        { one: 'оценка', few: 'оценки' }[
+          new Intl.PluralRules('ru').select(p.rating.count)
+        ] || 'оценок',
+        'ratings',
+      )
+    : tr('Пока нет рейтинга', 'No rating yet')
+const crown =
+  '<svg aria-hidden="true" viewBox="0 0 56 48"><defs><linearGradient id="yg" x1="0" x2=".4" y1="0" y2="1"><stop stop-color="#fff5a9"/><stop offset=".56" stop-color="#ffdc60"/><stop offset="1" stop-color="#efa520"/></linearGradient></defs><path d="M2 12Q2 10 4 11L17 21L27 3Q28 1 29 3L39 21L52 11Q54 10 54 12L49 42Q49 44 47 44H9Q7 44 7 42Z" fill="url(#yg)"/><path d="M2 11L17 21L28 2L39 21L54 11L36 39L21 42Z" fill="#fff9ba" opacity=".19"/></svg>'
+function managerBanner() {
+  return b(
+    '<span class="sponsor">' +
+      tr('Реклама', 'Ad') +
+      '</span>' +
+      crown +
+      '<span class="pitch"><strong>' +
+      tr('Персональный менеджер', 'Personal matchmaker') +
+      '</strong><span>' +
+      tr('Индивидуальный подбор партнёра', 'A personal search for a partner') +
+      '</span><span class="more">' +
+      tr('от $2 000 · Условия', 'from $2,000 · Details') +
+      '</span></span>' +
+      ic('next'),
+    'conciergeTerms',
+    '',
+    'match-banner',
+  )
+}
+function managerTerms() {
+  const draft = tr(
+    'Здравствуйте! Хочу купить услугу «Персональный менеджер» в You Found. Пришлите, пожалуйста, стоимость, сроки и условия подбора.',
+    'Hello! I’d like to buy the personal matchmaking service on You Found. Please send me the price, timeline and terms.',
+  )
+  const action = telegramLink(
+    'https://t.me/' + V.conciergeContact + '?text=' + encodeURIComponent(draft),
+    tr('Купить', 'Buy'),
+  )
+  modal(
+    tr('Персональный менеджер', 'Personal matchmaker'),
+    '<div class="service-terms"><h3>' +
+      tr('Как проходит подбор', 'How it works') +
+      '</h3><p>' +
+      tr(
+        'Вы рассказываете менеджеру о себе, городе и пожеланиях к знакомству. Менеджер уточняет критерии, подбирает анкеты и обсуждает с вами подходящие варианты.',
+        'Tell your manager about yourself, your city and who you would like to meet. They refine your preferences and discuss potential matches with you.',
+      ) +
+      '</p><h3>' +
+      tr('Знакомство', 'Introductions') +
+      '</h3><p>' +
+      tr(
+        'Менеджер поможет начать общение при взаимном интересе. Решение о встрече остаётся за вами. Подбор не гарантирует встречу или отношения.',
+        'The manager helps you connect when interest is mutual. Meeting is up to you. No meeting or relationship is guaranteed.',
+      ) +
+      '</p><h3>' +
+      tr('Стоимость и сроки', 'Price and timing') +
+      '</h3><p>' +
+      tr(
+        'От $2 000 за подбор. Услуга оплачивается отдельно от подписки. Поддержка уточнит итоговую стоимость и сроки. До оплаты согласуйте количество предложений и условия возврата.',
+        'From $2,000, separate from your subscription. Support will confirm the final price and timing. Agree on the number of suggestions and refund terms before paying.',
+      ) +
+      '</p></div>' +
+      action +
+      '<small>' +
+      tr(
+        'Откроется чат с поддержкой в Telegram. Отправьте готовое сообщение, чтобы уточнить условия. Деньги не списываются.',
+        'Send the draft to support in Telegram for details. You will not be charged.',
+      ) +
+      '</small>',
+  )
+}
+function subscriptionPage() {
+  const u = V.me
+  const line = (name, value) =>
+    '<div class="bar"><span>' +
+    name +
+    '</span><strong>' +
+    value +
+    '</strong></div>'
+  const plan = (until) =>
+    until > Date.now()
+      ? tr('До ', 'Until ') + date(until)
+      : until
+        ? tr('Истекла ', 'Expired ') + date(until)
+        : tr('Не подключена', 'Inactive')
+  const slots = V.partners.filter((p) => p.onSubscription)
+  return (
+    '<div class="narrow stack">' +
+    backHome() +
+    '<h1>' +
+    tr('Подписка', 'Subscription') +
+    '</h1>' +
+    panel(
+      line(
+        tr('Основной доступ', 'Basic access'),
+        V.staffAccess
+          ? tr('Служебный', 'Staff')
+          : u.sex === 'w'
+            ? tr('Бесплатно', 'Free')
+            : plan(u.base),
+      ) +
+        line('Premium', plan(u.premium)) +
+        b(tr('Управление в профиле', 'Manage in profile'), 'go', 'me'),
+    ) +
+    (u.sex === 'm' && !V.staffAccess ? managerCard(u) : '') +
+    managerBanner() +
+    slots.map(offer).join('') +
+    b(tr('Все партнёры', 'All partners'), 'go', 'partners', 'outline') +
+    '</div>'
+  )
+}
+function backHome() {
+  return b(ic('back') + tr('Главная', 'Home'), 'go', 'feed', 'back-home')
+}
+function dashboard() {
+  const u = V.me,
+    n = V.threads.reduce((a, t) => a + unread(t), 0)
+  const verified = u.profileVerified
+  const until =
+    u.premium > Date.now()
+      ? u.premium
+      : u.sex === 'm' && !V.staffAccess
+        ? u.base
+        : 0
+  const plan =
+    u.premium > Date.now()
+      ? 'Premium'
+      : V.staffAccess
+        ? tr('Команда', 'Staff access')
+        : u.sex === 'w'
+          ? tr('Бесплатный доступ', 'Free access')
+          : tr('Подписка активна', 'Subscribed')
+  const accountText = u.rating
+    ? scoreText(u)
+    : verified
+      ? tr('Проверка пройдена', 'Verified')
+      : e(u.name || tr('Профиль', 'Profile')) + (u.age ? ', ' + e(u.age) : '')
+  return (
+    '<aside class="hub"><h1>' +
+    ic('home') +
+    tr('Главная', 'Home') +
+    '</h1><div class="identity">' +
+    b(
+      avatar(u) +
+        '<span><strong>' +
+        tr('Мой аккаунт', 'My account') +
+        (verified ? ' <i class="verified">' + ic('check') + '</i>' : '') +
+        '</strong><small>' +
+        accountText +
+        '</small></span>',
+      'go',
+      'me',
+      'identity-user',
+    ) +
+    b(
+      '<span><strong>' +
+        ic('crown') +
+        plan +
+        '</strong><small>' +
+        (until
+          ? tr('До ', 'Until ') + date(until)
+          : tr('Условия подписки', 'Subscription')) +
+        '</small></span>' +
+        ic('next'),
+      'go',
+      'membership',
+      'identity-plan',
+    ) +
+    '</div><div class="shortcuts">' +
+    b(
+      ic('chat') +
+        '<span><strong>' +
+        tr('Сообщения', 'Messages') +
+        '</strong><small>' +
+        (n ? tr('Непрочитанные', 'Unread') : tr('Все чаты', 'All chats')) +
+        '</small></span>' +
+        (n ? '<i>' + n + '</i>' : '') +
+        ic('next'),
+      'go',
+      'chats',
+      'inbox-tile',
+    ) +
+    b(
+      ic('document') +
+        '<span><strong>' +
+        tr('Мои объявления', 'My listings') +
+        '</strong><small>' +
+        tr('Активные · ', 'Active · ') +
+        V.activeListings +
+        '</small></span>' +
+        ic('next'),
+      'go',
+      'mine',
+      'listings-tile',
+    ) +
+    '</div>' +
+    managerBanner() +
+    '</aside>'
+  )
+}
+function bookmark(a, wide = false) {
+  const on = V.me.saved.includes(a.id)
+  const label = on
+    ? tr('Убрать из избранного', 'Remove from favorites')
+    : tr('В избранное', 'Add to favorites')
+  return (
+    '<button type="button" class="bookmark ' +
+    (wide ? 'wide' : '') +
+    '" data-act="bookmark" data-id="' +
+    e(a.id) +
+    '" aria-label="' +
+    label +
+    '" aria-pressed="' +
+    on +
+    '">' +
+    ic('heart') +
+    (wide ? label : '') +
+    '</button>'
+  )
+}
+function listingCard(a, mock = false) {
+  const premium = a.author.subscribedPremium
+  return (
+    '<article class="listing-row' +
+    (premium ? ' featured' : '') +
+    '">' +
+    b(
+      '<span class="sex-symbol">' +
+        ic(a.author.sex === 'w' ? 'female' : 'male') +
+        '</span><span class="ad-text"><strong>' +
+        e(a.title) +
+        '</strong><span>' +
+        e(a.body) +
+        '</span></span>' +
+        '<span class="ad-meta"><span>' +
+        ic('pin') +
+        locationText(a) +
+        '</span><span>' +
+        ic('clock') +
+        ago(a.bump) +
+        '</span>' +
+        (premium
+          ? '<span class="premium-mini">' + ic('sparkle') + 'Premium</span>'
+          : '') +
+        '</span>',
+      mock ? 'staffDemoListing' : 'ad',
+      a.id,
+      'row-open',
+    ) +
+    (mock ? '' : bookmark(a)) +
+    '</article>'
+  )
+}
+function favoritesPage() {
+  const index = new Map(V.ads.map((a) => [a.id, a]))
+  return (
+    '<div class="narrow stack">' +
+    backHome() +
+    '<h1>' +
+    tr('Избранное', 'Favorites') +
+    '</h1><div class="listing-list">' +
+    (V.me.saved.map((key) => listingCard(index.get(key))).join('') ||
+      empty(
+        tr(
+          'Нажмите на сердце в объявлении, чтобы сохранить его здесь.',
+          'Tap the heart on a listing to save it here.',
+        ),
+        'heart',
+      ) + b(tr('К объявлениям', 'Browse listings'), 'go', 'feed', 'dark')) +
+    '</div></div>'
+  )
+}
+function alertsPanel() {
+  const chats = V.threads
+    .filter((t) => unread(t))
+    .map((t) =>
+      b(
+        e(t.peer.name) + ' · ' + unread(t) + ic('next'),
+        'chat',
+        t.id,
+        'alert-item',
+      ),
+    )
+  const reviews = mine()
+    .filter((a) => a.status === 'rejected' || a.status === 'pending')
+    .map((a) =>
+      b(
+        e(a.title) + ' · ' + statuses[a.status] + ic('next'),
+        'go',
+        'mine',
+        'alert-item',
+      ),
+    )
+  modal(
+    tr('Уведомления', 'Notifications'),
+    ([...chats, ...reviews].join('') ||
+      empty(tr('Новых уведомлений нет', 'All caught up'), 'bell')) +
+      b(tr('Настройки уведомлений', 'Notification settings'), 'settingsMenu'),
+  )
+}
+const sorts = () => ({
+  '': tr('По активности объявлений', 'Recently bumped'),
+  new: tr('Сначала новые', 'Newest first'),
+  online: tr('Сначала онлайн', 'Online first'),
+})
+function searchTools() {
+  const { country, city, sort, ...rest } = filter
+  const place = [city, country].filter(Boolean).join(', ')
+  const count = Object.values(rest).filter(Boolean).length + Number(!!goal)
+  return (
+    '<div class="board-filters">' +
+    b(
+      ic('pin') +
+        '<span>' +
+        e(place || tr('Весь мир', 'Worldwide')) +
+        '</span>' +
+        ic('chevron'),
+      'geo',
+      '',
+      'geo-btn',
+    ) +
+    b(
+      ic('filter') + tr('Фильтры', 'Filters') + (count ? ' · ' + count : ''),
+      'filters',
+    ) +
+    b(
+      ic('sort') + '<span class="sr">' + tr('Сортировка', 'Sort') + '</span>',
+      'sort',
+      '',
+      sort ? 'sort-active' : '',
+    ) +
+    '</div>' +
+    (place || count || sort
+      ? '<div class="active-criteria">' +
+        (goal ? '<span>' + tr(goal) + '</span>' : '') +
+        (sort ? '<span>' + sorts()[sort] + '</span>' : '') +
+        b(tr('Сбросить', 'Reset') + ic('x'), 'reset') +
+        '</div>'
+      : '')
+  )
+}
+
 function feed() {
   const staffHere = V.staffAccess && !demo && page === 'feed'
   const hasLive = V.ads.some((ad) => ad.owner !== V.me.id)
@@ -1343,29 +1707,23 @@ function feed() {
     goal,
     filter,
   )
-  const count = Object.values(filter).filter(Boolean).length
   return (
-    '<div class="mast"><div><div class="eyebrow">' +
-    ic('globe') +
-    e(
-      [filter.city, filter.country].filter(Boolean).join(', ') ||
-        tr('Весь мир', 'Worldwide'),
-    ) +
-    '</div><h1>' +
-    tr('Объявления', 'Listings') +
-    '</h1></div>' +
-    feedHeart +
-    '</div>' +
+    '<div class="board">' +
+    dashboard() +
+    '<section class="market"><h2>' +
+    tr('Биржа объявлений', 'Listings') +
+    '</h2>' +
+    searchTools() +
     (showcase
-      ? '<div class="demo-strip"><span><strong>' +
-        tr('Демо', 'Demo') +
-        '</strong> · ' +
-        tr(
-          'Все объявления и профили вымышлены',
-          'All listings and profiles are fictional',
-        ) +
+      ? '<div class="demo-strip"><span>' +
+        tr('Демо · вымышленные анкеты', 'Demo · fictional profiles') +
         '</span><a href="' +
-        (params.has('woman') ? '/demo' : '/demo?woman') +
+        ('/demo' +
+          (params.has('phone')
+            ? '?phone' + (params.has('woman') ? '' : '&woman')
+            : params.has('woman')
+              ? ''
+              : '?woman')) +
         '">' +
         (params.has('woman')
           ? tr('Вид для мужчин', 'Men’s view')
@@ -1374,33 +1732,8 @@ function feed() {
       : staffHere
         ? staffDemoBanner(demoOverlay, 'toggleFeedDemo')
         : '') +
-    '<div class="tools"><div class="tabs">' +
-    ['', ...formats]
-      .map((g) =>
-        b(
-          g
-            ? tr(g, g === formats[0] ? 'One-time' : 'Ongoing')
-            : tr('Все', 'All'),
-          'goal',
-          g,
-          g === goal ? 'selected' : '',
-        ),
-      )
-      .join('') +
-    '</div></div><div class="search-bar">' +
-    b(
-      ic('filter') +
-        e(filter.q || tr('Поиск и фильтры', 'Search and filters')) +
-        (count ? ' · ' + count : ''),
-      'filters',
-      '',
-      'outline',
-    ) +
-    (count || goal
-      ? b(tr('Сбросить', 'Reset'), 'reset', '', 'plain')
-      : '<small>' + tr('Найдено · ', 'Results · ') + list.length + '</small>') +
-    '</div><div class="grid">' +
-    (list.map((ad) => card(ad, demoOverlay ? 'demo' : false)).join('') ||
+    '<div class="listing-list">' +
+    (list.map((a) => listingCard(a, demoOverlay)).join('') ||
       (goal || Object.values(filter).some(Boolean)
         ? empty(
             tr(
@@ -1417,7 +1750,7 @@ function feed() {
             'feed',
           ) +
           b(tr('Создать объявление', 'Create listing'), 'post', '', 'dark'))) +
-    '</div>'
+    '</div></section></div>'
   )
 }
 function render() {
@@ -1431,32 +1764,28 @@ function render() {
     !u.name &&
     !u.draft &&
     u.status === 'new'
-  document.body.className = entry
-    ? 'entry'
-    : V.access && page === 'feed'
-      ? 'listing'
-      : ''
+  const memberView =
+    V.access && !['admin', 'staffPreview', 'subscribe'].includes(page)
+  document.body.className = entry ? 'entry' : memberView ? 'member' : ''
   H.innerHTML =
     '<div>' +
     b(logo, 'go', 'feed', 'brand') +
     (V.access
       ? '<nav>' +
         [
-          ['feed', tr('Лента', 'Feed')],
-          ['partners', tr('Партнёры', 'Partners')],
-          ['add', tr('Создать', 'Create')],
-          ['chat', tr('Чаты', 'Chats') + (n ? ' · ' + n : '')],
-          ['me', tr('Профиль', 'Profile')],
+          ['home', 'feed', tr('Главная', 'Home')],
+          ['create', 'post', tr('Создать', 'Create')],
+          ['heart', 'favorites', tr('Избранное', 'Favorites')],
+          ['me', 'me', tr('Профиль', 'Profile')],
         ]
-          .map(([k, l], i) => {
-            const dest = ['feed', 'partners', 'post', 'chats', 'me'][i]
-            return b(
-              ic(k) + '<span>' + l + '</span>',
-              i === 2 ? 'post' : 'go',
+          .map(([icon, dest, label]) =>
+            b(
+              ic(icon) + '<span>' + label + '</span>',
+              dest === 'post' ? 'post' : 'go',
               dest,
-              i === 2 ? 'plus' : page === dest ? 'on' : '',
-            )
-          })
+              page === dest ? 'on' : '',
+            ),
+          )
           .join('') +
         '</nav>'
       : '') +
@@ -1475,22 +1804,33 @@ function render() {
         )
       : '') +
     languagePicker() +
-    (entry && (!demo || showcase)
-      ? '<span class="age">18+</span>'
-      : b(
-          (entry ? '<span class="age">18+</span>' : avatar(u)) +
-            '<span>' +
-            (entry
-              ? ''
-              : demo
-                ? tr('Демо', 'Demo')
-                : e(u.name || tr('Профиль', 'Profile'))) +
-            '</span>' +
-            ic('chevron'),
-          'menu',
+    (memberView
+      ? b(
+          ic('bell') +
+            '<span class="sr">' +
+            tr('Уведомления', 'Notifications') +
+            '</span>',
+          'alerts',
           '',
-          'account',
-        )) +
+          'bell' +
+            (n || mine().some((a) => a.status === 'rejected') ? ' badge' : ''),
+        )
+      : entry && (!demo || showcase)
+        ? '<span class="age">18+</span>'
+        : b(
+            (entry ? '<span class="age">18+</span>' : avatar(u)) +
+              '<span>' +
+              (entry
+                ? ''
+                : demo
+                  ? tr('Демо', 'Demo')
+                  : e(u.name || tr('Профиль', 'Profile'))) +
+              '</span>' +
+              ic('chevron'),
+            'menu',
+            '',
+            'account',
+          )) +
     '</div></div>'
   if (V.entryStep && (page !== 'admin' || u.role === 'user')) {
     M.innerHTML = entryProgress(u)
@@ -1509,12 +1849,17 @@ function render() {
   } else if (page === 'staffPreview' && V.staffAccess)
     M.innerHTML = staffPreview()
   else if (page === 'me' || !V.access) M.innerHTML = profile()
+  else if (page === 'membership') M.innerHTML = subscriptionPage()
+  else if (page === 'favorites') M.innerHTML = favoritesPage()
+  else if (page === 'mine')
+    M.innerHTML =
+      '<div class="narrow stack">' + backHome() + myListings() + '</div>'
   else if (page === 'partners') M.innerHTML = partnersPage()
   else if (page === 'chats')
     M.innerHTML =
       tr(
-        '<div class="narrow stack"><h1>Чаты</h1>',
-        '<div class="narrow stack"><h1>Chats</h1>',
+        '<div class="narrow stack"><h1>Сообщения</h1>',
+        '<div class="narrow stack"><h1>Messages</h1>',
       ) +
       (V.threads
         .map((t) =>
@@ -1566,9 +1911,76 @@ const profileAvatarButton = () =>
     '',
     'profile-avatar-edit',
   )
+function myListings() {
+  const L = V.limits
+  return panel(
+    tr(
+      '<h2>Мои объявления</h2><div class="quotas">',
+      '<h2>My listings</h2><div class="quotas">',
+    ) +
+      [
+        [
+          tr('Отклики за сутки', 'Replies per day'),
+          V.used + ' / ' + (L[0] || '∞'),
+        ],
+        [
+          tr('Активные объявления', 'Active listings'),
+          tr('До ', 'Up to ') + L[1],
+        ],
+        [
+          tr('Публикации за 30 дней', 'Listings in 30 days'),
+          tr('До ', 'Up to ') + L[2],
+        ],
+      ]
+        .map(
+          ([label, n]) =>
+            '<div class="bar"><span>' +
+            label +
+            '</span><strong>' +
+            n +
+            '</strong></div>',
+        )
+        .join('') +
+      '</div>' +
+      b(
+        ic('add') + tr('Создать объявление', 'Create listing'),
+        'post',
+        '',
+        'dark',
+      ) +
+      mine()
+        .map(
+          (a) =>
+            '<div class="stack line"><h3>' +
+            e(a.title) +
+            '</h3><small>' +
+            statuses[a.status] +
+            (a.hidden ? tr(' · Скрыто', ' · Hidden') : '') +
+            tr(' · До ', ' · Up to ') +
+            date(a.until) +
+            tr(' · Просмотры ', ' · Views ') +
+            a.views +
+            tr(' · Отклики ', ' · Replies ') +
+            a.replies +
+            '</small>' +
+            e(a.reason) +
+            wrap(
+              b(tr('Изменить', 'Edit'), 'post', a.id) +
+                b(
+                  a.hidden ? tr('Показать', 'Show') : tr('Скрыть', 'Hide'),
+                  'hide',
+                  a.id,
+                ) +
+                b(tr('Поднять', 'Bump'), 'bump', a.id) +
+                b(tr('В архив', 'Archive'), 'archive', a.id),
+            ) +
+            '</div>',
+        )
+        .join(''),
+  )
+}
 function profile() {
-  const u = V.me,
-    L = V.limits
+  const u = V.me
   const staffIntro = panel(
     (V.staffProfileReady
       ? author(u) + profileAvatarButton() + '<p>' + e(u.bio) + '</p>'
@@ -1658,74 +2070,21 @@ function profile() {
               ? b(tr('Панель управления', 'Admin panel'), 'go', 'admin')
               : ''),
         )) +
-    (u.sex === 'm' && V.access && !V.staffAccess ? managerCard(u) : '') +
     (V.access
       ? panel(
-          tr(
-            '<h2>Мои объявления</h2><div class="quotas">',
-            '<h2>My listings</h2><div class="quotas">',
+          b(
+            ic('document') + tr('Мои объявления', 'My listings'),
+            'go',
+            'mine',
           ) +
-            [
-              [
-                tr('Отклики за сутки', 'Replies per day'),
-                V.used + ' / ' + (L[0] || '∞'),
-              ],
-              [
-                tr('Активные объявления', 'Active listings'),
-                tr('До ', 'Up to ') + L[1],
-              ],
-              [
-                tr('Публикации за 30 дней', 'Listings in 30 days'),
-                tr('До ', 'Up to ') + L[2],
-              ],
-            ]
-              .map(
-                ([label, n]) =>
-                  '<div class="bar"><span>' +
-                  label +
-                  '</span><strong>' +
-                  n +
-                  '</strong></div>',
-              )
-              .join('') +
-            '</div>' +
+            b(ic('chat') + tr('Сообщения', 'Messages'), 'go', 'chats') +
             b(
-              ic('add') + tr('Создать объявление', 'Create listing'),
-              'post',
-              '',
-              'dark',
+              ic('crown') + tr('Подписка', 'Subscription'),
+              'go',
+              'membership',
             ) +
-            mine()
-              .map(
-                (a) =>
-                  '<div class="stack line"><h3>' +
-                  e(a.title) +
-                  '</h3><small>' +
-                  statuses[a.status] +
-                  (a.hidden ? tr(' · Скрыто', ' · Hidden') : '') +
-                  tr(' · До ', ' · Up to ') +
-                  date(a.until) +
-                  tr(' · Просмотры ', ' · Views ') +
-                  a.views +
-                  tr(' · Отклики ', ' · Replies ') +
-                  a.replies +
-                  '</small>' +
-                  e(a.reason) +
-                  wrap(
-                    b(tr('Изменить', 'Edit'), 'post', a.id) +
-                      b(
-                        a.hidden
-                          ? tr('Показать', 'Show')
-                          : tr('Скрыть', 'Hide'),
-                        'hide',
-                        a.id,
-                      ) +
-                      b(tr('Поднять', 'Bump'), 'bump', a.id) +
-                      b(tr('В архив', 'Archive'), 'archive', a.id),
-                  ) +
-                  '</div>',
-              )
-              .join(''),
+            b(ic('partners') + tr('Партнёры', 'Partners'), 'go', 'partners') +
+            b(tr('Меню', 'Menu'), 'menu'),
         )
       : '') +
     (u.status === 'pending'
@@ -1796,8 +2155,8 @@ function post(a = {}) {
         area('body', tr('Описание', 'Description'), a.body, 1200) +
         geo(a.id ? a : V.me) +
         tr(
-          '<fieldset><legend>Формат знакомства <small>Можно оба</small></legend>',
-          '<fieldset><legend>Type of connection <small>You can select both</small></legend>',
+          '<fieldset><legend>Формат знакомства <small>Можно несколько</small></legend>',
+          '<fieldset><legend>Type of connection <small>Select one or more</small></legend>',
         ) +
         formats
           .map((g) => tick('goals', tr(g), a.goals?.includes(g), g))
@@ -2384,6 +2743,22 @@ new MutationObserver(() => {
 function referralLink() {
   return 'https://t.me/' + botName + '?start=ref_' + V.me.refCode
 }
+function offer(p) {
+  return panel(
+    '<small>' +
+      tr('Реклама', 'Ad') +
+      '</small><h3>' +
+      e(p.title) +
+      '</h3><p>' +
+      e(p.body) +
+      '</p><a class="outline" rel="sponsored noopener noreferrer" target="_blank" href="' +
+      e(p.link) +
+      '">' +
+      tr('Подробнее', 'Learn more') +
+      ic('arrow') +
+      '</a>',
+  )
+}
 function partnersPage() {
   const link = referralLink()
   return (
@@ -2417,24 +2792,7 @@ function partnersPage() {
     '<h2>' +
     tr('Предложения партнёров', 'Partner offers') +
     '</h2>' +
-    (V.partners
-      .map((p) =>
-        panel(
-          '<small>' +
-            tr('Реклама', 'Ad') +
-            '</small><h3>' +
-            e(p.title) +
-            '</h3><p>' +
-            e(p.body) +
-            '</p><a class="outline" rel="sponsored noopener noreferrer" target="_blank" href="' +
-            e(p.link) +
-            '">' +
-            tr('Подробнее', 'Learn more') +
-            ic('arrow') +
-            '</a>',
-        ),
-      )
-      .join('') ||
+    (V.partners.map(offer).join('') ||
       panel(
         '<p>' +
           tr('Пока нет активных предложений.', 'No active offers yet.') +
@@ -2454,7 +2812,12 @@ function partnerForm(p = {}) {
       'required maxlength="60"',
     ) +
       area('body', tr('Предложение', 'Offer'), p.body, 300) +
-      inp('link', tr('Ссылка HTTPS', 'HTTPS URL'), p.link, 'url'),
+      inp('link', tr('Ссылка HTTPS', 'HTTPS URL'), p.link, 'url') +
+      tick(
+        'onSubscription',
+        tr('Показывать на экране подписки', 'Show on subscription page'),
+        p.onSubscription,
+      ),
     p.id ? tr('Сохранить', 'Save') : tr('Разместить', 'Publish'),
     p.id,
   )
@@ -2547,7 +2910,7 @@ function drawChat(t) {
     avatar(t.peer) + e(t.peer.name),
     '<small>' +
       e(t.title) +
-      '</small><div class="history">' +
+      '</small><div id="chat-rating"></div><div class="history">' +
       bubbles(t) +
       '</div><div id="composer"></div>' +
       wrap(
@@ -2563,6 +2926,18 @@ function updateChat(t, bottom = false) {
     close()
     return
   }
+  const ratingBox = $('#chat-rating')
+  ratingBox.innerHTML = t.messages.some((m) => m.from === t.to)
+    ? b(
+        star +
+          (t.myScore
+            ? tr(' Ваша оценка · ', ' Your rating · ') + t.myScore
+            : tr(' Оценить общение', ' Rate conversation')),
+        'rate',
+        t.id,
+        'rate-chat',
+      )
+    : ''
   const el = $('.history'),
     was = el.scrollHeight - el.scrollTop - el.clientHeight < 60
   el.innerHTML = bubbles(t)
@@ -2961,6 +3336,22 @@ function admin() {
   if (section === 'Тарифы') {
     const z = A.settings
     body =
+      panel(
+        form(
+          'conciergeContact',
+          inp(
+            'conciergeContact',
+            tr(
+              'Поддержка · Персональный менеджер',
+              'Support · Personal matchmaker',
+            ),
+            V.conciergeContact ? '@' + V.conciergeContact : '',
+            'text',
+            'required placeholder="@username"',
+          ),
+          tr('Сохранить контакт', 'Save contact'),
+        ),
+      ) +
       panel(
         form(
           'manager',
@@ -3601,8 +3992,78 @@ async function click(k, id, el) {
     }
     return
   }
-  if (k === 'goal') {
-    goal = id
+  if (k === 'conciergeTerms') return managerTerms()
+  if (k === 'alerts') return alertsPanel()
+  if (k === 'rate') {
+    const t = V.threads.find((t) => t.id === id)
+    return modal(
+      tr('Оцените общение', 'Rate the conversation'),
+      author(t.peer) +
+        '<p>' +
+        tr(
+          'Оцените вежливость и уважение к вашим границам. Рейтинг появится после оценок от трёх собеседников. Свою оценку можно изменить.',
+          'Rate courtesy and respect for your boundaries. Ratings appear after three different people have voted. You can update your vote.',
+        ) +
+        '</p>' +
+        form(
+          'rate',
+          sel(
+            'score',
+            tr('Ваша оценка', 'Your rating'),
+            {
+              '': tr('Выберите оценку', 'Choose a rating'),
+              1: '1 ★',
+              2: '2 ★',
+              3: '3 ★',
+              4: '4 ★',
+              5: '5 ★',
+            },
+            String(t.myScore || ''),
+          ),
+          tr('Сохранить', 'Save'),
+          id,
+        ) +
+        b(tr('Вернуться в чат', 'Back to chat'), 'chat', id),
+    )
+  }
+  if (k === 'bookmark') {
+    const wide = el.classList.contains('wide')
+    await sync({
+      op: k,
+      id,
+      enabled: el.getAttribute('aria-pressed') !== 'true',
+    })
+    if (wide && el.isConnected) el.outerHTML = bookmark(a, true)
+    return
+  }
+  if (k === 'geo')
+    return modal(
+      tr('Где искать', 'Location'),
+      form('geo', geo(filter, true), tr('Применить', 'Apply')) +
+        b(ic('globe') + tr('Весь мир', 'Worldwide'), 'world'),
+    )
+  if (k === 'world') {
+    delete filter.country
+    delete filter.city
+    close()
+    return render()
+  }
+  if (k === 'sort')
+    return modal(
+      tr('Сортировка', 'Sort'),
+      Object.entries(sorts())
+        .map(([key, title]) =>
+          b(
+            title + ((filter.sort || '') === key ? ic('check') : ''),
+            'sortBy',
+            key,
+          ),
+        )
+        .join(''),
+    )
+  if (k === 'sortBy') {
+    filter.sort = id
+    close()
     return render()
   }
   if (k === 'reset') {
@@ -3624,15 +4085,27 @@ async function click(k, id, el) {
           'maxlength="100"',
         ) +
           geo(filter, true) +
+          sel(
+            'format',
+            tr('Формат знакомства', 'Type of connection'),
+            options(formats),
+            goal,
+          ) +
           pair(
             inp(
               'min',
               tr('Возраст от', 'Minimum age'),
               filter.min,
               'number',
-              'min="18"',
+              'min="18" max="110" placeholder="18"',
             ),
-            inp('max', tr('До', 'Up to'), filter.max, 'number', 'min="18"'),
+            inp(
+              'max',
+              tr('До', 'Up to'),
+              filter.max,
+              'number',
+              'min="18" max="110" placeholder="110"',
+            ),
           ) +
           sel(
             'interest',
@@ -3645,16 +4118,6 @@ async function click(k, id, el) {
             tr('Первое свидание', 'First date'),
             options(questions.meeting),
             filter.meeting || '',
-          ) +
-          sel(
-            'sort',
-            tr('Порядок', 'Sort'),
-            {
-              '': tr('По активности объявлений', 'Recently bumped'),
-              new: tr('Сначала новые', 'Newest first'),
-              online: tr('Сначала онлайн', 'Online first'),
-            },
-            filter.sort || '',
           ) +
           tick('photo', tr('Только с фото', 'With photo only'), filter.photo) +
           sel(
@@ -3679,6 +4142,10 @@ async function click(k, id, el) {
     return modal(
       k === 'ad' ? e(a.title) : tr('Профиль', 'Profile'),
       author(a.author) +
+        '<small>' +
+        tr('Рейтинг общения · ', 'Conversation rating · ') +
+        scoreText(a.author) +
+        '</small>' +
         (k === 'ad'
           ? '<p>' +
             e(a.body) +
@@ -3699,6 +4166,7 @@ async function click(k, id, el) {
             date(a.author.created) +
             '</small>') +
         respond(a) +
+        bookmark(a, true) +
         wrap(
           b(tr('Пожаловаться', 'Report'), 'report', id) +
             b(tr('Заблокировать', 'Block'), 'block', id, 'danger'),
@@ -4091,8 +4559,26 @@ async function submit(f) {
     op = f.dataset.op,
     id = f.dataset.id,
     x = { ...Object.fromEntries(data), op, id }
+  if (op === 'rate') {
+    check(x.score, tr('Выберите оценку', 'Choose a rating'))
+    await sync(x)
+    return drawChat(V.threads.find((t) => t.id === id))
+  }
+  if (op === 'geo') {
+    Object.assign(filter, { country: x.country.trim(), city: x.city.trim() })
+    close()
+    return render()
+  }
   if (op === 'filters') {
-    check(!x.max || +x.min <= +x.max)
+    check(
+      !x.max || +x.min <= +x.max,
+      tr('Проверьте диапазон возраста', 'Check the age range'),
+    )
+    goal = x.format
+    delete x.format
+    x.sort = filter.sort
+    x.city = x.city.trim()
+    x.country = x.country.trim()
     x.q = x.q.trim()
     filter = x
     delete filter.op
@@ -4250,6 +4736,7 @@ async function submit(f) {
     close()
     return
   }
+  if (op === 'partner') x.onSubscription = data.has('onSubscription')
   if (op === 'post') x.goals = data.getAll('goals')
   if (op === 'settings' || op === 'limits')
     for (const k of op === 'settings' ? ['m', 'w', 'plus'] : ['l'])
@@ -4285,7 +4772,7 @@ async function submit(f) {
     return
   }
   if (op === 'post') {
-    page = 'me'
+    page = 'mine'
     render()
   }
   toast(

@@ -1,0 +1,97 @@
+import assert from 'node:assert/strict'
+import { makeShowcase } from './dist/showcase.js'
+import { run, snapshot, searchAds, person, day } from './dist/core.js'
+
+const { state: s, viewer: user } = makeShowcase()
+const view = (u = user) => snapshot(s, u, false)
+const act = (u, op, id, fields = {}) => run(s, u, { op, id, ...fields }, false)
+const admin = Object.assign(person(s, 'staff'), { role: 'owner' })
+const listing = s.ads[0],
+  id = listing.id,
+  author = s.users.find((u) => u.id === listing.owner)
+assert.equal(view(author).activeListings, 1)
+assert.equal(view().activeListings, 0)
+const save = () => act(user, 'bookmark', id, { enabled: true })
+save()
+save()
+assert.deepEqual(view().me.saved, [id])
+assert(!('saved' in view().ads[0].author))
+assert(!('saved' in view(admin).admin.users.find((u) => u.id === user.id)))
+assert.throws(() => act(author, 'bookmark', id, { enabled: true }))
+listing.hidden = true
+assert.equal(view(author).activeListings, 0)
+assert.deepEqual(view().me.saved, [])
+assert.throws(save)
+listing.hidden = false
+act(user, 'bookmark', id, { enabled: false })
+assert.deepEqual(view().me.saved, [])
+const choice = s.ads.find((a) => a.goals.includes('Другое'))
+const filter = { city: choice.city, country: choice.country, min: 18, max: 50 }
+assert.equal(searchAds(view().ads, user.id, 'Другое', filter).length, 1)
+assert.equal(
+  searchAds(view().ads, user.id, 'Другое', { ...filter, city: 'Берлин' })
+    .length,
+  0,
+)
+assert.equal(
+  searchAds(view().ads, user.id, 'Другое', { ...filter, min: 45 }).length,
+  0,
+)
+
+for (let i = 0; i < 3; i++) {
+  const v = i
+    ? Object.assign(person(s, 'contact' + i), {
+        sex: 'm',
+        status: 'approved',
+        base: Date.now() + day,
+      })
+    : user
+  act(v, 'reply', id, { text: 'Добрый день!' })
+  const t = s.threads[0]
+  const vote = (score) => act(v, 'rate', t.id, { score })
+  assert.throws(() => vote(1))
+  act(author, 'send', t.id, { text: 'Здравствуйте!' })
+  assert.throws(() => act(admin, 'rate', t.id, { score: 5 }))
+  assert.throws(() => vote(0))
+  assert.throws(() => vote(6))
+  vote(3)
+  vote(5 - i)
+  assert.equal(view(v).threads[0].myScore, 5 - i)
+  assert.equal(
+    view(author).threads.find((item) => item.id === t.id).myScore,
+    undefined,
+  )
+  assert.equal(s.ratings.length, i + 1)
+  if (i < 2) assert.equal(view(author).me.rating, null)
+}
+assert.deepEqual(view(author).me.rating, { score: 4, count: 3 })
+assert.deepEqual(view().ads[0].author.rating, { score: 4, count: 3 })
+save()
+act(user, 'block', id)
+assert.deepEqual(view().me.saved, [])
+assert.throws(save)
+assert.throws(() => act(user, 'rate', s.threads.at(-1).id, { score: 1 }))
+act(user, 'unblock', author.id)
+assert.equal(view().conciergeContact, 'YouFoundsupport')
+const contact = { conciergeContact: '@ExampleSupport' }
+assert.throws(() => act(user, 'conciergeContact', '', contact))
+assert.throws(() =>
+  act(admin, 'conciergeContact', '', {
+    conciergeContact: 'https://example.com',
+  }),
+)
+act(admin, 'conciergeContact', '', contact)
+assert.equal(view().conciergeContact, 'ExampleSupport')
+act(admin, 'partner', '', {
+  title: 'Example',
+  body: 'Offer',
+  link: 'https://example.org/',
+  onSubscription: true,
+})
+assert(view().partners[0].onSubscription)
+act(admin, 'erase', author.id)
+assert.equal(s.ratings.length, 0)
+assert.deepEqual(user.saved, [])
+console.log(
+  'Home: favorites, visibility, communication ratings, concierge and partner slots passed',
+)
