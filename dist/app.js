@@ -533,10 +533,25 @@ function entryProgress(u) {
 }
 let avatarDraft, avatarBefore, avatarGroup, staffAvatarTarget
 let avatarHistory = []
-let portraitId = 0
-// IDs must be unique when two portraits with different gradients share a page.
+let portraitId = 0,
+  portraitScope
+// Gradient IDs are unique across the header, screen, and open dialog.
 const portrait = (recipe, sex) =>
-  avatarArt(recipe, tr('Аватар', 'Avatar'), sex, ++portraitId)
+  avatarArt(
+    recipe,
+    tr('Аватар', 'Avatar'),
+    sex,
+    portraitScope ? portraitScope.name + ++portraitScope.count : ++portraitId,
+  )
+function withPortraitScope(name, draw) {
+  const previous = portraitScope
+  portraitScope = { name, count: 0 }
+  try {
+    return draw()
+  } finally {
+    portraitScope = previous
+  }
+}
 function setPortrait(next) {
   if (JSON.stringify(avatarDraft) === JSON.stringify(next)) return
   avatarHistory.push(avatarDraft)
@@ -1074,18 +1089,24 @@ async function request(x) {
   if (!r.ok) throw Error(tr(v.error))
   return v
 }
-let seq = 0
+let seq = 0,
+  pendingSyncs = 0
 async function sync(x = { op: 'read' }) {
-  const n = ++seq,
-    v = await request(x)
-  if (v.deleted || x.op === 'logout') {
-    location.replace(web ? '/' : '/mini')
-    return
-  }
-  if (n === seq) {
+  const n = ++seq
+  pendingSyncs++
+  try {
+    const v = await request(x)
+    if (v.deleted || x.op === 'logout') {
+      location.replace(web ? '/' : '/mini')
+      return false
+    }
+    if (n !== seq) return false
     V = v
     signedOutView = null
     render()
+    return true
+  } finally {
+    pendingSyncs--
   }
 }
 const unread = (t) =>
@@ -1787,6 +1808,17 @@ function feed() {
     '</div></section></div>'
   )
 }
+// Polls refresh data every five seconds. Do not detach existing DOM nodes
+// when their markup has not changed (especially during iOS momentum scrolling).
+const renderedMarkup = new WeakMap()
+function updateMarkup(element, html) {
+  const last = renderedMarkup.get(element)
+  if (last?.html === html && last.first === element.firstChild) return false
+  element.innerHTML = html
+  renderedMarkup.set(element, { html, first: element.firstChild })
+  return true
+}
+let renderedScreen
 function render() {
   if (!V) return
   const u = V.me,
@@ -1800,12 +1832,35 @@ function render() {
     u.status === 'new'
   const memberView =
     V.access && !['admin', 'staffPreview', 'subscribe'].includes(page)
-  document.body.className = entry ? 'entry' : memberView ? 'member' : ''
-  if (memberView && page === 'post')
-    document.body.className += choosingCategory
-      ? ' compose choose'
-      : ' compose write'
-  H.innerHTML =
+  const screen = JSON.stringify([u.id, page, V.access, entry, V.entryStep])
+  const scroller = document.scrollingElement
+  const keepScroll = screen === renderedScreen
+  const top = scroller?.scrollTop ?? 0
+  renderedScreen = screen
+  const bodyClass =
+    (entry ? 'entry' : memberView ? 'member' : '') +
+    (memberView && page === 'post'
+      ? choosingCategory
+        ? ' compose choose'
+        : ' compose write'
+      : '')
+  if (document.body.className !== bodyClass) document.body.className = bodyClass
+  const header = withPortraitScope('header', () =>
+    renderHeader(u, n, entry, memberView),
+  )
+  const main = withPortraitScope('main', () => renderMain(u, entry))
+  const headerChanged = updateMarkup(H, header)
+  const mainChanged = updateMarkup(M, main)
+  if (keepScroll && scroller && (headerChanged || mainChanged)) {
+    const target = Math.min(
+      top,
+      Math.max(0, scroller.scrollHeight - scroller.clientHeight),
+    )
+    if (scroller.scrollTop !== target) scroller.scrollTop = target
+  }
+}
+function renderHeader(u, n, entry, memberView) {
+  return (
     '<div>' +
     b(logo, 'go', 'feed', 'brand') +
     (V.access
@@ -1873,10 +1928,14 @@ function render() {
             'account',
           )) +
     '</div></div>'
+  )
+}
+function renderMain(u, entry) {
+  let main
   if (V.entryStep && (page !== 'admin' || u.role === 'user')) {
-    M.innerHTML = entryProgress(u)
+    main = entryProgress(u)
   } else if (page === 'subscribe' && web && !demo) {
-    M.innerHTML =
+    main =
       '<div class="narrow stack"><h1>' +
       tr('Подписки', 'Subscriptions') +
       '</h1>' +
@@ -1884,27 +1943,26 @@ function render() {
       b(tr('В профиль', 'Back to profile'), 'go', 'me', 'outline') +
       '</div>'
   } else if (entry) {
-    M.innerHTML = firstScreen(true)
+    main = firstScreen(true)
   } else if (page === 'admin' && u.role !== 'user') {
-    M.innerHTML = admin()
-  } else if (page === 'staffPreview' && V.staffAccess)
-    M.innerHTML = staffPreview()
-  else if (page === 'me' || !V.access) M.innerHTML = profile()
+    main = admin()
+  } else if (page === 'staffPreview' && V.staffAccess) main = staffPreview()
+  else if (page === 'me' || !V.access) main = profile()
   else if (page === 'post')
-    M.innerHTML = choosingCategory ? chooseCategory() : listingForm()
-  else if (page === 'membership') M.innerHTML = subscriptionPage()
+    main = choosingCategory ? chooseCategory() : listingForm()
+  else if (page === 'membership') main = subscriptionPage()
   else if (profileMenu.some(([id]) => id === page) && page !== 'mine')
-    M.innerHTML = profileContent(page)
-  else if (page === 'favorites') M.innerHTML = favoritesPage()
+    main = profileContent(page)
+  else if (page === 'favorites') main = favoritesPage()
   else if (page === 'mine')
-    M.innerHTML =
+    main =
       '<div class="narrow stack profile-center">' +
       profileBack() +
       myListings() +
       '</div>'
-  else if (page === 'partners') M.innerHTML = partnersPage()
+  else if (page === 'partners') main = partnersPage()
   else if (page === 'chats')
-    M.innerHTML =
+    main =
       tr(
         '<div class="narrow stack"><h1>Сообщения</h1>',
         '<div class="narrow stack"><h1>Messages</h1>',
@@ -1936,7 +1994,8 @@ function render() {
           'chat',
         ) + b(tr('К объявлениям', 'Browse listings'), 'go', 'feed', 'dark')) +
       '</div>'
-  else M.innerHTML = feed()
+  else main = feed()
+  return main
 }
 const profileAvatarButton = () =>
   b(
@@ -3752,7 +3811,7 @@ function updateChat(t, bottom = false) {
     return
   }
   const ratingBox = $('#chat-rating')
-  ratingBox.innerHTML = t.messages.some((m) => m.from === t.to)
+  const ratingMarkup = t.messages.some((m) => m.from === t.to)
     ? b(
         star +
           (t.myScore
@@ -3763,10 +3822,13 @@ function updateChat(t, bottom = false) {
         'rate-chat',
       )
     : ''
+  updateMarkup(ratingBox, ratingMarkup)
   const el = $('.history'),
-    was = el.scrollHeight - el.scrollTop - el.clientHeight < 60
-  el.innerHTML = bubbles(t)
-  if (bottom || was) el.scrollTop = el.scrollHeight
+    top = el.scrollTop,
+    was = el.scrollHeight - top - el.clientHeight < 60
+  const changed = updateMarkup(el, bubbles(t))
+  if (bottom || (was && changed)) el.scrollTop = el.scrollHeight
+  else if (changed && el.scrollTop !== top) el.scrollTop = top
   const can = t.to === V.me.id || t.messages.some((m) => m.from !== V.me.id)
   if (!can)
     $('#composer').innerHTML =
@@ -4731,9 +4793,12 @@ async function click(k, id, el) {
     )
   if (k === 'go') {
     close()
-    page = id
+    if (page !== id) {
+      page = id
+      render()
+      scrollTo(0, 0)
+    }
     await sync()
-    scrollTo(0, 0)
     return
   }
   if (k === 'returnDemo' && demo) {
@@ -5706,7 +5771,7 @@ document.addEventListener('keydown', (ev) => {
   const menu = H.querySelector('.language-picker[open]')
   if (!menu || ev.key !== 'Escape') return
   menu.open = false
-  menu.querySelector('summary').focus()
+  menu.querySelector('summary').focus({ preventScroll: true })
   ev.preventDefault()
 })
 document.addEventListener('click', async (ev) => {
@@ -5741,7 +5806,9 @@ document.addEventListener('click', async (ev) => {
     if (!['ru', 'en'].includes(next)) return
     if (menu) menu.open = false
     if (language === next) {
-      H.querySelector('.language-picker summary')?.focus()
+      H.querySelector('.language-picker summary')?.focus({
+        preventScroll: true,
+      })
       return
     }
     language = next
@@ -5752,7 +5819,7 @@ document.addEventListener('click', async (ev) => {
     if (V) render()
     else if (signedOutView) signedOutView()
     else signedOutHeader()
-    H.querySelector('.language-picker summary')?.focus()
+    H.querySelector('.language-picker summary')?.focus({ preventScroll: true })
     return
   }
   el.disabled = true
@@ -5806,6 +5873,7 @@ if (!demo)
   setInterval(async () => {
     if (
       document.hidden ||
+      pendingSyncs ||
       sending ||
       !V ||
       H.querySelector('.language-picker[open]') ||
@@ -5818,8 +5886,9 @@ if (!demo)
       return
     const id = thread
     try {
-      await sync(id ? { op: 'seen', id } : { op: 'activity' })
-      if (id && id === thread) updateChat(V.threads.find((t) => t.id === id))
+      const applied = await sync(id ? { op: 'seen', id } : { op: 'activity' })
+      if (applied && id && id === thread)
+        updateChat(V.threads.find((t) => t.id === id))
     } catch (err) {
       if (id) close()
       if (!err.shown) toast(err.message)
