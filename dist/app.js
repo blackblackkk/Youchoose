@@ -24,7 +24,6 @@ import {
   categories,
   categoryName,
   descriptionLimit,
-  hiddenHandles,
   roles,
   day,
   order,
@@ -2245,7 +2244,9 @@ function post(a = {}) {
       pace: a.pace || '',
       availability: a.availability || '',
       extra: (a.goals || []).filter((g) => g !== category),
-      exclusions: (a.excluded || []).map((h) => '@' + h).join(' '),
+      hideFromDialogues: a.hideFromDialogues === true,
+      legacyExclusions: a.excluded?.length || 0,
+      clearLegacyExclusions: false,
     }
     choosingCategory = !a.id
   }
@@ -2320,7 +2321,7 @@ function listingForm() {
   const count = [d.pace, d.availability, d.title, ...d.extra].filter(
     Boolean,
   ).length
-  const hidden = !!d.exclusions
+  const hidden = d.hideFromDialogues
   return (
     '<section class="publish"><div class="publish-head">' +
     b(
@@ -2391,15 +2392,12 @@ function listingForm() {
       '<strong>' +
         tr('Скрыть от знакомых', 'Hide from people I know') +
         '</strong><small>' +
-        (hidden
-          ? tr('Изменить список · ', 'Edit list · ') +
-            hiddenHandles(d.exclusions).length
-          : tr(
-              'Укажите @username в Telegram. Эти люди не увидят объявление в ленте.',
-              'Enter Telegram usernames to hide this listing from them in the feed.',
-            )) +
+        tr(
+          'Не показывать это объявление тем, с кем уже был чат в приложении.',
+          'Hide this listing from anyone you have already chatted with in the app.',
+        ) +
         '</small>',
-      'postPrivacy',
+      'togglePrivacy',
       '',
       'privacy-text',
     ) +
@@ -2407,9 +2405,17 @@ function listingForm() {
     tr('Скрыть от знакомых', 'Hide from people I know') +
     '" aria-checked="' +
     hidden +
-    '" data-act="' +
-    (hidden ? 'clearPrivacy' : 'postPrivacy') +
-    '"></button></div>' +
+    '" data-act="togglePrivacy"></button></div>' +
+    (d.legacyExclusions && !d.clearLegacyExclusions
+      ? '<div class="publish-privacy"><small>' +
+        tr(
+          'Прежние ручные исключения сохранены.',
+          'Previous manual exclusions are still active.',
+        ) +
+        '</small>' +
+        b(tr('Убрать список', 'Remove list'), 'clearLegacyPrivacy') +
+        '</div>'
+      : '') +
     '<div class="publish-footer"><button class="dark">' +
     (d.id
       ? tr('Сохранить изменения', 'Save changes')
@@ -2530,37 +2536,10 @@ function changeListing(k, id) {
         publishLabel(),
       ),
     )
-  } else if (k === 'postPrivacy') {
-    return modal(
-      tr('Скрыть от знакомых', 'Hide from people I know'),
-      form(
-        k,
-        '<p>' +
-          tr(
-            'Укажите до 50 имён Telegram через пробел или запятую. Скроем это объявление из ленты и избранного для указанных аккаунтов.',
-            'Enter up to 50 Telegram usernames separated by spaces or commas. This hides the listing from these accounts in the feed and favorites.',
-          ) +
-          '</p>' +
-          '<label>' +
-          tr('Имена в Telegram', 'Telegram usernames') +
-          '<textarea name="exclusions" maxlength="2000" required autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="@username1, @username2">' +
-          e(d.exclusions) +
-          '</textarea></label>' +
-          '<small>' +
-          tr(
-            'Адресную книгу не загружаем. Укажите актуальные имена. Другие аккаунты, прежние чаты и проверка модератором остаются без изменений.',
-            'Your address book is not uploaded. Use current usernames. Other accounts, previous chats and moderation remain unaffected.',
-          ) +
-          '</small>',
-        publishLabel(),
-      ) +
-        (d.exclusions
-          ? b(tr('Очистить список', 'Clear list'), 'clearPrivacy')
-          : ''),
-    )
-  } else if (k === 'clearPrivacy') {
-    d.exclusions = ''
-    close()
+  } else if (k === 'togglePrivacy') {
+    d.hideFromDialogues = !d.hideFromDialogues
+  } else if (k === 'clearLegacyPrivacy') {
+    d.clearLegacyExclusions = true
   } else if (k === 'clearAge') {
     d.minAge = d.maxAge = ''
     close()
@@ -2582,13 +2561,6 @@ function saveListingOption(op, x, data) {
       tr('Укажите страну и город', 'Enter a country and city'),
     )
     Object.assign(d, { country: x.country.trim(), city: x.city.trim() })
-  } else if (op === 'postPrivacy') {
-    const names = hiddenHandles(x.exclusions)
-    check(
-      names.length,
-      tr('Укажите хотя бы один @username', 'Enter at least one @username'),
-    )
-    d.exclusions = names.map((name) => '@' + name).join(' ')
   } else if (op === 'postOptions') {
     Object.assign(d, {
       title: x.title.trim(),
@@ -4593,8 +4565,8 @@ async function click(k, id, el) {
       'postGeo',
       'postAge',
       'postOptions',
-      'postPrivacy',
-      'clearPrivacy',
+      'togglePrivacy',
+      'clearLegacyPrivacy',
       'clearAge',
     ].includes(k)
   )
@@ -5030,7 +5002,7 @@ async function submit(f) {
     op = f.dataset.op,
     id = f.dataset.id,
     x = { ...Object.fromEntries(data), op, id }
-  if (['postGeo', 'postAge', 'postPrivacy', 'postOptions'].includes(op))
+  if (['postGeo', 'postAge', 'postOptions'].includes(op))
     return saveListingOption(op, x, data)
   if (op === 'rate') {
     check(x.score, tr('Выберите оценку', 'Choose a rating'))
@@ -5228,7 +5200,8 @@ async function submit(f) {
       maxAge: d.maxAge,
       pace: d.pace,
       availability: d.availability,
-      exclusions: d.exclusions,
+      hideFromDialogues: d.hideFromDialogues,
+      ...(d.clearLegacyExclusions ? { exclusions: '' } : {}),
     })
   }
   if (op === 'settings' || op === 'limits')

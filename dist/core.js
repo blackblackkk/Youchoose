@@ -279,9 +279,24 @@ const connected = (a, b) =>
   !b.blocked.includes(a.id)
 const published = (a) =>
   a.status === 'approved' && !a.hidden && a.until > Date.now()
-const visible = (s, u, a) => {
+// A real in-app message opens a dialogue, regardless of who wrote first.
+const dialoguePeers = (s, userId) => {
+  const peers = new Set()
+  for (const t of s.threads) {
+    if (!t.messages?.length) continue
+    if (t.from === userId) peers.add(t.to)
+    else if (t.to === userId) peers.add(t.from)
+  }
+  return peers
+}
+const visible = (s, u, a, peers) => {
   const author = by(s, a.owner)
   if (!published(a) || !connected(u, author)) return false
+  if (
+    a.hideFromDialogues === true &&
+    (peers || dialoguePeers(s, u.id)).has(a.owner)
+  )
+    return false
   const age = profileFor(u).age
   if (a.minAge && !(age >= a.minAge)) return false
   if (a.maxAge && !(age <= a.maxAge)) return false
@@ -301,8 +316,9 @@ export function previewStaffFeed(s, actor, sex) {
   check(staffAccess(actor), 'Нет доступа')
   check(sex === 'm' || sex === 'w', 'Проверьте данные')
   const viewer = { ...actor, staffProfile: { name: 'Preview', age: 18, sex } }
+  const peers = dialoguePeers(s, viewer.id)
   return s.ads
-    .filter((ad) => ad.owner !== actor.id && visible(s, viewer, ad))
+    .filter((ad) => ad.owner !== actor.id && visible(s, viewer, ad, peers))
     .sort((a, b) => b.bump - a.bump)
     .map(({ title, body, goals, city, country, bump, owner }) => {
       const {
@@ -731,6 +747,12 @@ export function run(s, u, x, web = true) {
       (!pace || questions.pace.includes(pace)) &&
         (!availability || questions.time.includes(availability)),
     )
+    check(
+      x.hideFromDialogues === undefined ||
+        typeof x.hideFromDialogues === 'boolean',
+    )
+    const hideFromDialogues =
+      x.hideFromDialogues ?? a?.hideFromDialogues === true
     // Only the owner may read the exclusion list. Never return matched user IDs.
     const excluded =
       x.exclusions === undefined
@@ -762,6 +784,7 @@ export function run(s, u, x, web = true) {
       maxAge,
       pace,
       availability,
+      hideFromDialogues,
       excluded,
       excludedIds,
     }
@@ -1098,19 +1121,31 @@ export function snapshot(s, u, web) {
       : null
   }
   const member = (p) => ({ ...publicUser(p), rating: rating(p.id) })
+  const peers = dialoguePeers(s, u.id)
   const ads = s.ads
-    .filter((a) => a.owner === u.id || visible(s, u, a))
-    .map(({ views, amount, currency, excluded, excludedIds, ...a }) => ({
-      ...a,
-      author: member(by(s, a.owner)),
-      ...(a.owner === u.id
-        ? {
-            excluded: excluded || [],
-            views: views.length,
-            replies: s.threads.filter((t) => t.ad === a.id).length,
-          }
-        : {}),
-    }))
+    .filter((a) => a.owner === u.id || visible(s, u, a, peers))
+    .map(
+      ({
+        views,
+        amount,
+        currency,
+        excluded,
+        excludedIds,
+        hideFromDialogues,
+        ...a
+      }) => ({
+        ...a,
+        author: member(by(s, a.owner)),
+        ...(a.owner === u.id
+          ? {
+              excluded: excluded || [],
+              hideFromDialogues: hideFromDialogues === true,
+              views: views.length,
+              replies: s.threads.filter((t) => t.ad === a.id).length,
+            }
+          : {}),
+      }),
+    )
     .sort((a, b) => b.bump - a.bump)
   const threads = s.threads
     .filter((t) => [t.from, t.to].includes(u.id))
@@ -1164,10 +1199,20 @@ export function snapshot(s, u, web) {
       .map((p) => ({ ...publicUser(p), revision: p.revision, task: p.task }))
     admin.ads = s.ads
       .filter((a) => a.owner !== u.id)
-      .map(({ views, amount, currency, excluded, excludedIds, ...a }) => ({
-        ...a,
-        author: member(by(s, a.owner)),
-      }))
+      .map(
+        ({
+          views,
+          amount,
+          currency,
+          excluded,
+          excludedIds,
+          hideFromDialogues,
+          ...a
+        }) => ({
+          ...a,
+          author: member(by(s, a.owner)),
+        }),
+      )
     admin.reports = s.reports
   }
   if (R.manage) {
