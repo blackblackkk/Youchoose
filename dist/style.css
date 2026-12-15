@@ -1962,10 +1962,6 @@ dialog > .stack > .person > .portrait .avatar {
 .staff-preview > .staff-demo-strip {
   margin-top: 0;
 }
-.demo-card-disabled:disabled {
-  opacity: 0.56;
-  cursor: default;
-}
 
 /* The administration layout never borrows the compressed, single-row bar. */
 .admin-page {
@@ -3729,3 +3725,14 @@ body.entry:has(.first-screen) {
 .profile-score-bars { display: grid; gap: .35rem; margin-block: .6rem; }
 .profile-score-bars div { display: grid; grid-template-columns: 2rem 1fr 3rem; align-items: center; gap: .6rem; }
 .profile-score-bars meter { width: 100%; }
+
+.listing-row:has(.demo-row-action) .row-open {
+  height: auto;
+}
+.demo-row-action {
+  display: flex;
+  padding: 0 15px 12px;
+}
+.demo-row-action button {
+  min-height: 40px;
+}

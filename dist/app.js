@@ -1203,28 +1203,100 @@ function card(a, readOnly = false) {
     ago(a.bump) +
     (a.city !== a.author.city ? ' · ' + locationText(a) : '') +
     '</small><div class="bar foot">' +
-    (mock
-      ? '<button type="button" class="dark demo-card-disabled" disabled>' +
-        tr('Откликнуться', 'Reply') +
-        ' ' +
-        ic('arrow') +
-        '</button>'
-      : preview
-        ? ''
-        : respond(a)) +
+    (mock ? staffDemoAction(a) : preview ? '' : respond(a)) +
     '</div></article>'
   )
 }
 const localDemoFeeds = new Map()
 let staffFeedMode = null
 let staffPreviewDemo = false
-function demoCards(sex) {
+function demoSession(sex) {
   const view = sex === 'w' ? 'w' : 'm'
-  if (!localDemoFeeds.has(view)) {
-    const { state, viewer } = makeShowcase(view)
-    localDemoFeeds.set(view, snapshot(state, viewer, false).ads)
-  }
+  if (!localDemoFeeds.has(view)) localDemoFeeds.set(view, makeShowcase(view))
   return localDemoFeeds.get(view)
+}
+function demoCards(sex) {
+  const { state, viewer } = demoSession(sex)
+  return snapshot(state, viewer, false).ads
+}
+function staffDemoVisible() {
+  if (!V?.staffAccess || demo) return false
+  if (page === 'staffPreview') return staffPreviewDemo
+  return (
+    page === 'feed' &&
+    (staffFeedMode === 'demo' ||
+      (staffFeedMode === null && !V.ads.some((ad) => ad.owner !== V.me.id)))
+  )
+}
+const staffDemoSex = () =>
+  page === 'staffPreview' ? staffPreviewSex : V.me.sex
+const staffDemoThread = ({ state, viewer }, id) =>
+  state.threads.find((t) => t.ad === id && t.from === viewer.id)
+function staffDemoContext(id) {
+  if (!staffDemoVisible()) return
+  const sex = staffDemoSex()
+  const session = demoSession(sex)
+  const ad = demoCards(sex).find((item) => item.id === id)
+  if (ad) return { ...session, ad, chat: staffDemoThread(session, id) }
+}
+function staffDemoAction(a, cls = 'dark') {
+  const chat = staffDemoThread(demoSession(staffDemoSex()), a.id)
+  return b(
+    chat
+      ? tr('Открыть чат', 'Open chat')
+      : tr('Откликнуться', 'Reply') + ' ' + ic('arrow'),
+    chat ? 'staffDemoChat' : 'staffDemoReply',
+    a.id,
+    cls,
+  )
+}
+const staffDemoNote = () =>
+  '<small>' +
+  tr(
+    'Тестовый режим. Сообщения не отправляются реальным пользователям.',
+    'Test mode. Messages are not sent to real users.',
+  ) +
+  '</small>'
+function openStaffDemoChat(id) {
+  const context = staffDemoContext(id)
+  if (!context?.chat) return
+  const { chat, viewer, ad } = context
+  const answered = chat.messages.some((m) => m.from === chat.to)
+  modal(
+    tr('Тестовый чат', 'Test chat'),
+    staffDemoNote() +
+      '<strong>' +
+      e(ad.title) +
+      '</strong>' +
+      '<div class="history">' +
+      chat.messages
+        .map(
+          (m) =>
+            '<div class="bubble' +
+            (m.from === viewer.id ? ' mine' : '') +
+            '">' +
+            e(m.text) +
+            '</div>',
+        )
+        .join('') +
+      '</div>' +
+      (answered
+        ? form(
+            'staffDemoSend',
+            area('text', tr('Сообщение', 'Message'), '', 2000),
+            tr('Отправить', 'Send'),
+            id,
+          )
+        : '<small>' +
+          tr(
+            'Отклик принят. Следующее сообщение доступно после ответа автора.',
+            'Reply accepted. You can send another message after the author replies.',
+          ) +
+          '</small>' +
+          b(tr('Имитировать ответ', 'Simulate reply'), 'staffDemoAnswer', id)),
+  )
+  const history = D.querySelector('.history')
+  history.scrollTop = history.scrollHeight
 }
 function staffDemoBanner(isDemo, action) {
   return (
@@ -1633,6 +1705,11 @@ function listingCard(a, mock = false) {
       'row-open',
     ) +
     (mock ? '' : bookmark(a)) +
+    (mock || showcase
+      ? '<div class="demo-row-action">' +
+        (mock ? staffDemoAction(a) : respond(a)) +
+        '</div>'
+      : '') +
     '</article>'
   )
 }
@@ -1727,10 +1804,7 @@ function searchTools() {
 
 function feed() {
   const staffHere = V.staffAccess && !demo && page === 'feed'
-  const hasLive = V.ads.some((ad) => ad.owner !== V.me.id)
-  const demoOverlay =
-    staffHere &&
-    (staffFeedMode === 'demo' || (staffFeedMode === null && !hasLive))
+  const demoOverlay = staffDemoVisible()
   if (V.staffAccess && !V.staffProfileReady && !demoOverlay)
     return (
       '<div class="narrow stack">' +
@@ -4641,24 +4715,56 @@ async function click(k, id, el) {
     return staffPreviewDemo ? render() : loadStaffPreview(staffPreviewSex)
   }
   if (
-    k === 'staffDemoListing' &&
-    V.staffAccess &&
-    !demo &&
-    ['feed', 'staffPreview'].includes(page)
+    [
+      'staffDemoListing',
+      'staffDemoReply',
+      'staffDemoChat',
+      'staffDemoAnswer',
+    ].includes(k)
   ) {
-    const sample = demoCards(
-      page === 'staffPreview' ? staffPreviewSex : V.me.sex,
-    ).find((item) => item.id === id)
-    if (!sample) return
+    const context = staffDemoContext(id)
+    if (!context) return
+    const { ad: sample, state, chat } = context
+    if (k === 'staffDemoChat' || (k === 'staffDemoReply' && chat))
+      return openStaffDemoChat(id)
+    if (k === 'staffDemoAnswer') {
+      if (!chat || chat.messages.some((m) => m.from === chat.to)) return
+      const author = state.users.find((p) => p.id === chat.to)
+      run(
+        state,
+        author,
+        {
+          op: 'send',
+          id: chat.id,
+          text: tr('Привет! Спасибо за отклик.', 'Hi! Thanks for replying.'),
+        },
+        false,
+      )
+      return openStaffDemoChat(id)
+    }
+    if (k === 'staffDemoReply')
+      return modal(
+        tr('Тестовый отклик', 'Test reply'),
+        staffDemoNote() +
+          '<strong>' +
+          e(sample.title) +
+          '</strong>' +
+          form(
+            'staffDemoReply',
+            area('text', tr('Первое сообщение', 'First message'), '', 2000),
+            tr('Отправить отклик', 'Send reply'),
+            id,
+          ),
+      )
     return modal(
       e(sample.title),
-      '<small>' +
-        tr('Демо · вымышленное объявление', 'Demo · fictional listing') +
-        '</small>' +
+      staffDemoNote() +
         author(sample.author) +
         '<p>' +
         e(sample.body) +
-        '</p>',
+        '</p>' +
+        listingDetails(sample) +
+        staffDemoAction(sample),
     )
   }
   if (k === 'openStaffPreview')
@@ -5516,6 +5622,22 @@ async function submit(f) {
     op = f.dataset.op,
     id = f.dataset.id,
     x = { ...Object.fromEntries(data), op, id }
+  if (op === 'staffDemoReply' || op === 'staffDemoSend') {
+    // These operations only touch browser-memory fixtures; never call sync().
+    const context = staffDemoContext(id)
+    if (!context || !D.open || !D.contains(f)) return
+    const { state, viewer, chat } = context
+    run(
+      state,
+      viewer,
+      op === 'staffDemoReply'
+        ? { op: 'reply', id, text: x.text }
+        : { op: 'send', id: chat?.id, text: x.text },
+      false,
+    )
+    render()
+    return openStaffDemoChat(id)
+  }
   if (['postGeo', 'postAge', 'postOptions'].includes(op))
     return saveListingOption(op, x, data)
   if (op === 'rate') {
