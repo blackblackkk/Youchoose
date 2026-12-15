@@ -1436,7 +1436,7 @@ function subscriptionPage() {
   const slots = V.partners.filter((p) => p.onSubscription)
   return (
     '<div class="narrow stack">' +
-    backHome() +
+    profileBack() +
     '<h1>' +
     tr('Подписка', 'Subscription') +
     '</h1>' +
@@ -1453,6 +1453,20 @@ function subscriptionPage() {
         b(tr('Мой профиль', 'My profile'), 'go', 'me'),
     ) +
     (u.sex === 'm' && !V.staffAccess ? managerCard(u) : '') +
+    panel(
+      '<h2>' +
+        tr('История платежей', 'Payment history') +
+        '</h2>' +
+        ((V.paymentHistory || [])
+          .map((o) =>
+            labeled(
+              e(plans[o.plan] || o.plan) + ' · ' + date(o.created),
+              e(paymentLabel(o)),
+            ),
+          )
+          .join('') ||
+          '<p>' + tr('Платежей пока нет.', 'No payments yet.') + '</p>'),
+    ) +
     managerBanner() +
     slots.map(offer).join('') +
     b(tr('Все партнёры', 'All partners'), 'go', 'partners', 'outline') +
@@ -1879,10 +1893,15 @@ function render() {
   else if (page === 'post')
     M.innerHTML = choosingCategory ? chooseCategory() : listingForm()
   else if (page === 'membership') M.innerHTML = subscriptionPage()
+  else if (profileMenu.some(([id]) => id === page) && page !== 'mine')
+    M.innerHTML = profileContent(page)
   else if (page === 'favorites') M.innerHTML = favoritesPage()
   else if (page === 'mine')
     M.innerHTML =
-      '<div class="narrow stack">' + backHome() + myListings() + '</div>'
+      '<div class="narrow stack profile-center">' +
+      profileBack() +
+      myListings() +
+      '</div>'
   else if (page === 'partners') M.innerHTML = partnersPage()
   else if (page === 'chats')
     M.innerHTML =
@@ -1940,8 +1959,28 @@ const profileAvatarButton = () =>
     '',
     'profile-avatar-edit',
   )
+let listingTab = 'active'
 function myListings() {
   const L = V.limits
+  const postings = mine()
+  const tabs = [
+    [
+      'active',
+      tr('Активные', 'Active'),
+      (a) => a.status === 'approved' && a.until > Date.now(),
+    ],
+    ['review', tr('На модерации', 'In review'), (a) => a.status === 'pending'],
+    [
+      'archive',
+      tr('Архив', 'Archive'),
+      (a) =>
+        a.status !== 'pending' &&
+        (a.status !== 'approved' || a.until <= Date.now()),
+    ],
+  ]
+  const visibleListings = postings.filter(
+    tabs.find(([id]) => id === listingTab)[2],
+  )
   return panel(
     tr(
       '<h2>Мои объявления</h2><div class="quotas">',
@@ -1977,7 +2016,27 @@ function myListings() {
         '',
         'dark',
       ) +
-      mine()
+      '<div class="profile-tabs">' +
+      tabs
+        .map(([id, title, pick]) =>
+          b(
+            title + ' · ' + postings.filter(pick).length,
+            'listingTab',
+            id,
+            id === listingTab ? 'selected' : '',
+          ),
+        )
+        .join('') +
+      '</div>' +
+      (visibleListings.length
+        ? ''
+        : '<p>' +
+          tr(
+            'В этом разделе пока нет объявлений.',
+            'No listings in this section yet.',
+          ) +
+          '</p>') +
+      visibleListings
         .map(
           (a) =>
             '<div class="stack line"><h3>' +
@@ -1986,6 +2045,16 @@ function myListings() {
             e(a.body) +
             '</p>' +
             listingDetails(a) +
+            (a.hideFromDialogues
+              ? '<small>' +
+                ic('invisible') +
+                ' ' +
+                tr(
+                  'Скрыто от собеседников',
+                  'Hidden from conversation partners',
+                ) +
+                '</small>'
+              : '') +
             (a.excluded?.length
               ? '<small>' +
                 ic('invisible') +
@@ -2020,8 +2089,349 @@ function myListings() {
         .join(''),
   )
 }
+const profileMenu = [
+  ['account', 'me', 'Мой аккаунт', 'My account'],
+  ['membership', 'crown', 'Подписка', 'Subscription'],
+  ['services', 'sparkle', 'Услуги', 'Services'],
+  ['mine', 'document', 'Мои объявления', 'My listings'],
+  ['rating', 'heart', 'Мой рейтинг', 'My rating'],
+  ['review', 'shield', 'Верификация', 'Verification'],
+  ['preferences', 'filter', 'Настройки', 'Settings'],
+  ['notifications', 'bell', 'Уведомления', 'Notifications'],
+  ['privacy', 'invisible', 'Приватность', 'Privacy'],
+  ['savedServices', 'heart', 'Избранные услуги', 'Favorite services'],
+  ['support', 'chat', 'Помощь и поддержка', 'Help and support'],
+  ['rules', 'document', 'Правила сервиса', 'Service rules'],
+  ['about', 'globe', 'О приложении', 'About'],
+]
+const profileRow = (icon, label, action, id = '', detail = '') =>
+  b(
+    ic(icon) +
+      '<span><strong>' +
+      label +
+      '</strong>' +
+      (detail ? '<small>' + detail + '</small>' : '') +
+      '</span>' +
+      ic('next'),
+    action,
+    id,
+    'profile-row',
+  )
+const profileBack = () =>
+  b(ic('back') + tr('Профиль', 'Profile'), 'go', 'me', 'back-home')
+const profileSection = (title, body) =>
+  '<section class="narrow stack profile-center">' +
+  profileBack() +
+  '<h1>' +
+  title +
+  '</h1>' +
+  body +
+  '</section>'
+const labeled = (label, value) =>
+  '<div class="bar"><span>' +
+  label +
+  '</span><strong>' +
+  value +
+  '</strong></div>'
+function supportLink(label, ru = '', en = '') {
+  const draft = tr(ru, en)
+  return telegramLink(
+    'https://t.me/' +
+      V.conciergeContact +
+      (draft ? '?text=' + encodeURIComponent(draft) : ''),
+    label,
+  )
+}
+function profileContent(key) {
+  const u = V.me
+  const head = profileMenu.find((item) => item[0] === key)
+  if (!head) return ''
+  let body = ''
+  if (key === 'account') {
+    body = panel(
+      author(u) +
+        profileAvatarButton() +
+        labeled('Telegram ID', e(u.uid)) +
+        b(tr('Скопировать ID', 'Copy ID'), 'copyAccountId') +
+        labeled(tr('Имя или никнейм', 'Name or nickname'), e(u.name || '')) +
+        labeled(
+          tr('Пол', 'Gender'),
+          u.sex === 'w'
+            ? tr('Женский', 'Woman')
+            : u.sex === 'm'
+              ? tr('Мужской', 'Man')
+              : '—',
+        ) +
+        '<small>' +
+        tr(
+          'Вход через Telegram. Отдельного пароля нет.',
+          'You sign in with Telegram. There is no separate password.',
+        ) +
+        '</small>' +
+        b(tr('Изменить анкету', 'Edit profile'), 'profile', '', 'dark') +
+        (web && !demo ? b(tr('Выйти', 'Sign out'), 'logout') : '') +
+        (u.role === 'user'
+          ? b(tr('Удалить аккаунт', 'Delete account'), 'delete', '', 'danger')
+          : ''),
+    )
+  } else if (key === 'services' || key === 'savedServices') {
+    body =
+      key === 'savedServices' && !u.savedMatchmaker
+        ? panel(
+            empty(
+              tr('Пока нет избранных услуг', 'No favorite services yet'),
+              'heart',
+            ) +
+              b(
+                tr('Перейти к услугам', 'Browse services'),
+                'go',
+                'services',
+                'dark',
+              ),
+          )
+        : managerBanner() +
+          panel(
+            b(
+              u.savedMatchmaker
+                ? tr(
+                    'Убрать персональный подбор из избранного',
+                    'Remove matchmaking from favorites',
+                  )
+                : tr(
+                    'Сохранить персональный подбор в избранное',
+                    'Save matchmaking to favorites',
+                  ),
+              'saveMatchmaker',
+            ),
+          )
+    if (key === 'services')
+      body += panel(
+        profileRow(
+          'sort',
+          tr('Продвижение объявлений', 'Promote a listing'),
+          'go',
+          'mine',
+          tr('Поднять опубликованное объявление', 'Bump a published listing'),
+        ) +
+          supportLink(
+            tr('Реклама на платформе', 'Advertise on You Found'),
+            'Здравствуйте! Хочу уточнить условия размещения рекламы в You Found.',
+            'Hello! I’d like to ask about advertising on You Found.',
+          ) +
+          supportLink(
+            tr('Персональная консультация', 'Personal consultation'),
+            'Здравствуйте! Хочу уточнить условия персональной консультации в You Found.',
+            'Hello! I’d like to ask about a personal consultation on You Found.',
+          ),
+      )
+  } else if (key === 'rating') {
+    const r = u.rating
+    body = panel(
+      (r
+        ? '<h2>' + scoreText(u) + '</h2>'
+        : empty(
+            tr('Рейтинг пока не опубликован', 'No published rating yet'),
+            'heart',
+          )) +
+        (r && V.ratingBreakdown
+          ? '<div class="profile-score-bars">' +
+            [5, 4, 3, 2, 1]
+              .map((score) => {
+                const count = V.ratingBreakdown[score] || 0
+                return (
+                  '<div><span>' +
+                  score +
+                  ' ★</span><meter min="0" max="' +
+                  r.count +
+                  '" value="' +
+                  count +
+                  '" aria-label="' +
+                  score +
+                  '"></meter><span>' +
+                  Math.round((100 * count) / r.count) +
+                  '%</span></div>'
+                )
+              })
+              .join('') +
+            '</div>'
+          : '') +
+        '<p>' +
+        tr(
+          'Оценки могут оставить только участники взаимной переписки. Рейтинг отображается после трёх оценок от разных пользователей.',
+          'Only people who exchanged messages can rate each other. A rating appears after three different users have rated you.',
+        ) +
+        '</p>',
+    )
+  } else if (key === 'review') {
+    body = panel(
+      '<div class="state">' +
+        ic('shield') +
+        '<strong>' +
+        (V.staffAccess
+          ? tr('Служебный доступ', 'Staff access')
+          : u.profileVerified
+            ? tr('Видеопроверка пройдена', 'Video review complete')
+            : u.status === 'pending'
+              ? tr('Анкета на проверке', 'Under review')
+              : tr(
+                  'Видеопроверка не подтверждена',
+                  'No completed video review',
+                )) +
+        '</strong></div><p>' +
+        tr(
+          'Этот статус не подтверждает личность, возраст или номер телефона.',
+          'This status does not verify identity, age or phone number.',
+        ) +
+        '</p>' +
+        (!V.staffAccess && u.status === 'pending'
+          ? b(tr('Обновить статус', 'Refresh status'), 'refresh')
+          : ''),
+    )
+  } else if (key === 'preferences') {
+    body = panel(
+      labeled(
+        tr('Язык', 'Language'),
+        language === 'en' ? 'English' : 'Русский',
+      ) +
+        wrap(b('Русский', 'language', 'ru') + b('English', 'language', 'en')) +
+        labeled(
+          tr('Город в анкете', 'Profile city'),
+          e([u.city, u.country].filter(Boolean).join(', ')) || '—',
+        ) +
+        b(tr('Изменить город в анкете', 'Edit profile city'), 'profile') +
+        b(tr('Настроить фильтры ленты', 'Set feed filters'), 'profileFilters'),
+    )
+  } else if (key === 'notifications') {
+    body = panel(
+      '<p>' +
+        tr(
+          'Уведомления приходят от бота в Telegram.',
+          'Notifications come from the Telegram bot.',
+        ) +
+        '</p>' +
+        [
+          [
+            'alerts',
+            'Сообщения, отклики и статус объявлений',
+            'Messages, replies, and listing updates',
+          ],
+          ['promo', 'Новости и акции', 'News and offers'],
+        ]
+          .map(([id, ru, en]) =>
+            b(
+              tr(ru, en) +
+                ' · ' +
+                (u[id] ? tr('Вкл.', 'On') : tr('Выкл.', 'Off')),
+              'profileNotification',
+              id,
+            ),
+          )
+          .join(''),
+    )
+  } else if (key === 'privacy') {
+    body = panel(
+      '<h2>' +
+        tr('Видимость объявлений', 'Listing visibility') +
+        '</h2><p>' +
+        tr(
+          'Откройте объявление и включите «Скрыть от знакомых». Его не увидят люди, с которыми у вас уже есть чат; сам чат сохранится.',
+          'Edit a listing and turn on “Hide from people I know”. People you already have a chat with will no longer see that listing; existing chats stay.',
+        ) +
+        '</p>' +
+        b(tr('Мои объявления', 'My listings'), 'go', 'mine') +
+        '<h2>' +
+        tr('Чёрный список', 'Blocked users') +
+        '</h2>' +
+        (V.blocked.length
+          ? V.blocked
+              .map((p) =>
+                b(
+                  tr('Разблокировать · ', 'Unblock · ') + e(p.name),
+                  'unblock',
+                  p.id,
+                ),
+              )
+              .join('')
+          : '<p>' +
+            tr('Нет заблокированных пользователей.', 'No blocked users.') +
+            '</p>') +
+        '<h2>' +
+        tr('Кто может писать мне', 'Who can message me') +
+        '</h2><p>' +
+        tr(
+          'Первое сообщение приходит как отклик на видимое объявление. До вашего ответа отправитель не может написать повторно.',
+          'A first message is a reply to a visible listing. The sender cannot follow up until you reply.',
+        ) +
+        '</p>',
+    )
+  } else if (key === 'support') {
+    body = panel(
+      supportLink(tr('Написать в поддержку', 'Contact support')) +
+        b(tr('Частые вопросы', 'Frequently asked questions'), 'profileFaq') +
+        supportLink(
+          tr('Предложить идею', 'Suggest an idea'),
+          'Здравствуйте! Есть идея для You Found: ',
+          'Hello! I have an idea for You Found: ',
+        ) +
+        supportLink(
+          tr('Сообщить о проблеме', 'Report a problem'),
+          'Здравствуйте! У меня проблема в You Found: ',
+          'Hello! I have a problem with You Found: ',
+        ),
+    )
+  } else if (key === 'rules') {
+    body = panel(
+      '<h2>' +
+        tr('Объявления и общение', 'Listings and messaging') +
+        '</h2><p>' +
+        tr(
+          'You Found предназначен для пользователей 18+. Новые и изменённые объявления отправляются на модерацию. Не публикуйте чужие личные данные. На объявления и сообщения можно пожаловаться.',
+          'You Found is for adults 18+. New and edited listings are moderated. Do not publish other people’s personal information. You can report listings and messages.',
+        ) +
+        '</p><h2>' +
+        tr('Приватность и данные', 'Privacy and data') +
+        '</h2><p>' +
+        tr(
+          'Кружок для проверки доступен команде проверки, а не пользователям. Вопросы о данных и официальных условиях можно уточнить у поддержки.',
+          'Verification videos are available to the review team, not other members. Contact support with data questions or for the official terms.',
+        ) +
+        '</p>' +
+        supportLink(tr('Уточнить условия', 'Ask about the terms')),
+    )
+  } else if (key === 'about') {
+    body = panel(
+      logo +
+        '<h2>You Found · 18+</h2><p>' +
+        tr(
+          'Знакомства, совместные планы и общение через объявления.',
+          'Meet people, make plans, and talk through listings.',
+        ) +
+        '</p>' +
+        b(tr('Что нового', 'What’s new'), 'profileNews') +
+        supportLink(tr('Контакты', 'Contact')),
+    )
+  }
+  return profileSection(tr(head[2], head[3]), body)
+}
 function profile() {
   const u = V.me
+  if (V.access)
+    return (
+      '<div class="narrow stack profile-center"><h1>' +
+      tr('Профиль', 'Profile') +
+      '</h1>' +
+      panel(
+        (u.name ? author(u) + profileAvatarButton() : '') +
+          (V.staffAccess
+            ? b(tr('Панель управления', 'Admin panel'), 'go', 'admin')
+            : ''),
+      ) +
+      '<div class="profile-menu">' +
+      profileMenu
+        .map(([id, icon, ru, en]) => profileRow(icon, tr(ru, en), 'go', id))
+        .join('') +
+      '</div></div>'
+    )
   const staffIntro = panel(
     (V.staffProfileReady
       ? author(u) + profileAvatarButton() + '<p>' + e(u.bio) + '</p>'
@@ -4280,6 +4690,45 @@ async function click(k, id, el) {
     return
   }
 
+  if (k === 'listingTab' && ['active', 'review', 'archive'].includes(id)) {
+    listingTab = id
+    return render()
+  }
+  if (k === 'copyAccountId') {
+    await navigator.clipboard.writeText(String(u.uid))
+    return toast(tr('ID скопирован', 'ID copied'))
+  }
+  if (k === 'profileNotification') {
+    if (!['alerts', 'promo'].includes(id)) return
+    return sync({ op: 'notificationPreference', key: id, enabled: !u[id] })
+  }
+  if (k === 'saveMatchmaker')
+    return sync({ op: 'saveMatchmaker', enabled: !u.savedMatchmaker })
+  if (k === 'profileFilters') {
+    page = 'feed'
+    render()
+    return click('filters', '', el)
+  }
+  if (k === 'profileFaq')
+    return modal(
+      tr('Частые вопросы', 'FAQ'),
+      '<p>' +
+        tr(
+          'Объявление появится после одобрения. Отклик открывает чат, а дальнейшие сообщения доступны после ответа. Управлять видимостью можно в каждом объявлении.',
+          'Listings appear after approval. A reply opens a chat; more messages unlock once the other person replies. Each listing has its own visibility settings.',
+        ) +
+        '</p>',
+    )
+  if (k === 'profileNews')
+    return modal(
+      tr('Что нового', 'What’s new'),
+      '<p>' +
+        tr(
+          'Профиль теперь разбит на разделы. Настройка «Скрыть от знакомых» учитывает переписки в приложении.',
+          'The profile now has separate sections. “Hide from people I know” uses your chats in the app.',
+        ) +
+        '</p>',
+    )
   if (k === 'go') {
     close()
     page = id

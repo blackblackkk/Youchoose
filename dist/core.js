@@ -844,6 +844,14 @@ export function run(s, u, x, web = true) {
     check(a.status === 'approved' && a.until > now)
     check(now >= a.bump + L[4] * 3600000, 'Следующее поднятие пока недоступно')
     a.bump = now
+  } else if (op === 'notificationPreference') {
+    need()
+    check(['alerts', 'promo'].includes(x.key) && typeof x.enabled === 'boolean')
+    u[x.key] = x.enabled
+  } else if (op === 'saveMatchmaker') {
+    need()
+    check(typeof x.enabled === 'boolean')
+    u.savedMatchmaker = x.enabled
   } else if (op === 'bookmark') {
     need()
     allowed(a && visible(s, u, a))
@@ -1181,6 +1189,7 @@ export function snapshot(s, u, web) {
         draft,
         staffProfile,
         saved,
+        savedMatchmaker,
         blocked,
         task,
         invitedBy,
@@ -1246,6 +1255,21 @@ export function snapshot(s, u, web) {
   }
   return {
     me,
+    ratingBreakdown: me.rating
+      ? (s.ratings || []).reduce(
+          (counts, row) => {
+            if (
+              row.to === u.id &&
+              Number.isInteger(row.score) &&
+              row.score >= 1 &&
+              row.score <= 5
+            )
+              counts[row.score]++
+            return counts
+          },
+          [0, 0, 0, 0, 0, 0],
+        )
+      : null,
     entryStep: entryStep(u),
     basePrice: Math.round(s.settings.base * (100 - s.settings.discount)) / 100,
     manager: s.manager || '',
@@ -1277,6 +1301,15 @@ export function snapshot(s, u, web) {
     blocked: s.users
       .filter((p) => u.blocked.includes(p.id))
       .map((p) => ({ id: p.id, name: p.name })),
+    paymentHistory: s.orders
+      .filter((o) => o.uid === u.uid && ['paid', 'refunded'].includes(o.status))
+      .map(({ plan, created, status, review }) => ({
+        plan,
+        created,
+        status,
+        review,
+      }))
+      .sort((a, b) => b.created - a.created),
     billing: web
       ? { ...s.settings, orders: s.orders.filter((o) => o.uid === u.uid) }
       : null,

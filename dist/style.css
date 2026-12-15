@@ -3701,3 +3701,31 @@ body.entry:has(.first-screen) {
     margin-top: 7px;
   }
 }
+
+/* Profile hub: full-width targets that stay readable on narrow screens. */
+.profile-menu {
+  display: grid;
+  gap: 7px;
+}
+.member .profile-row {
+  display: grid;
+  grid-template-columns: 2rem minmax(0, 1fr) 1rem;
+  gap: .75rem;
+  align-items: center;
+  text-align: start;
+  min-height: 3.45rem;
+  padding: .65rem .9rem;
+  border: 1px solid var(--line);
+  border-radius: .9rem;
+  background: #1d1d1f;
+  color: #fafafa;
+}
+.profile-row > span { min-width: 0; overflow-wrap: anywhere; }
+.profile-row > svg:last-child { width: .9rem; opacity: .66; }
+.profile-row > svg:first-child { color: #c3a9ff; }
+.profile-center .bar { flex-wrap: wrap; overflow-wrap: anywhere; }
+.profile-tabs { display: flex; flex-wrap: wrap; gap: .4rem; margin-block: .4rem; }
+.profile-tabs button { font-size: .85rem; }
+.profile-score-bars { display: grid; gap: .35rem; margin-block: .6rem; }
+.profile-score-bars div { display: grid; grid-template-columns: 2rem 1fr 3rem; align-items: center; gap: .6rem; }
+.profile-score-bars meter { width: 100%; }

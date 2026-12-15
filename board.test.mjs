@@ -264,3 +264,62 @@ console.log(
 console.log(
   'Dialogue privacy: both directions, favorites, new chats and edits passed',
 )
+
+{
+  const { state, viewer } = makeShowcase()
+  const other = state.users[1]
+  const adminUser = Object.assign(person(state, 'settings-admin'), {
+    role: 'owner',
+  })
+  run(state, viewer, {
+    op: 'notificationPreference',
+    key: 'promo',
+    enabled: true,
+  })
+  run(state, viewer, {
+    op: 'notificationPreference',
+    key: 'alerts',
+    enabled: false,
+  })
+  assert.equal(viewer.promo, true)
+  assert.equal(viewer.alerts, false)
+  assert.throws(() =>
+    run(state, viewer, {
+      op: 'notificationPreference',
+      key: 'role',
+      enabled: true,
+    }),
+  )
+  run(state, viewer, { op: 'saveMatchmaker', enabled: true })
+  assert.equal(snapshot(state, viewer, false).me.savedMatchmaker, true)
+  assert(
+    !(
+      'savedMatchmaker' in
+      snapshot(state, adminUser, false).admin.users.find(
+        (p) => p.id === viewer.id,
+      )
+    ),
+  )
+  state.orders.push(
+    {
+      uid: viewer.uid,
+      plan: 'base',
+      created: 1,
+      status: 'paid',
+      url: 'https://example.test/secret',
+    },
+    { uid: other.uid, plan: 'premium', created: 2, status: 'paid' },
+    { uid: viewer.uid, plan: 'base', created: 3, status: 'pending' },
+  )
+  const history = snapshot(state, viewer, false).paymentHistory
+  assert.deepEqual(
+    history.map(({ created }) => created),
+    [1],
+  )
+  assert(!('url' in history[0]))
+  run(state, viewer, { op: 'saveMatchmaker', enabled: false })
+  assert.equal(snapshot(state, viewer, false).me.savedMatchmaker, false)
+}
+console.log(
+  'Member profile: notification preferences, private saved service, read-only payment history passed',
+)
