@@ -362,7 +362,7 @@ export const paymentReviewNotice = 'staff-payment-review'
 export const isStaffNotice = (kind) =>
   [registrationNotice, paymentReviewNotice].includes(kind)
 export function canNotify(u, kind) {
-  if (!u || u.banned) return false
+  if (!u || u.banned || u.uid?.startsWith('web-')) return false
   if (kind === 'manager-reply')
     return Boolean(u.managerReply && u.managerReply >= Date.now() - day)
   if (isStaffNotice(kind))
@@ -390,6 +390,7 @@ function audience(s, x) {
   return s.users.filter(
     (u) =>
       u.promo &&
+      !u.uid.startsWith('web-') &&
       !u.banned &&
       (!x.sex || x.sex === u.sex) &&
       (!x.country || u.country?.toLowerCase() === x.country.toLowerCase()) &&
@@ -495,13 +496,15 @@ export function run(s, u, x, web = true) {
       !staffAccess(u) &&
         u.sex === 'm' &&
         (u.status === 'approved' || entryStep(u) === 'payment') &&
-        !s.manager,
+        (!s.manager || web),
     )
     check(
       !u.managerRequest && (!u.managerReply || now - u.managerReply > 3600000),
       'Заявка уже принята',
     )
     u.managerRequest = now
+    u.browserRequest = web
+    delete u.managerMessage
     for (const m of s.users.filter(staffAccess))
       notify(
         s,
@@ -509,7 +512,7 @@ export function run(s, u, x, web = true) {
         (active(u)
           ? 'Запрос на продление подписки. '
           : 'Запрос на оформление подписки. ') +
-          'Ответьте через «Участники» → Telegram ID ' +
+          'Ответьте через «Участники» → ID ' +
           u.uid,
         registrationNotice,
       )
@@ -580,8 +583,8 @@ export function run(s, u, x, web = true) {
             s,
             m,
             (completing
-              ? 'Новый участник завершил регистрацию. Telegram ID '
-              : 'Новый участник заполнил анкету. После оплаты выдайте основной доступ в разделе «Участники». Telegram ID ') +
+              ? 'Новый участник завершил регистрацию. ID '
+              : 'Новый участник заполнил анкету. После оплаты выдайте основной доступ в разделе «Участники». ID ') +
               u.uid,
             registrationNotice,
             registrationNotice + ':' + u.id + ':' + m.id,
@@ -1011,6 +1014,7 @@ export function run(s, u, x, web = true) {
     if (op === 'role') {
       allowed(
         R.team &&
+          !v.uid.startsWith('web-') &&
           v !== u &&
           v.role !== 'owner' &&
           Object.hasOwn(roles, x.role) &&
@@ -1024,7 +1028,11 @@ export function run(s, u, x, web = true) {
     }
     if (op === 'grant') {
       allowed(['base', 'premium'].includes(x.plan))
-      if (x.plan === 'base') delete v.managerRequest
+      if (x.plan === 'base') {
+        delete v.managerRequest
+        delete v.managerMessage
+        delete v.browserRequest
+      }
       v[x.plan] = Math.max(now, v[x.plan]) + num(x.days, 1, 3650) * day
       notify(
         s,
@@ -1043,9 +1051,10 @@ export function run(s, u, x, web = true) {
     }
     if (op === 'direct') {
       const text = str(x.text, 1000)
-      if (v.managerRequest) {
+      if (v.managerRequest || v.browserRequest) {
         v.managerReply = now
         delete v.managerRequest
+        if (v.browserRequest) v.managerMessage = text
         notify(s, v, 'Ответ менеджера You Found\n\n' + text, 'manager-reply')
       } else {
         check(v.alerts, 'Сервисные уведомления отключены')
@@ -1190,6 +1199,7 @@ export function snapshot(s, u, web) {
         staffProfile,
         saved,
         savedMatchmaker,
+        managerMessage,
         blocked,
         task,
         invitedBy,
@@ -1243,7 +1253,7 @@ export function snapshot(s, u, web) {
         .length,
     }))
     admin.audience = s.users
-      .filter((p) => p.promo && !p.banned)
+      .filter((p) => p.promo && !p.banned && !p.uid.startsWith('web-'))
       .map((p) => ({
         sex: p.sex,
         country: p.country,

@@ -11,6 +11,14 @@ export async function storage(client) {
     await client.query(
       "CREATE TABLE IF NOT EXISTS portraits(id text PRIMARY KEY,image text NOT NULL)",
     );
+    await client.query(
+      "CREATE TABLE IF NOT EXISTS yf_accounts(person_id text PRIMARY KEY, login text UNIQUE NOT NULL, salt text NOT NULL, verifier text NOT NULL)",
+    );
+    await client.query(
+      "CREATE TABLE IF NOT EXISTS yf_sessions(token text PRIMARY KEY, person_id text NOT NULL REFERENCES yf_accounts(person_id) ON DELETE CASCADE, expires timestamptz NOT NULL)",
+    );
+    await client.query("ALTER TABLE yf_accounts ENABLE ROW LEVEL SECURITY");
+    await client.query("ALTER TABLE yf_sessions ENABLE ROW LEVEL SECURITY");
     await client.query("ALTER TABLE portraits ENABLE ROW LEVEL SECURITY");
     await client.query("ALTER TABLE platform ENABLE ROW LEVEL SECURITY");
     await client.query("ALTER TABLE recordings ENABLE ROW LEVEL SECURITY");

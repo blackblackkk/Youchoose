@@ -7,13 +7,13 @@ const random = () => randomBytes(32).toString('base64url')
 const digest = (s) => createHash('sha256').update(s).digest('base64url')
 const sessions = new Map(),
   flows = new Map()
-const cookie = (req, k) =>
+export const cookie = (req, k) =>
   req.headers.cookie
     ?.split(/; */)
     .find((v) => v.startsWith('__Host-' + k + '='))
     ?.split('=')[1]
-function set(res, k, v, age) {
-  res.setHeader(
+export function set(res, k, v, age) {
+  res.appendHeader(
     'Set-Cookie',
     '__Host-' +
       k +
@@ -24,7 +24,7 @@ function set(res, k, v, age) {
       '; Secure; HttpOnly; SameSite=Lax; Path=/',
   )
 }
-function ensure(ok, message = 'Ошибка авторизации', status = 401) {
+export function ensure(ok, message = 'Ошибка авторизации', status = 401) {
   if (!ok) throw Object.assign(Error(message), { status })
 }
 const redirect = (res, url) => {
@@ -35,11 +35,14 @@ setInterval(() => {
   for (const map of [sessions, flows])
     for (const [k, v] of map) if (v.until < Date.now()) map.delete(k)
 }, 60000).unref()
-export function webUser(req) {
+export function sameOrigin(req) {
   ensure(
     req.headers.origin === ORIGIN &&
       req.headers['content-type'] === 'application/json',
   )
+}
+export function webUser(req) {
+  sameOrigin(req)
   const s = sessions.get(digest(cookie(req, 'sid') || ''))
   ensure(s && s.until > Date.now())
   return s.user
@@ -152,6 +155,7 @@ export async function login(req, res, url) {
   sessions.delete(digest(cookie(req, 'sid') || ''))
   sessions.set(digest(sid), { user, until: Date.now() + 3600000 })
   set(res, 'sid', sid, 3600)
+  set(res, 'browser', '', 0)
   redirect(res, f.destination)
 }
 export function logout(req, res) {

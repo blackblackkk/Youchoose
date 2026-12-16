@@ -1,3 +1,4 @@
+import { landing, browserForm, privacyText, reviewDialog } from './browser.js'
 import { setupPlaces } from './suggest.js'
 import { makeShowcase } from './showcase.js'
 import {
@@ -215,7 +216,8 @@ const icons = {
   heart: 'M12 21 3.8 12.6C-1 7.4 5 0.6 10 5.2L12 7l2-1.8c5-4.6 11 2.2 6.2 7.4Z',
   bell: 'M9 5a3 3 0 0 1 6 0M3 18c4-5 0-14 9-14s5 9 9 14ZM10 21q2 2 4 0',
   create: 'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M7 12h10M12 7v10',
-  rating: 'm12 2 3 6.1 6.7 1-4.9 4.7 1.2 6.7L12 17.4l-6 3.1 1.2-6.7-4.9-4.7 6.7-1Z',
+  rating:
+    'm12 2 3 6.1 6.7 1-4.9 4.7 1.2 6.7L12 17.4l-6 3.1 1.2-6.7-4.9-4.7 6.7-1Z',
   crown: 'M2 6l5.5 5L12 3l4.5 8L22 6l-2 13H4Z',
   next: 'm9 5 7 7-7 7',
   sort: 'M7 20V4L3 8M7 4l4 4m6-4v16l-4-4m4 4 4-4',
@@ -382,21 +384,43 @@ function welcome(message, action, extra = '') {
     <h1 class="welcome-logo">${logo}</h1><p>${message}</p></div>
     <div class="actions">${action}${extra}</div></div>`
 }
-function firstScreen(signedIn) {
+const browserMode = web && !demo
+function showCampaign() {
+  V = null
+  signedOutView = showCampaign
+  document.body.className = 'entry campaign'
+  syncShell('entry')
+  document.title = tr(
+    'You Found · Знакомства по всему миру',
+    'You Found · Dating worldwide',
+  )
+  const view = landing({ tr, b, ic, picker: languagePicker() })
+  H.innerHTML = view.header
+  M.innerHTML = view.main
+}
+function accountActions(u) {
+  if (demo) return ''
+  if (web) return b(tr('Выйти', 'Sign out'), 'logout', '', 'plain')
+  if (u.role !== 'user') return ''
+  return (
+    (u.webAccess
+      ? '<small>' +
+        tr('Вход по паролю на сайте подключён', 'Website password enabled') +
+        '</small>'
+      : b(tr('Вход на сайте', 'Website login'), 'webSetup', '', 'outline')) +
+    (!u.webAccess && u.status === 'new' && !u.sex
+      ? b(
+          tr('У меня есть профиль на сайте', 'Link website profile'),
+          'webConnect',
+          '',
+          'plain',
+        )
+      : '')
+  )
+}
+function firstScreen() {
   const create = tr('Создать объявление', 'Create listing')
-  const viaBot = document.documentElement.dataset.webLogin === 'off'
-  const bot = 'https://t.me/' + botName
-  const actions = signedIn
-    ? b(create, 'chooseSex')
-    : '<a href="' +
-      (viaBot ? bot + '?start=create' : '/login?return=create') +
-      '">' +
-      create +
-      '</a><a class="sign-in" href="' +
-      (viaBot ? bot + '?start=login' : '/login') +
-      '">' +
-      tr('Войти', 'Sign in') +
-      '</a>'
+  const actions = b(create, 'chooseSex') + accountActions(V.me)
   return `<div class="welcome first-screen">
     <div class="entry-intro">
       <h1 class="welcome-logo">${logo}</h1>
@@ -445,6 +469,39 @@ function chooseSex() {
   )
 }
 function privacy() {
+  if (browserMode)
+    return modal(
+      tr('Верификация', 'Verification'),
+      '<p>' +
+        tr(
+          'Выберите фото для анкеты и запишите видео по заданию прямо здесь. Это займёт 5 секунд.',
+          'Select your profile picture and record a five-second video here following the prompt.',
+        ) +
+        '</p>' +
+        '<details class="privacy"><summary>' +
+        tr('Условия конфиденциальности', 'Privacy terms') +
+        '</summary><p>' +
+        privacyText(tr) +
+        '</p></details>' +
+        form(
+          'privacy',
+          tick(
+            'consent',
+            tr(
+              'Мне исполнилось 18 лет. Согласна на проверку фото и видео и показ аватара участникам.',
+              'I am 18 or older and consent to photo and video review and to sharing my avatar with members.',
+            ),
+            false,
+            '1',
+            'required',
+          ),
+          tr('Продолжить', 'Continue'),
+        ) +
+        (!V.entryStep
+          ? b(ic('back') + tr('Назад', 'Back'), 'chooseSex', '', 'outline')
+          : ''),
+    )
+
   modal(
     tr('Верификация', 'Verification'),
     '<p>' +
@@ -533,6 +590,7 @@ function entryProgress(u) {
   return (
     '<div class="entry-progress stack">' +
     body +
+    accountActions(u) +
     (u.status === 'new' &&
     !u.revision &&
     !u.managerRequest &&
@@ -932,7 +990,15 @@ function toast(text) {
   clearTimeout(notice)
   notice = setTimeout(() => (o.hidden = true), 4000)
 }
+let stopReview
+window.addEventListener('pagehide', () => {
+  if (stopReview) close()
+})
 function close() {
+  stopReview?.()
+  stopReview = null
+  D.classList.remove('browser-dialog')
+
   thread = ''
   document.body.append($('output'))
   D.close()
@@ -945,6 +1011,7 @@ D.oncancel = (ev) => {
 }
 function modal(title, body, variant = '') {
   close()
+  D.classList.toggle('browser-dialog', variant === 'browser-dialog')
   D.classList.toggle('avatar-dialog', variant === 'avatar-dialog')
   D.innerHTML =
     b(
@@ -1044,40 +1111,13 @@ async function request(x) {
   }
   if (r.status === 401) {
     close()
-    signedOutView = () => {
-      document.body.className = 'entry'
-      syncShell('entry')
-      signedOutHeader()
-      if (web && location.pathname === '/subscribe') {
-        M.innerHTML =
-          '<div class="narrow stack"><h1>' +
-          tr('Подписки', 'Subscriptions') +
-          '</h1>' +
-          panel(
-            document.documentElement.dataset.webLogin === 'off'
-              ? '<p>' +
-                  tr(
-                    'Вход на сайте пока не настроен. Оплата недоступна.',
-                    'Web sign-in is not set up yet. Payments are unavailable.',
-                  ) +
-                  '</p>'
-              : '<p>' +
-                  tr(
-                    'Войдите тем же аккаунтом Telegram, с которого прошли проверку.',
-                    'Sign in with the same Telegram account you used for verification.',
-                  ) +
-                  '</p>' +
-                  '<a class="dark" href="/login?return=subscribe">' +
-                  ic('plane') +
-                  tr('Войти через Telegram', 'Sign in with Telegram') +
-                  '</a>',
-          ) +
-          '</div>'
-        return
-      }
-      M.innerHTML = web
-        ? firstScreen(false)
-        : welcome(
+    signedOutView = web
+      ? showCampaign
+      : () => {
+          document.body.className = 'entry'
+          syncShell('entry')
+          signedOutHeader()
+          M.innerHTML = welcome(
             e(
               tr(v.error) ||
                 tr(
@@ -1090,7 +1130,7 @@ async function request(x) {
               tr('Открыть бота', 'Open bot'),
             ),
           )
-    }
+        }
     signedOutView()
     V = null
     throw Object.assign(new Error(tr('Требуется вход', 'Sign-in required')), {
@@ -2037,7 +2077,7 @@ function renderMain(u, entry) {
       b(tr('В профиль', 'Back to profile'), 'go', 'me', 'outline') +
       '</div>'
   } else if (entry) {
-    main = firstScreen(true)
+    main = firstScreen()
   } else if (page === 'admin' && u.role !== 'user') {
     main = admin()
   } else if (page === 'staffPreview' && V.staffAccess) main = staffPreview()
@@ -2100,7 +2140,9 @@ const profileAvatarButton = () =>
       tr('Изменить аватар', 'Edit avatar') +
       '</strong><small>' +
       (V.me.sex === 'w' && !V.staffAccess
-        ? tr('Сменить фото через бота', 'Change photo via bot')
+        ? browserMode
+          ? tr('Обновить фото и пройти проверку', 'Update photo and verify')
+          : tr('Сменить фото через бота', 'Change photo via bot')
         : tr(
             'Своя фотография или готовый образ',
             'Use your photo or design an avatar',
@@ -2304,7 +2346,10 @@ function profileContent(key) {
     body = panel(
       author(u) +
         profileAvatarButton() +
-        labeled('Telegram ID', e(u.uid)) +
+        labeled(
+          u.uid.startsWith('web-') ? 'ID You Found' : 'Telegram ID',
+          e(u.uid),
+        ) +
         b(tr('Скопировать ID', 'Copy ID'), 'copyAccountId') +
         labeled(tr('Имя или никнейм', 'Name or nickname'), e(u.name || '')) +
         labeled(
@@ -2315,12 +2360,7 @@ function profileContent(key) {
               ? tr('Мужской', 'Man')
               : '—',
         ) +
-        '<small>' +
-        tr(
-          'Вход через Telegram. Отдельного пароля нет.',
-          'You sign in with Telegram. There is no separate password.',
-        ) +
-        '</small>' +
+        (!web ? accountActions(u) : '') +
         b(tr('Изменить анкету', 'Edit profile'), 'profile', '', 'dark') +
         (web && !demo ? b(tr('Выйти', 'Sign out'), 'logout') : '') +
         (u.role === 'user'
@@ -2381,46 +2421,58 @@ function profileContent(key) {
     const r = u.rating
     body =
       '<section class="panel rating-panel"><div class="rating-summary">' +
-      '<span class="rating-emblem">' + ic('rating') + '</span><div>' +
+      '<span class="rating-emblem">' +
+      ic('rating') +
+      '</span><div>' +
       (r
-        ? '<h2 class="rating-value">' + r.score.toFixed(1) +
-          '<small>' + tr(' из 5', ' out of 5') + '</small></h2><p>' +
-          r.count + ' ' + tr(
+        ? '<h2 class="rating-value">' +
+          r.score.toFixed(1) +
+          '<small>' +
+          tr(' из 5', ' out of 5') +
+          '</small></h2><p>' +
+          r.count +
+          ' ' +
+          tr(
             { one: 'оценка', few: 'оценки' }[
               new Intl.PluralRules('ru').select(r.count)
             ] || 'оценок',
             r.count === 1 ? 'rating' : 'ratings',
-          ) + '</p>'
-        : '<h2>' + tr('Пока нет рейтинга', 'No rating yet') +
-          '</h2><p>' + tr(
+          ) +
+          '</p>'
+        : '<h2>' +
+          tr('Пока нет рейтинга', 'No rating yet') +
+          '</h2><p>' +
+          tr(
             'Появится после трёх оценок от разных участников.',
             'Your rating appears after three different members rate you.',
-          ) + '</p>') +
+          ) +
+          '</p>') +
       '</div></div>' +
-        (r && V.ratingBreakdown
-          ? '<div class="profile-score-bars">' +
-            [5, 4, 3, 2, 1]
-              .map((score) => {
-                const count = V.ratingBreakdown[score] || 0
-                return (
-                  '<div><span>' +
-                  score +
-                  ' ★</span><meter min="0" max="' +
-                  r.count +
-                  '" value="' +
-                  count +
-                  '" aria-label="' +
-                  score +
-                  '"></meter><span>' +
-                  Math.round((100 * count) / r.count) +
-                  '%</span></div>'
-                )
-              })
-              .join('') +
-            '</div>'
-          : '') +
+      (r && V.ratingBreakdown
+        ? '<div class="profile-score-bars">' +
+          [5, 4, 3, 2, 1]
+            .map((score) => {
+              const count = V.ratingBreakdown[score] || 0
+              return (
+                '<div><span>' +
+                score +
+                ' ★</span><meter min="0" max="' +
+                r.count +
+                '" value="' +
+                count +
+                '" aria-label="' +
+                score +
+                '"></meter><span>' +
+                Math.round((100 * count) / r.count) +
+                '%</span></div>'
+              )
+            })
+            .join('') +
+          '</div>'
+        : '') +
       '<div class="rating-note"><strong>' +
-      tr('Кто может оценить?', 'Who can rate me?') + '</strong><p>' +
+      tr('Кто может оценить?', 'Who can rate me?') +
+      '</strong><p>' +
       tr(
         'Только собеседники, с которыми вы обменялись сообщениями.',
         'Only people you have exchanged at least one message each with.',
@@ -2464,6 +2516,16 @@ function profileContent(key) {
         ) +
         b(tr('Изменить город в анкете', 'Edit profile city'), 'profile') +
         b(tr('Настроить фильтры ленты', 'Set feed filters'), 'profileFilters'),
+    )
+  } else if (key === 'notifications' && u.uid.startsWith('web-')) {
+    body = panel(
+      '<p>' +
+        tr(
+          'Отклики и переписка доступны в разделе «Сообщения». Чтобы получать уведомления от бота, откройте Mini App и выберите «У меня есть профиль на сайте» до заполнения анкеты.',
+          'See replies under Messages. For Telegram notifications, choose Link website profile in the Mini App before creating a new profile.',
+        ) +
+        '</p>' +
+        b(tr('Сообщения', 'Messages'), 'go', 'chats', 'dark'),
     )
   } else if (key === 'notifications') {
     body = panel(
@@ -2594,13 +2656,21 @@ function profile() {
         [0, 5, 'Аккаунт и активность', 'Account and activity'],
         [5, 10, 'Настройки и приватность', 'Preferences and privacy'],
         [10, 13, 'О сервисе', 'Help and information'],
-      ].map(([start, end, ru, en]) =>
-        '<section class="profile-group"><h2>' + tr(ru, en) + '</h2><div class="profile-menu">' +
-        profileMenu.slice(start, end)
-          .map(([id, icon, ru, en]) => profileRow(icon, tr(ru, en), 'go', id))
-          .join('') +
-        '</div></section>',
-      ).join('') +
+      ]
+        .map(
+          ([start, end, ru, en]) =>
+            '<section class="profile-group"><h2>' +
+            tr(ru, en) +
+            '</h2><div class="profile-menu">' +
+            profileMenu
+              .slice(start, end)
+              .map(([id, icon, ru, en]) =>
+                profileRow(icon, tr(ru, en), 'go', id),
+              )
+              .join('') +
+            '</div></section>',
+        )
+        .join('') +
       '</div>'
     )
   const staffIntro = panel(
@@ -2717,6 +2787,7 @@ function profile() {
 }
 function settings(u) {
   return (
+    (!web && V.access ? accountActions(u) : '') +
     V.blocked
       .map((p) =>
         b(tr('Разблокировать · ', 'Unblock · ') + e(p.name), 'unblock', p.id),
@@ -2726,10 +2797,12 @@ function settings(u) {
     (u.role === 'user'
       ? b(tr('Удалить аккаунт', 'Delete account'), 'delete', '', 'danger')
       : '') +
-    tr(
-      '<small>Команды бота</small><div class="quotas"><div class="bar">Уведомления <strong>/on</strong></div><div class="bar">Рассылки <strong>/news</strong></div><div class="bar">Отключить всё <strong>/off</strong></div></div>',
-      '<small>Bot commands</small><div class="quotas"><div class="bar">Notifications <strong>/on</strong></div><div class="bar">Broadcasts <strong>/news</strong></div><div class="bar">Turn everything off <strong>/off</strong></div></div>',
-    ) +
+    (u.uid.startsWith('web-')
+      ? ''
+      : tr(
+          '<small>Команды бота</small><div class="quotas"><div class="bar">Уведомления <strong>/on</strong></div><div class="bar">Рассылки <strong>/news</strong></div><div class="bar">Отключить всё <strong>/off</strong></div></div>',
+          '<small>Bot commands</small><div class="quotas"><div class="bar">Notifications <strong>/on</strong></div><div class="bar">Broadcasts <strong>/news</strong></div><div class="bar">Turn everything off <strong>/off</strong></div></div>',
+        )) +
     '<small>' +
     tr('Города · ', 'Cities · ') +
     '<a class="plain" target="_blank" rel="noopener noreferrer" href="https://www.geonames.org/">GeoNames</a> · <a class="plain" target="_blank" rel="noopener noreferrer" href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> · ' +
@@ -3393,8 +3466,12 @@ function quiz(data) {
             )
           : woman
             ? tr(
-                'Дальше отправьте в бот своё фото для аватара и запишите кружок по заданию. Видео увидит только модератор. На время проверки доступ к ленте будет закрыт.',
-                'Next, send a profile photo and a video note to the bot. Only a moderator sees your video. Feed access pauses during review.',
+                browserMode
+                  ? 'Загрузите фото и запишите видео на сайте. На время проверки доступ к ленте будет закрыт.'
+                  : 'Дальше отправьте в бот своё фото для аватара и запишите кружок по заданию. Видео увидит только модератор. На время проверки доступ к ленте будет закрыт.',
+                browserMode
+                  ? 'Upload a photo and record a video on the website. Access pauses during review.'
+                  : 'Next, send a profile photo and a video note to the bot. Only a moderator sees your video. Feed access pauses during review.',
               )
             : tr(
                 'Фото по желанию. После теста вы сможете связаться с менеджером для оплаты подписки.',
@@ -3447,6 +3524,49 @@ document.addEventListener('click', (ev) => {
   }
 })
 function managerCard(u) {
+  if (browserMode)
+    return panel(
+      '<h2>' +
+        tr('Подписка', 'Subscription') +
+        '</h2>' +
+        '<strong class="entry-price">' +
+        money(V.basePrice) +
+        ' USDT <small> / ' +
+        tr('30 дней', '30 days') +
+        '</small></strong>' +
+        (u.managerMessage
+          ? '<div class="yf-reply"><strong>' +
+            tr('Ответ менеджера', 'Manager reply') +
+            '</strong><p>' +
+            e(u.managerMessage) +
+            '</p></div>'
+          : '') +
+        (u.managerRequest
+          ? '<p>' +
+            tr(
+              'Заявка отправлена. Ответ менеджера появится здесь. Можно закрыть страницу и вернуться позже.',
+              'Request sent. The reply will appear here. You can come back later.',
+            ) +
+            '</p>'
+          : u.managerReply &&
+              Date.now() - u.managerReply < 3600000 &&
+              u.managerMessage
+            ? ''
+            : '<p>' +
+              tr(
+                'Отправьте заявку на оплату. Менеджер ответит на этой странице и активирует доступ после оплаты.',
+                'Request payment instructions here. Your manager will reply on this page and activate access after payment.',
+              ) +
+              '</p>' +
+              b(
+                tr('Оставить заявку', 'Request subscription'),
+                'requestManager',
+                '',
+                'dark',
+              )) +
+        b(tr('Обновить статус', 'Check status'), 'refresh', '', 'outline'),
+    )
+
   return (
     '<section class="next-card stack"><h2>' +
     (V.entryStep === 'payment'
@@ -3531,6 +3651,24 @@ function managerCard(u) {
   )
 }
 function verification() {
+  if (browserMode)
+    return panel(
+      '<h2>' +
+        tr('Фото и видео', 'Photo and video') +
+        '</h2><p>' +
+        tr(
+          'Выберите фото для аватара. Затем выполните задание перед камерой и запишите 5 секунд без звука. После проверки видео удаляется.',
+          'Choose an avatar photo, then follow a prompt on camera for five seconds without audio. The video is deleted after review.',
+        ) +
+        '</p>' +
+        b(
+          ic('camera') + tr('Пройти проверку', 'Start verification'),
+          'browserReview',
+          '',
+          'dark',
+        ),
+    )
+
   return (
     '<section class="next-card stack"><h2>' +
     tr('Фото и кружок', 'Photo and video') +
@@ -3615,8 +3753,12 @@ function avatarMenu() {
       tr('Сменить фото', 'Change photo'),
       '<p>' +
         tr(
-          'Для замены фото подтвердите анкету и отправьте новое фото с кружком в боте. На время проверки лента будет закрыта.',
-          'Confirm your profile and send a new photo and video note to the bot. Feed access pauses during review.',
+          browserMode
+            ? 'Подтвердите анкету, загрузите новое фото и запишите видео на сайте.'
+            : 'Для замены фото подтвердите анкету и отправьте новое фото с кружком в боте. На время проверки лента будет закрыта.',
+          browserMode
+            ? 'Confirm your details, upload a new photo and record a short video here.'
+            : 'Confirm your profile and send a new photo and video note to the bot. Feed access pauses during review.',
         ) +
         '</p>' +
         b(tr('К анкете', 'Continue'), 'profile', '', 'dark'),
@@ -3645,11 +3787,15 @@ function avatarMenu() {
             'outline',
           )),
   )
+  bindPhoto()
+}
+function bindPhoto(onReady = () => {}) {
   const input = D.querySelector('input[type=file]'),
     canvas = $('#photo-preview')
   input.onchange = async () => {
     const file = input.files[0]
     canvas.hidden = true
+    onReady()
     if (!file) return
     const url = URL.createObjectURL(file)
     try {
@@ -3674,6 +3820,7 @@ function avatarMenu() {
           640,
         )
       canvas.hidden = false
+      onReady()
     } catch (err) {
       input.value = ''
       toast(
@@ -3737,6 +3884,8 @@ new MutationObserver(() => {
     .forEach((img) => photoLoader.observe(img))
 }).observe(document.body, { childList: true, subtree: true })
 function referralLink() {
+  if (browserMode)
+    return location.origin + '/?ref=' + encodeURIComponent(V.me.refCode)
   return 'https://t.me/' + botName + '?start=ref_' + V.me.refCode
 }
 function offer(p) {
@@ -3777,13 +3926,20 @@ function partnersPage() {
       ? '<small>' +
         tr('Демо · ссылка не активна', 'Demo · link disabled') +
         '</small>'
-      : telegramLink(
-          'https://t.me/share/url?url=' +
-            encodeURIComponent(link) +
-            '&text=You%20Found%20%C2%B7%2018%2B',
-          tr('Поделиться', 'Share'),
-        ) +
-        b(tr('Скопировать ссылку', 'Copy link'), 'copyInvite', '', 'outline')) +
+      : browserMode
+        ? b(tr('Скопировать ссылку', 'Copy link'), 'copyInvite', '', 'dark')
+        : telegramLink(
+            'https://t.me/share/url?url=' +
+              encodeURIComponent(link) +
+              '&text=You%20Found%20%C2%B7%2018%2B',
+            tr('Поделиться', 'Share'),
+          ) +
+          b(
+            tr('Скопировать ссылку', 'Copy link'),
+            'copyInvite',
+            '',
+            'outline',
+          )) +
     '</section>' +
     '<h2>' +
     tr('Предложения партнёров', 'Partner offers') +
@@ -4278,10 +4434,7 @@ function admin() {
         'lookup',
         inp(
           'q',
-          tr(
-            'Имя, Telegram ID или @username',
-            'Name, Telegram ID, or @username',
-          ),
+          tr('Имя, ID или @username', 'Name, ID, or @username'),
           lookup,
           'search',
           '',
@@ -4544,13 +4697,18 @@ function userPanel(p) {
     reviewShortcut(p) +
       (p.managerRequest
         ? '<p class="next-note">' +
-          tr(
-            'Заявка на подписку. Отправьте контакт менеджера личным сообщением через бота.',
-            'Subscription request. Reply with the manager contact via the bot.',
-          ) +
+          (p.browserRequest
+            ? tr(
+                'Заявка с сайта. Отправьте инструкции по оплате в поле ниже. Ответ появится в кабинете участника.',
+                'Website request. Send instructions below. They will appear in the member’s account.',
+              )
+            : tr(
+                'Заявка на подписку. Отправьте ответ через бота.',
+                'Subscription request. Reply via the bot.',
+              )) +
           '</p>'
         : '') +
-      '<small>Telegram ' +
+      (p.uid.startsWith('web-') ? '<small>ID You Found ' : '<small>Telegram ') +
       p.uid +
       (p.username ? ' · @' + e(p.username) : '') +
       (p.city ? ' · ' + locationText(p) : '') +
@@ -4582,15 +4740,19 @@ function userPanel(p) {
         tr('Сохранить', 'Save'),
         id,
       ) +
-      form(
-        'direct',
-        area(
-          'text',
-          tr('Личное сообщение через бота', 'Direct message via bot'),
-        ),
-        tr('Отправить', 'Send'),
-        id,
-      ) +
+      (p.uid.startsWith('web-') && !p.browserRequest
+        ? ''
+        : form(
+            'direct',
+            area(
+              'text',
+              p.browserRequest
+                ? tr('Ответ на сайте', 'Reply on website')
+                : tr('Личное сообщение через бота', 'Direct message via bot'),
+            ),
+            tr('Отправить', 'Send'),
+            id,
+          )) +
       (R.manage
         ? form(
             'grant',
@@ -4733,10 +4895,51 @@ function campaign() {
 }
 let pendingCampaign, quote
 async function click(k, id, el) {
+  if (k === 'close') return close()
+  if (['signin', 'signup', 'webSetup', 'webConnect'].includes(k))
+    return browserForm(k, { tr, b, tick, form, inp, modal, botName })
+  if (k === 'webPrivacy')
+    return modal(
+      tr('Конфиденциальность', 'Privacy'),
+      '<p>' + privacyText(tr) + '</p>',
+      'browser-dialog',
+    )
+  if (k === 'webAbout')
+    return modal(
+      tr('Как это работает', 'How it works'),
+      '<p>' +
+        tr(
+          'Создайте аккаунт и выберите формат знакомства. Для мужчин доступ открывается после оплаты подписки, для женщин — после проверки фото и видео.',
+          'Create an account. Men join with a paid subscription. Women complete a photo and video review.',
+        ) +
+        '</p><p>' +
+        tr(
+          'Заполните анкету, опубликуйте объявление или откликнитесь на понравившееся. Переписка останется внутри You Found.',
+          'Complete your profile, post a listing or reply to one you like. Chat inside You Found.',
+        ) +
+        '</p>' +
+        b(tr('Начать', 'Get started'), 'signup', '', 'dark'),
+      'browser-dialog',
+    )
+  if (!V) return
+  if (k === 'browserReview') {
+    stopReview = reviewDialog({
+      tr,
+      modal,
+      request,
+      bindPhoto,
+      toast,
+      finish: async () => {
+        close()
+        await sync()
+      },
+    })
+    return
+  }
+
   const u = V.me,
     A = V.admin,
     a = ad(id)
-  if (k === 'close') return close()
   if (sending && page === 'post') return
   if (k === 'toggleFeedDemo' && V.staffAccess && !demo && page === 'feed') {
     const shown =
@@ -5662,6 +5865,48 @@ async function submit(f) {
     op = f.dataset.op,
     id = f.dataset.id,
     x = { ...Object.fromEntries(data), op, id }
+  if (['signup', 'signin', 'webSetup', 'webConnect'].includes(op)) {
+    const msg = f.querySelector('.yf-error')
+    msg.hidden = true
+    const payload = {
+      op,
+      login: x.login,
+      password: x.password,
+      consent: !!x.consent,
+      ref: params.get('ref'),
+    }
+    try {
+      if (browserMode) {
+        const r = await fetch('/web/account', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        })
+        const answer = await r.json()
+        if (!r.ok) throw Error(answer.error)
+      } else await request(payload)
+      close()
+      if (op === 'signup') page = 'feed'
+      const applied = await sync()
+      if (
+        applied &&
+        V &&
+        !V.me.sex &&
+        V.me.status === 'new' &&
+        !V.staffAccess &&
+        browserMode
+      )
+        chooseSex()
+      if (op === 'webSetup' || op === 'webConnect')
+        toast(tr('Аккаунт связан с сайтом', 'Website account linked'))
+    } catch (error) {
+      if (f.isConnected) {
+        msg.textContent = error.message
+        msg.hidden = false
+      } else if (!error.shown) toast(error.message)
+    }
+    return
+  }
   if (op === 'staffDemoReply' || op === 'staffDemoSend') {
     // These operations only touch browser-memory fixtures; never call sync().
     const context = staffDemoContext(id)
@@ -6012,27 +6257,30 @@ document.addEventListener('submit', async (ev) => {
 })
 if (demo) seed()
 signedOutHeader()
-sync()
-  .then(() => {
-    if (showcase && params.has('avatar')) openAvatar()
-    if (params.get('create') === '1') {
-      if ($('.first-screen')) chooseSex()
-      else if (V?.access && !V.staffAccess) post()
-    }
-  })
-  .catch((err) => {
-    if (!err.shown) {
-      if ($('.splash'))
-        M.innerHTML =
-          empty(
-            tr(
-              'Не удалось загрузить You Found. Проверьте подключение.',
-              'Could not load You Found. Check your connection.',
-            ),
-          ) + tr('<a href="">Повторить</a>', '<a href="">Try again</a>')
-      else toast(err.message)
-    }
-  })
+if (browserMode && document.documentElement.dataset.guest === 'true')
+  showCampaign()
+else
+  sync()
+    .then(() => {
+      if (showcase && params.has('avatar')) openAvatar()
+      if (params.get('create') === '1') {
+        if ($('.first-screen')) chooseSex()
+        else if (V?.access && !V.staffAccess) post()
+      }
+    })
+    .catch((err) => {
+      if (!err.shown) {
+        if ($('.splash'))
+          M.innerHTML =
+            empty(
+              tr(
+                'Не удалось загрузить You Found. Проверьте подключение.',
+                'Could not load You Found. Check your connection.',
+              ),
+            ) + tr('<a href="">Повторить</a>', '<a href="">Try again</a>')
+        else toast(err.message)
+      }
+    })
 if (!demo)
   setInterval(async () => {
     if (

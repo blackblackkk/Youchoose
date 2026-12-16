@@ -1,19 +1,21 @@
 import { mkdtemp, writeFile, rm } from 'node:fs/promises'
-import { spawn } from 'node:child_process'
+import { spawn, execFile } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
+import { promisify } from 'node:util'
 import { check } from './dist/core.js'
 
 // A local seekable input also handles MP4s whose metadata follows the video.
-export async function normalizeMedia(bytes, video = false) {
+export async function normalizeMedia(bytes, video = false, browser = false) {
   check(
     Buffer.isBuffer(bytes) &&
       bytes.length > 12 &&
       bytes.length <= (video ? 9000000 : 4000000),
     'Проверьте размер файла',
   )
+  const webm = browser && video && bytes.readUInt32BE() === 0x1a45dfa3
   check(
     video
-      ? bytes.toString('latin1', 4, 8) === 'ftyp'
+      ? webm || bytes.toString('latin1', 4, 8) === 'ftyp'
       : bytes.readUInt16BE() === 0xffd8,
     'Формат не поддерживается',
   )
@@ -21,12 +23,36 @@ export async function normalizeMedia(bytes, video = false) {
   try {
     const input = dir + '/source'
     await writeFile(input, bytes, { mode: 0o600 })
-    return await transcode(input, video)
+    const result = await transcode(input, video, webm, browser)
+    if (browser && video) {
+      const path = dir + '/normalized.mp4'
+      await writeFile(path, Buffer.from(result.split(',')[1], 'base64'), {
+        mode: 0o600,
+      })
+      const { stdout } = await promisify(execFile)(
+        'ffprobe',
+        [
+          '-v',
+          'error',
+          '-show_entries',
+          'format=duration',
+          '-of',
+          'csv=p=0',
+          path,
+        ],
+        { timeout: 5000 },
+      )
+      check(
+        Number(stdout) >= 4 && Number(stdout) <= 6.5,
+        'Видео должно длиться 5 секунд. Запишите ещё раз.',
+      )
+    }
+    return result
   } finally {
     await rm(dir, { recursive: true, force: true })
   }
 }
-function transcode(input, video) {
+function transcode(input, video, webm, browser) {
   const args = [
     '-loglevel',
     'error',
@@ -38,7 +64,7 @@ function transcode(input, video) {
     '-max_pixels',
     '20000000',
     '-f',
-    video ? 'mov' : 'mjpeg',
+    webm ? 'matroska' : video ? 'mov' : 'mjpeg',
     '-i',
     input,
     '-map',
@@ -54,7 +80,9 @@ function transcode(input, video) {
           '-t',
           '10',
           '-vf',
-          'scale=400:400',
+          browser
+            ? 'fps=24,crop=min(iw\\,ih):min(iw\\,ih),scale=400:400,setsar=1'
+            : 'scale=400:400',
           '-c:v',
           'libx264',
           '-preset',

@@ -212,6 +212,13 @@ async function call(id, x, status = 200) {
   return v;
 }
 try {
+  const guestPage = await (await fetch(base + "/")).text();
+  assert.match(guestPage, /data-guest="true"/);
+  assert.match(guestPage, /data-act="signup">Начать/);
+  assert.match(guestPage, /Найдите своего/);
+  assert.doesNotMatch(guestPage, /t.me\//);
+  for (const path of ["/browser.js", "/lens.webp"])
+    assert.equal((await fetch(base + path)).status, 200);
   const places = await fetch(base + "/cities.txt");
   assert.equal(places.status, 200);
   assert.match(await places.text(), /RU\tSaint Petersburg\tСанкт-Петербург/);
@@ -673,6 +680,150 @@ try {
   );
   console.log(
     "HTTP auth, Mini App, synthetic video, review permissions and removal passed",
+  );
+  // Password accounts share the same moderation queue and platform identity as the Mini App.
+  const submitWeb = async (
+    x,
+    session = "",
+    status = 200,
+    origin = "https://example.org",
+  ) => {
+    const route = ["signup", "signin"].includes(x.op)
+      ? "/web/account"
+      : "/web/api";
+    const r = await fetch(base + route, {
+      method: "POST",
+      headers: { origin, cookie: session, "content-type": "application/json" },
+      body: JSON.stringify(x),
+    });
+    const data = await r.json();
+    assert.equal(r.status, status, x.op + " " + data.error);
+    return {
+      data,
+      session: r.headers
+        .getSetCookie()
+        .find((s) => s.startsWith("__Host-browser="))
+        ?.split(";")[0],
+    };
+  };
+  const credentials = {
+    op: "signup",
+    login: "webTest",
+    password: "synthetic-passphrase",
+    consent: true,
+  };
+  await submitWeb(credentials, "", 401, "https://different.example");
+  await submitWeb({ ...credentials, consent: false }, "", 400);
+  const { session: one } = await submitWeb({
+    ...credentials,
+    id: "99",
+    uid: "99",
+  });
+  assert(one);
+  assert.doesNotMatch(
+    await (await fetch(base + "/", { headers: { cookie: one } })).text(),
+    /data-guest="true"/,
+  );
+  await submitWeb(credentials, "", 409);
+  await submitWeb(
+    { ...credentials, op: "signin", password: "incorrect-pass" },
+    "",
+    401,
+  );
+  const webAction = async (session, x, status) =>
+    (await submitWeb(x, session, status)).data;
+  const wUser = (await webAction(one, { op: "read" })).me;
+  assert(wUser.uid.startsWith("web-") && wUser.role === "user");
+  assert.equal((await webAction(one, verify)).entryStep, "media");
+  await webAction(one, { op: "profile", consent: true, task: "fake" }, 400);
+  const step = await webAction(one, { op: "webChallenge" });
+  const encoded = execFileSync("ffmpeg", [
+    "-loglevel",
+    "error",
+    "-f",
+    "lavfi",
+    "-i",
+    "color=blue:s=320x480:r=24",
+    "-t",
+    "5",
+    "-threads",
+    "1",
+    "-c:v",
+    "libvpx",
+    "-f",
+    "webm",
+    "pipe:1",
+  ]);
+  const videoInput = {
+    op: "webVideo",
+    token: step.token,
+    image: "data:image/jpeg;base64," + photo.toString("base64"),
+    video: encoded.toString("base64"),
+    consent: true,
+  };
+  await webAction(one, videoInput, 400);
+  await tx((s) => {
+    s.users.find((u) => u.id === wUser.id).challenge.at -= 5100;
+  });
+  await webAction(one, { ...videoInput, token: "invalid" }, 400);
+  await webAction(one, videoInput);
+  await webAction(one, videoInput, 400);
+  const queued = (await call(99, { op: "read" })).admin.profiles.find(
+    (p) => p.id === wUser.id,
+  );
+  assert(queued);
+  assert.equal((await webAction(one, { op: "read" })).entryStep, "pending");
+  await call(99, {
+    op: "verify",
+    id: wUser.id,
+    revision: queued.revision,
+    accept: true,
+  });
+  assert.equal((await webAction(one, { op: "read" })).entryStep, "details");
+  assert((await webAction(one, draft)).access);
+  assert.equal(
+    (
+      await db.query("SELECT COUNT(*) AS n FROM recordings WHERE id=$1", [
+        wUser.id,
+      ])
+    ).rows[0].n,
+    0,
+  );
+  await call(82, { op: "read" });
+  await call(82, { ...credentials, op: "webConnect" });
+  assert.equal((await call(82, { op: "read" })).me.id, wUser.id);
+  assert.equal((await webAction(one, { op: "read" })).me.uid, "82");
+  await call(77, { ...credentials, op: "webConnect" }, 409);
+  const mUser = (await call(77, { op: "read" })).me;
+  await call(77, { ...credentials, op: "webSetup", login: "existing" });
+  await call(99, { ...credentials, op: "webSetup", login: "admin_setup" }, 403);
+  const { session: two } = await submitWeb({
+    ...credentials,
+    op: "signin",
+    login: "EXISTING",
+  });
+  assert.equal((await webAction(two, { op: "read" })).me.id, mUser.id);
+  await webAction(two, { op: "logout" });
+  await webAction(two, { op: "read" }, 401);
+  const { session: three } = await submitWeb({
+    ...credentials,
+    login: "payments",
+  });
+  const manEntry = await webAction(three, begin);
+  await webAction(three, { op: "requestManager" });
+  await call(99, { op: "direct", id: manEntry.me.id, text: "Инструкция" });
+  assert.equal(
+    (await webAction(three, { op: "read" })).me.managerMessage,
+    "Инструкция",
+  );
+  await call(99, { op: "grant", plan: "base", days: 30, id: manEntry.me.id });
+  assert((await webAction(three, man)).access);
+  assert(!JSON.stringify(await call(99, { op: "read" })).includes("verifier"));
+  await webAction(three, { op: "delete" });
+  await webAction(three, { op: "read" }, 401);
+  await submitWeb({ ...credentials, op: "signin", login: "payments" }, "", 401);
+  console.log(
+    "Web signup, sign-in, site video, moderation, both linking directions, subscription, logout and deletion verified",
   );
   process.exit(0);
 } catch (e) {

@@ -1,4 +1,5 @@
 import http from "node:http";
+import { landing } from "./dist/browser.js";
 import pg from "pg";
 import { createHmac, timingSafeEqual, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -33,7 +34,10 @@ if (missing.length) {
   console.error("Missing or invalid configuration: " + missing.join(", "));
   process.exit(1);
 }
-const { login, logout, webUser, provider } = await import("./web.mjs");
+const { account, endAccount, credentials } = await import("./accounts.mjs");
+const { browserReview } = await import("./browser-review.mjs");
+const { login, logout, webUser, provider, cookie, sameOrigin } =
+  await import("./web.mjs");
 let client, tx;
 try {
   const database = new URL(DATABASE_URL);
@@ -170,7 +174,17 @@ async function sync(o) {
   locks.set(o.id, job);
   return job;
 }
-async function handle(uid, x, web, username) {
+async function handle(uid, x, web, username, personId) {
+  const current = (s) => {
+    if (!personId) return owner(s, uid);
+    const p = s.users.find((p) => p.id === personId);
+    check(
+      p && p.uid === uid && p.role === "user" && !p.banned,
+      "Войдите заново",
+      401,
+    );
+    return p;
+  };
   if (x.op === "previewStaffFeed") {
     return tx((s) => {
       const saved = s.users.find((u) => u.uid === uid);
@@ -191,14 +205,14 @@ async function handle(uid, x, web, username) {
     check(web, "Недоступно", 403);
     return tx((s) => {
       const copy = structuredClone(s),
-        o = order(copy, owner(copy, uid), x);
+        o = order(copy, current(copy), x);
       return { amount: o.amount, days: o.days };
     });
   }
   if (x.op === "invoice") {
     check(web, "Оплата недоступна", 403);
     const o = await tx((s) => {
-      const u = owner(s, uid),
+      const u = current(s),
         o = order(s, u, x);
       check(
         o.amount === x.expected && o.days === x.days,
@@ -213,7 +227,7 @@ async function handle(uid, x, web, username) {
   if (x.op === "checkPayment") {
     check(web, "Недоступно", 403);
     const list = await tx((s) => {
-      const u = owner(s, uid);
+      const u = current(s);
       check(
         u.status === "approved" && !u.banned,
         "Оплата доступна после одобрения анкеты",
@@ -232,7 +246,11 @@ async function handle(uid, x, web, username) {
     for (const o of list) await sync(o);
     x = { op: "read" };
   }
-  // Only private Telegram updates can submit a video for review.
+  if (["webChallenge", "webVideo"].includes(x.op)) {
+    check(web, "Нет доступа", 403);
+    return browserReview(tx, uid, x);
+  }
+  // Submissions must go through a validated review path.
   check(
     !["profile", "challenge", "saveDraft"].includes(x.op),
     "Обновите приложение и заполните анкету заново",
@@ -240,7 +258,7 @@ async function handle(uid, x, web, username) {
   let uploaded;
   if (x.op === "uploadPhoto") {
     await tx((s) => {
-      const u = owner(s, uid);
+      const u = current(s);
       check(
         !u.banned &&
           (staffAccess(u) || (u.sex === "m" && u.status === "approved")),
@@ -259,7 +277,7 @@ async function handle(uid, x, web, username) {
     );
   }
   return tx(async (s, db) => {
-    const u = owner(s, uid);
+    const u = current(s);
     if (username) u.username = username;
     check(!u.banned, "Доступ приостановлен", 403);
     if (x.op === "photos") {
@@ -331,7 +349,7 @@ async function handle(uid, x, web, username) {
       );
       check(
         p.sex === "w" && p.photo,
-        "Нужны фото и кружок в боте. Отклоните старую заявку и попросите пройти регистрацию заново.",
+        "Нужны фотография и видео. Отклоните старую заявку и попросите пройти регистрацию заново.",
       );
       const result = await db.query(
         "SELECT 1 FROM recordings JOIN portraits USING (id) WHERE id=$1",
@@ -357,6 +375,8 @@ async function handle(uid, x, web, username) {
       await db.query("DELETE FROM recordings WHERE id=$1", [
         x.op === "delete" ? u.id : x.id,
       ]);
+    if (["delete", "erase"].includes(x.op) && target)
+      await db.query("DELETE FROM yf_accounts WHERE person_id=$1", [target.id]);
     if (x.op === "delete") return { deleted: true };
     const view = snapshot(s, u, web);
     if (view.billing) view.billing.paymentReady = paymentReady;
@@ -366,6 +386,8 @@ async function handle(uid, x, web, username) {
 const assets = new Map(
   [
     "app.js",
+    "lens.webp",
+    "browser.js",
     "core.js",
     "places.js",
     "suggest.js",
@@ -386,6 +408,27 @@ const assets = new Map(
 );
 const cities = readFileSync("dist/cities.txt.gz");
 const html = readFileSync("dist/index.html", "utf8");
+// Include the ad headline, description and logo in the initial response for crawlers and slow connections.
+const campaign = landing({
+  tr: (ru) => ru,
+  b: (label, action, id = "", cls = "") =>
+    `<button type="button" class="${cls}" data-act="${action}">${label}</button>`,
+  ic: () =>
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M4 12h16m-6-6 6 6-6 6"/></svg>',
+  picker: "",
+});
+const publicHtml = html
+  .replace(
+    "<body><header></header>",
+    '<body class="entry campaign"><header>' + campaign.header + "</header>",
+  )
+  .replace(/<main>.*?<\/main>/, "<main>" + campaign.main + "</main>")
+  .replace(
+    "<title>",
+    '<meta property="og:image" content="' +
+      new URL("/lens.webp", ORIGIN).href +
+      '"><link rel="preload" href="/lens.webp" as="image"><title>',
+  );
 http
   .createServer(async (req, res) => {
     res.setHeader("Cache-Control", "no-store");
@@ -441,13 +484,16 @@ http
         if (["/", "/mini", "/admin", "/subscribe"].includes(path)) {
           if (path !== "/mini") res.setHeader("X-Frame-Options", "DENY");
           res.setHeader("Content-Type", "text/html; charset=utf-8");
+          const guest =
+            path !== "/mini" && !cookie(req, "sid") && !cookie(req, "browser");
           return res.end(
-            html
+            (guest ? publicHtml : html)
               .replace(
                 'data-mode="demo"',
                 'data-mode="' +
                   (path === "/mini" ? "mini" : "web") +
                   '"' +
+                  (guest ? ' data-guest="true"' : "") +
                   (path !== "/mini" && !process.env.TG_CLIENT_SECRET
                     ? ' data-web-login="off"'
                     : ""),
@@ -462,21 +508,38 @@ http
         }
       }
       check(
-        req.method === "POST" && ["/api", "/web/api"].includes(path),
+        req.method === "POST" &&
+          ["/api", "/web/api", "/web/account"].includes(path),
         "Нет страницы",
         404,
       );
-      const web = path === "/web/api",
-        u = web ? webUser(req) : auth(req.headers.authorization);
+      const signing = path === "/web/account",
+        web = path === "/web/api";
+      if (signing) sameOrigin(req);
+      const u = signing
+        ? null
+        : web
+          ? cookie(req, "browser")
+            ? await account(req, tx)
+            : webUser(req)
+          : auth(req.headers.authorization);
       let size = 0,
         chunks = [];
       for await (const b of req) {
         size += b.length;
-        check(size < 12000000, "Видео слишком большое");
+        check(size < (signing ? 4096 : 12000000), "Видео слишком большое");
         chunks.push(b);
       }
       const x = JSON.parse(Buffer.concat(chunks).toString());
-      if (web && x.op === "logout") return logout(req, res);
+      check(x && typeof x.op === "string", "Выберите действие");
+      if (signing) {
+        res.setHeader("Content-Type", "application/json");
+        return res.end(JSON.stringify(await credentials(req, res, tx, x)));
+      }
+      if (web && x.op === "logout") {
+        await endAccount(req, res, tx);
+        return logout(req, res);
+      }
       res.setHeader("Content-Type", "application/json");
       if (!web) {
         const state = await channelAccess(
@@ -496,7 +559,24 @@ http
           );
         }
       }
-      res.end(JSON.stringify(await handle(String(u.id), x, web, u.username)));
+      if (!web && ["webSetup", "webConnect"].includes(x.op)) {
+        return res.end(
+          JSON.stringify(await credentials(req, res, tx, x, String(u.id))),
+        );
+      }
+      if (u.personId)
+        check(
+          !["role", "grant", "verify", "moderate", "erase", "direct"].includes(
+            x.op,
+          ),
+          "Нет доступа",
+          403,
+        );
+      res.end(
+        JSON.stringify(
+          await handle(String(u.id), x, web, u.username, u.personId),
+        ),
+      );
     } catch (e) {
       res.statusCode = e.status || 400;
       res.end(
