@@ -211,7 +211,7 @@ console.log('Welcome photo, caption and Mini App button passed')
 
 const brandState = fresh()
 const txBrand = (fn) => fn(brandState)
-const currentBot = { username: 'YouChooseAp_bot', id: 123 }
+const currentBot = { username: 'Youfoundappbot', id: 123 }
 const names = { '': 'YouChoose', ru: 'YouChoose', en: '' }
 const calls = []
 const originalFetch = globalThis.fetch
@@ -245,7 +245,7 @@ try {
     assert.equal(method, 'setMyDescription')
     assert.equal(
       input.description,
-      'You Found. @YouChooseAp_bot @youfounddating',
+      'You Found. @Youfoundappbot @youfounddating',
     )
     return result(true)
   }
