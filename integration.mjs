@@ -11,6 +11,10 @@ import { storage } from "./store.mjs";
 import { questions, interests } from "./dist/core.js";
 import { miniInitData } from "./dist/core.js";
 Object.assign(process.env, {
+  GOOGLE_CLIENT_ID: "google-test",
+  GOOGLE_CLIENT_SECRET: "fixture",
+  APPLE_CLIENT_ID: "apple-test",
+  APPLE_CLIENT_SECRET: "fixture",
   BOT_TOKEN: "123:test",
   ADMIN_IDS: "98,99",
   ORIGIN: "https://example.org",
@@ -69,11 +73,52 @@ let channelStatus = "member",
   checks = 0;
 const oidc = generateKeyPairSync("ed25519");
 const webBuyer = 12345;
+let socialNonce;
+const socialKeys = generateKeyPairSync("rsa", { modulusLength: 2048 });
 let merchantInvoice,
   merchantPaid = false,
   merchantWrongAmount = false;
 globalThis.fetch = async (target, options) => {
   const url = new URL(target);
+  if (
+    [
+      "www.googleapis.com",
+      "oauth2.googleapis.com",
+      "appleid.apple.com",
+    ].includes(url.hostname)
+  ) {
+    if (url.pathname.endsWith("/keys") || url.pathname.endsWith("/certs"))
+      return Response.json({
+        keys: [
+          { ...socialKeys.publicKey.export({ format: "jwk" }), kid: "local" },
+        ],
+      });
+    const google = url.hostname === "oauth2.googleapis.com";
+    assert.equal(!!options.body.get("code_verifier"), google);
+    const enc = (obj) => Buffer.from(JSON.stringify(obj)).toString("base64url");
+    const now = Math.floor(Date.now() / 1000);
+    const payload =
+      enc({ alg: "RS256", kid: "local" }) +
+      "." +
+      enc({
+        sub: "subject",
+        nonce: socialNonce,
+        iss: google
+          ? "https://accounts.google.com"
+          : "https://appleid.apple.com",
+        aud: google ? "google-test" : "apple-test",
+        iat: now,
+        exp: now + 3600,
+      });
+    return Response.json({
+      id_token:
+        payload +
+        "." +
+        sign("sha256", Buffer.from(payload), socialKeys.privateKey).toString(
+          "base64url",
+        ),
+    });
+  }
   if (url.hostname === "api.telegram.org") {
     if (url.pathname.endsWith("/getFile")) {
       const name = JSON.parse(options.body).file_id;
@@ -215,9 +260,15 @@ try {
   const guestPage = await (await fetch(base + "/")).text();
   assert.match(guestPage, /data-guest="true"/);
   assert.match(guestPage, /data-act="signup">Начать/);
-  assert.match(guestPage, /Найдите своего/);
+  assert.match(guestPage, /Найдите/);
+  assert.match(guestPage, /Войти через Google/);
+  assert.match(guestPage, /Войти через Apple/);
+  assert.match(guestPage, /Войти через Telegram/);
+  assert.match(guestPage, /Войти через Email/);
+  assert.doesNotMatch(guestPage, /через TON/i);
+  assert.match(guestPage, /id="more-logins" hidden/);
   assert.doesNotMatch(guestPage, /t.me\//);
-  for (const path of ["/browser.js", "/lens.webp"])
+  for (const path of ["/browser.js", "/together.webp"])
     assert.equal((await fetch(base + path)).status, 200);
   const places = await fetch(base + "/cities.txt");
   assert.equal(places.status, 200);
@@ -688,7 +739,7 @@ try {
     status = 200,
     origin = "https://example.org",
   ) => {
-    const route = ["signup", "signin"].includes(x.op)
+    const route = ["signup", "signin", "telegramCode"].includes(x.op)
       ? "/web/account"
       : "/web/api";
     const r = await fetch(base + route, {
@@ -702,7 +753,11 @@ try {
       data,
       session: r.headers
         .getSetCookie()
-        .find((s) => s.startsWith("__Host-browser="))
+        .find((s) =>
+          s.startsWith(
+            x.op === "telegramCode" ? "__Host-sid=" : "__Host-browser=",
+          ),
+        )
         ?.split(";")[0],
     };
   };
@@ -824,6 +879,72 @@ try {
   await submitWeb({ ...credentials, op: "signin", login: "payments" }, "", 401);
   console.log(
     "Web signup, sign-in, site video, moderation, both linking directions, subscription, logout and deletion verified",
+  );
+  const email = { ...credentials, login: "Name+test@example.com" };
+  const webByEmail = await submitWeb(email);
+  const back = await submitWeb({
+    ...email,
+    login: email.login.toLowerCase(),
+    op: "signin",
+  });
+  assert.equal(
+    (await webAction(webByEmail.session, { op: "read" })).me.id,
+    (await webAction(back.session, { op: "read" })).me.id,
+  );
+  await submitWeb({ ...email, login: "name@" }, "", 400);
+  const telegram = (await call(4517, { op: "read" })).me;
+  const getCode = async () =>
+    (await send(4517, { text: "/start website" })).match(
+      /<code>([A-Z2-9]+)<\/code>/,
+    )[1];
+  const old = await getCode();
+  const code = await getCode();
+  await submitWeb({ op: "telegramCode", code: old }, "", 401);
+  const { session: tgSession } = await submitWeb({ op: "telegramCode", code });
+  assert(tgSession);
+  assert.equal((await webAction(tgSession, { op: "read" })).me.id, telegram.id);
+  await submitWeb({ op: "telegramCode", code }, "", 401);
+  assert.doesNotMatch(await send(99, { text: "/start website" }), /<code>/);
+  const { issueCode, redeemCode } = await import("./login-code.mjs");
+  assert.equal(redeemCode(issueCode("test", 10), 300010), undefined);
+  const socialFlow = async (name, reject = false) => {
+    const start = await fetch(base + "/auth/" + name, { redirect: "manual" });
+    const next = new URL(start.headers.get("location"));
+    assert.equal(
+      next.searchParams.get("redirect_uri"),
+      "https://example.org/auth/" + name + "/callback",
+    );
+    assert.equal(next.searchParams.get("response_type"), "code");
+    const state = next.searchParams.get("state");
+    socialNonce = reject ? "invalid" : next.searchParams.get("nonce");
+    const callback = () =>
+      fetch(base + "/auth/" + name + "/callback?code=example&state=" + state, {
+        redirect: "manual",
+        headers: { cookie: start.headers.getSetCookie()[0].split(";")[0] },
+      });
+    const result = await callback();
+    assert.equal(
+      result.headers.get("location"),
+      reject ? "/?auth_error=1" : "/",
+    );
+    assert.equal((await callback()).headers.get("location"), "/?auth_error=1");
+    if (!reject)
+      return (
+        await webAction(
+          result.headers
+            .getSetCookie()
+            .find((s) => s.startsWith("__Host-browser="))
+            .split(";")[0],
+          { op: "read" },
+        )
+      ).me.id;
+  };
+  await socialFlow("google", true);
+  const googleId = await socialFlow("google");
+  assert.equal(googleId, await socialFlow("google"));
+  assert.notEqual(googleId, await socialFlow("apple"));
+  console.log(
+    "Email, Telegram code, expiry, replay, simulated Google and Apple callbacks passed",
   );
   process.exit(0);
 } catch (e) {

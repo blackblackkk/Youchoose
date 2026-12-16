@@ -5,9 +5,10 @@ import {
   timingSafeEqual,
   createHash,
 } from 'node:crypto'
+import { redeemCode } from './login-code.mjs'
 import { promisify } from 'node:util'
 import { person, attachReferral } from './dist/core.js'
-import { cookie, ensure, set, sameOrigin } from './web.mjs'
+import { cookie, ensure, set, sameOrigin, telegramSession } from './web.mjs'
 
 const derive = promisify(scrypt)
 const seconds = 14 * 86400
@@ -83,8 +84,11 @@ export async function credentials(req, res, tx, x, tgUid) {
   )
   const login = typeof x.login === 'string' ? x.login.trim().toLowerCase() : ''
   ensure(
-    /^[a-z0-9][a-z0-9_.-]{3,31}$/.test(login),
-    'Логин от 4 до 32 символов. Используйте латиницу, цифры, точку, дефис или подчёркивание.',
+    /^[a-z0-9][a-z0-9_.-]{3,31}$/.test(login) ||
+      (login.length <= 254 &&
+        /^[a-z0-9_+.-]{1,64}@[a-z0-9-]+(?:\.[a-z0-9-]+)+$/.test(login)),
+
+    'Введите email или логин от 4 до 32 символов латиницей.',
     400,
   )
   ensure(
@@ -181,19 +185,69 @@ export async function credentials(req, res, tx, x, tgUid) {
       }
     }
     if (!fromMini) {
-      await db.query(
-        'DELETE FROM yf_sessions WHERE expires<=now() OR token=$1',
-        [token(req)],
-      )
-      await db.query(
-        "INSERT INTO yf_sessions(token,person_id,expires) VALUES($1,$2,now()+interval '14 days')",
-        [digest(sid), u.id],
-      )
+      await saveSession(req, db, u, sid)
     }
   })
-  if (!fromMini) {
-    set(res, 'sid', '', 0)
-    set(res, 'browser', sid, seconds)
-  }
+  if (!fromMini) sessionCookies(res, sid)
   return { ok: true }
+}
+
+async function saveSession(req, db, u, sid) {
+  await db.query('DELETE FROM yf_sessions WHERE expires<=now() OR token=$1', [
+    token(req),
+  ])
+  await db.query(
+    "INSERT INTO yf_sessions(token,person_id,expires) VALUES($1,$2,now()+interval '14 days')",
+    [digest(sid), u.id],
+  )
+}
+function sessionCookies(res, sid) {
+  set(res, 'sid', '', 0)
+  set(res, 'browser', sid, seconds)
+}
+
+export async function telegramCode(req, res, tx, x) {
+  sameOrigin(req)
+  limit(
+    'code:' + (req.headers['cf-connecting-ip'] || req.socket.remoteAddress),
+    40,
+  )
+  const uid = redeemCode(x.code)
+  ensure(
+    uid && !process.env.ADMIN_IDS.split(',').includes(uid),
+    'Неверный код или истекли 5 минут. Запросите новый код в боте.',
+  )
+  const personId = await tx((s) => {
+    const u = person(s, uid)
+    ensure(!u.banned && u.role === 'user', 'Вход недоступен', 403)
+    return u.id
+  })
+  telegramSession(req, res, { id: uid, personId })
+  return { ok: true }
+}
+
+// Use opaque subjects, never a provider's email. No password can match an external-only login.
+export async function socialSession(req, res, tx, provider, subject) {
+  const login = provider + ':' + digest(subject)
+  const sid = randomBytes(32).toString('base64url')
+  await tx(async (s, db) => {
+    const found = (
+      await db.query('SELECT person_id FROM yf_accounts WHERE login=$1', [
+        login,
+      ])
+    ).rows[0]
+    let u
+    if (found) u = s.users.find((v) => v.id === found.person_id)
+    else {
+      u = person(s, 'web-' + randomUUID())
+      await db.query(
+        'INSERT INTO yf_accounts(person_id,login,salt,verifier) VALUES($1,$2,$3,$4)',
+        [u.id, login, '', ''],
+      )
+      u.webAccess = true
+    }
+    ensure(u && !u.banned && u.role === 'user', 'Вход недоступен', 403)
+    await saveSession(req, db, u, sid)
+  })
+  sessionCookies(res, sid)
 }

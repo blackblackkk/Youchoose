@@ -150,13 +150,15 @@ export async function login(req, res, url) {
       signal: AbortSignal.timeout(10000),
     })
   ).json()
-  const user = await identity(id_token, keys),
-    sid = random()
+  telegramSession(req, res, await identity(id_token, keys))
+  redirect(res, f.destination)
+}
+export function telegramSession(req, res, user) {
+  const sid = random()
   sessions.delete(digest(cookie(req, 'sid') || ''))
   sessions.set(digest(sid), { user, until: Date.now() + 3600000 })
   set(res, 'sid', sid, 3600)
   set(res, 'browser', '', 0)
-  redirect(res, f.destination)
 }
 export function logout(req, res) {
   sessions.delete(digest(cookie(req, 'sid') || ''))

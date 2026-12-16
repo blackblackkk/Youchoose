@@ -1,3 +1,4 @@
+import { issueCode } from './login-code.mjs'
 import { randomInt, randomUUID } from 'node:crypto'
 import { normalizeMedia, savePhoto } from './media.mjs'
 import { readFileSync } from 'node:fs'
@@ -285,6 +286,28 @@ export async function handleUpdate(update, tx) {
     if (state !== 'member') return
   }
   if (state !== 'member') return invite(uid, state)
+  if (text === '/start website' || text === '/website') {
+    const allowed = await tx((s) => {
+      const user = s.users.find((p) => p.uid === uid)
+      return (
+        !process.env.ADMIN_IDS?.split(',').includes(uid) &&
+        !user?.banned &&
+        (!user || user.role === 'user')
+      )
+    })
+    return api('sendMessage', {
+      chat_id: uid,
+      parse_mode: 'HTML',
+      protect_content: true,
+      text: allowed
+        ? 'Код для входа в You Found\n\n<code>' +
+          issueCode(uid) +
+          '</code>\n\nВведите его только на ' +
+          new URL(process.env.ORIGIN).hostname +
+          ' в течение 5 минут. Никому не пересылайте код. Если вы не запрашивали вход, проигнорируйте сообщение.'
+        : 'Для этого аккаунта вход по коду недоступен. Откройте Mini App.',
+    })
+  }
   if (media) {
     const reply = await reviewMedia(tx, uid, m).catch(
       () =>

@@ -1,35 +1,131 @@
-export function landing({ tr, b, ic, picker }) {
-  const title = tr('Найдите своего', 'Find your')
-  const noun = tr('человека', 'person')
-  const signIn = b(tr('Войти', 'Sign in'), 'signin', '', 'yf-sign')
+const marks = {
+  google:
+    '<path d="M22.6 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.94c-.26 1.37-1.04 2.53-2.2 3.31v2.76h3.56c2.08-1.92 3.3-4.74 3.3-8.08ZM12 23c2.97 0 5.46-.98 7.28-2.67l-3.56-2.76c-.98.66-2.23 1.06-3.72 1.06-2.87 0-5.3-1.94-6.17-4.55H2.15v2.84A11 11 0 0 0 12 23ZM5.83 14.08a6.6 6.6 0 0 1 0-4.16V7.08H2.15a11 11 0 0 0 0 9.84ZM12 5.37c1.62 0 3.06.56 4.2 1.65l3.14-3.14A10.53 10.53 0 0 0 12 1a11 11 0 0 0-9.85 6.08l3.68 2.84C6.7 7.31 9.13 5.37 12 5.37Z"/>',
+  apple:
+    '<path d="M17.1 1c.1 1.45-.53 2.78-1.35 3.7-.85.96-2.25 1.7-3.58 1.61-.17-1.36.52-2.82 1.32-3.66C14.36 1.68 15.91 1 17.1 1Zm3.94 16.3c-.48 1.14-.73 1.66-1.36 2.61-1.02 1.51-2.45 3.39-4.23 3.09-1.37-.24-1.89-.86-3.52-.86s-2.26.86-3.58.9c-1.7.04-3-1.73-4.03-3.24C1.4 15.57 1.1 9.9 4.86 7.65c1.57-.95 3.6-1.1 5.19-.53.79.27 1.5.68 2.13.68.68 0 1.75-.58 2.84-.81 2.13-.46 4.33.33 5.58 2.05-3.72 2.04-3.25 7.04.44 8.26Z"/>',
+  telegram:
+    '<path d="M21.87 2.92 1.95 10.6c-1.34.53-1.33 1.26-.24 1.6l5.08 1.59L18.6 6.34c.55-.35 1-.16.6.21l-9.57 8.66-.37 5.3c.54 0 .78-.24 1.07-.52l2.5-2.43 5.17 3.82c.95.53 1.63.25 1.87-.88l3.4-16.05c.35-1.4-.55-1.88-1.4-1.53Z"/>',
+  mail: '<g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="2.5" y="4.5" width="19" height="15" rx="3"/><path d="m3.3 6.5 8.7 6.4 8.7-6.4"/></g>',
+  down: '<path fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" d="m6 9 6 6 6-6"/>',
+  play: '<path d="M7 4.9a1 1 0 0 1 1.55-.84l11 7.1a1 1 0 0 1 0 1.68l-11 7.1A1 1 0 0 1 7 19Z"/>',
+  pause:
+    '<rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/>',
+}
+const mark = (k) =>
+  '<svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor">' +
+  marks[k] +
+  '</svg>'
+export function landing({ tr, b, ic, picker, providers = '' }) {
+  const available = providers.split(' ')
+  const label = (provider) => tr('Войти через ', 'Sign in with ') + provider
+  const socials = ['Google', 'Apple'].map((name) => {
+    const key = name.toLowerCase(),
+      content = mark(key) + label(name)
+    return available.includes(key)
+      ? {
+          ready: true,
+          html:
+            '<a class="yf-provider" href="/auth/' +
+            key +
+            '">' +
+            content +
+            '</a>',
+        }
+      : {
+          ready: false,
+          html:
+            '<button type="button" class="yf-provider pending" disabled>' +
+            content +
+            '<small>' +
+            tr('Скоро', 'Soon') +
+            '</small></button>',
+        }
+  })
+  const primary = socials.filter((s) => s.ready).map((s) => s.html)
+  const extra = socials.filter((s) => !s.ready).map((s) => s.html)
   const start = b(
     tr('Начать', 'Get started') + ic('arrow'),
     'signup',
     '',
-    'yf-start',
+    'yf-provider yf-start',
   )
-  const text = tr(
-    'Размещайте объявления, знакомьтесь и общайтесь с людьми по всему миру.',
-    'Post a listing, meet new people and start conversations around the world.',
+  const mail = b(
+    mark('mail') + label('Email'),
+    'signin',
+    '',
+    'yf-provider yf-mail',
   )
-  const spark = '<i class="yf-spark" aria-hidden="true"></i>'
+  const tg = b(
+    mark('telegram') + label('Telegram'),
+    'telegramLogin',
+    '',
+    'yf-provider',
+  )
+  if (!primary.length) primary.push(start)
+  else extra.unshift(start)
+  primary.push(tg)
+  if (primary.length < 3) primary.push(mail)
+  else extra.unshift(mail)
+  const motion = tr('Анимация фона', 'Background motion')
   return {
-    header: `<div><div class="yf-word"><img src="/youfound.svg" alt="You Found"></div>
-      <div class="header-tools"><span class="age">18+</span>${picker}${signIn}</div></div>`,
-    main: `<section class="yf-hero">
-      <div class="yf-copy"><h1>${title}<em>${noun}</em></h1>
-        <p>${text}</p>${start}</div>
-      <div class="yf-art" aria-hidden="true">
-        <div class="yf-orbit"></div><div class="yf-orbit second"></div>
-        <img src="/lens.webp" alt="" width="960" height="960" fetchpriority="high">
-        ${spark}${spark}${spark}
+    header: `<div><div class="yf-brand"><img src="/youfound-icon.svg" alt=""><div class="yf-word"><img src="/youfound.svg" alt="You Found"></div></div>
+      <div class="header-tools">${picker}<button type="button" class="yf-motion" data-act="motion" aria-pressed="false" aria-label="${motion}">${mark('play')}${mark('pause')}</button></div></div>`,
+    main: `<div class="yf-cover" aria-hidden="true"><img src="/together.webp" alt="" fetchpriority="high"></div>
+    <section class="yf-hero">
+      <h1>${tr('Найдите', 'Find')}<span><em>${tr('своего', 'your')}</em> ${tr('человека', 'person')}</span></h1>
+      <p>${tr('Знакомьтесь по объявлениям и общайтесь с людьми по всему миру.', 'Meet through personal listings and start conversations around the world.')}</p>
+      <div class="yf-providers">${primary.join('')}
+        <div id="more-logins" hidden>${extra.join('')}</div>
       </div>
-    </section>
-    <footer class="yf-foot"><span>© You Found</span>
-      ${b(tr('Конфиденциальность', 'Privacy'), 'webPrivacy')}
-      ${b(tr('Как это работает', 'How it works'), 'webAbout')}
-    </footer>`,
+      <button class="yf-more" data-act="moreLogins" aria-controls="more-logins" aria-expanded="false"><span>${tr('Ещё', 'More')}</span><span>${tr('Свернуть', 'Show less')}</span>${mark('down')}</button>
+      <footer class="yf-foot">${b(tr('Как это работает', 'How it works'), 'webAbout')}<span>·</span>${b(tr('Конфиденциальность', 'Privacy'), 'webPrivacy')}<div>© 2026 You Found &nbsp;·&nbsp; 18+</div></footer>
+    </section>`,
   }
+}
+export function telegramForm({ tr, modal, form, inp, botName, b }) {
+  if (document.documentElement.dataset.webLogin !== 'off') {
+    location.assign('/login')
+    return
+  }
+  modal(
+    tr('Вход через Telegram', 'Telegram sign-in'),
+    '<p>' +
+      tr(
+        'Откройте бота и нажмите «Запустить». Если вы уже подписаны на канал, бот сразу пришлёт одноразовый код. Иначе подпишитесь и отправьте /website.',
+        'Open the bot and tap Start. If you have not joined the channel, join and send /website to get your code.',
+      ) +
+      '</p>' +
+      '<a class="outline" href="https://t.me/' +
+      botName +
+      '?start=website" target="_blank" rel="noopener noreferrer">' +
+      mark('telegram') +
+      tr('Получить код', 'Get code') +
+      '</a>' +
+      form(
+        'telegramCode',
+        inp(
+          'code',
+          tr('Код из бота', 'Code from the bot'),
+          '',
+          'text',
+          'required autocomplete="one-time-code" spellcheck="false" autocapitalize="characters" maxlength="48" placeholder="XXXX XXXX XXXX"',
+        ) +
+          '<small>' +
+          tr(
+            'Код действует 5 минут. Не сообщайте его другим людям.',
+            'The code expires in 5 minutes. Never share it.',
+          ) +
+          '</small><small class="yf-error" role="alert" hidden></small>',
+        tr('Войти', 'Sign in'),
+      ) +
+      b(
+        tr('Войти по email или логину', 'Use email or username'),
+        'signin',
+        '',
+        'yf-switch',
+      ),
+    'browser-dialog',
+  )
 }
 
 export function browserForm(op, { tr, b, tick, form, inp, modal, botName }) {
@@ -46,7 +142,7 @@ export function browserForm(op, { tr, b, tick, form, inp, modal, botName }) {
         : tr('С возвращением', 'Welcome back')
   const caption = signup
     ? tr(
-        'Логин виден только вам. Сохраните пароль в браузере — восстановить его по почте пока нельзя.',
+        'Email или логин виден только вам. Сохраните пароль. Восстановление по почте пока недоступно.',
         'Your login is private. Save your password in your browser. Email recovery is unavailable.',
       )
     : setup
@@ -80,14 +176,11 @@ export function browserForm(op, { tr, b, tick, form, inp, modal, botName }) {
   const credentialFields =
     inp(
       'login',
-      tr('Логин', 'Login'),
+      tr('Email или логин', 'Email or username'),
       '',
       'text',
-      'required autocomplete="username" autocapitalize="none" spellcheck="false" minlength="4" maxlength="32" placeholder="' +
-        tr(
-          'Латиница и цифры, от 4 символов',
-          'At least 4 Latin letters or digits',
-        ) +
+      'required autocomplete="username" autocapitalize="none" spellcheck="false" minlength="4" maxlength="254" placeholder="' +
+        tr('name@example.com', 'name@example.com') +
         '"',
     ) +
     inp(
@@ -110,7 +203,7 @@ export function browserForm(op, { tr, b, tick, form, inp, modal, botName }) {
       : '') +
     (op !== 'signin' ? tick('consent', consent, false, '1', 'required') : '') +
     '<small class="yf-error" role="alert" hidden></small>'
-  const help = tr('Уже есть анкета в Telegram?', 'Already use Telegram?')
+
   const button = setup
     ? tr('Сохранить', 'Save')
     : connect
@@ -118,23 +211,12 @@ export function browserForm(op, { tr, b, tick, form, inp, modal, botName }) {
       : signup
         ? tr('Продолжить', 'Continue')
         : tr('Войти', 'Sign in')
-  const telegram =
-    document.documentElement.dataset.webLogin !== 'off'
-      ? '<a class="outline" href="/login">' +
-        tr('Войти через Telegram', 'Sign in with Telegram') +
-        '</a>'
-      : '<details><summary>' +
-        help +
-        '</summary><p>' +
-        tr(
-          'Откройте Mini App и нажмите «Вход на сайте» в разделе «Профиль» → «Мой аккаунт» или на экране регистрации. Создайте логин и пароль, затем войдите здесь.',
-          'Choose Website login from Profile → My account or on the registration screen in the Mini App. Set a login and password, then sign in here.',
-        ) +
-        '</p><a class="outline" rel="noopener" target="_blank" href="https://t.me/' +
-        botName +
-        '">' +
-        tr('Открыть бота', 'Open bot') +
-        '</a></details>'
+  const telegram = b(
+    mark('telegram') + tr('Войти через Telegram', 'Sign in with Telegram'),
+    'telegramLogin',
+    '',
+    'outline',
+  )
   modal(
     head,
     '<p>' +
@@ -157,7 +239,7 @@ export function browserForm(op, { tr, b, tick, form, inp, modal, botName }) {
 
 export const privacyText = (tr) =>
   tr(
-    'Логин нужен для входа и не показывается участникам. Данные анкеты и объявления хранятся в общей базе сайта и Mini App. Фото профиля видно участникам после регистрации. Видео доступно только модераторам и удаляется из базы после решения. Удалить аккаунт можно в профиле.',
+    'Email или логин нужен для входа и не показывается участникам. Данные анкеты и объявления хранятся в общей базе сайта и Mini App. Фото профиля видно участникам после регистрации. Видео доступно только модераторам и удаляется из базы после решения. Удалить аккаунт можно в профиле.',
     'Your login stays private. Profiles and listings share one database with the Mini App. Members see your profile photo after registration. Only reviewers see your video and it is deleted after review. You can delete your account in your profile.',
   )
 

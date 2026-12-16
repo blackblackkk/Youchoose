@@ -1,4 +1,10 @@
-import { landing, browserForm, privacyText, reviewDialog } from './browser.js'
+import {
+  landing,
+  telegramForm,
+  browserForm,
+  privacyText,
+  reviewDialog,
+} from './browser.js'
 import { setupPlaces } from './suggest.js'
 import { makeShowcase } from './showcase.js'
 import {
@@ -394,9 +400,25 @@ function showCampaign() {
     'You Found · Знакомства по всему миру',
     'You Found · Dating worldwide',
   )
-  const view = landing({ tr, b, ic, picker: languagePicker() })
+  const view = landing({
+    tr,
+    b,
+    ic,
+    picker: languagePicker(),
+    providers: document.documentElement.dataset.social,
+  })
   H.innerHTML = view.header
   M.innerHTML = view.main
+  if (params.get('auth_error') === '1') {
+    params.delete('auth_error')
+    history.replaceState(null, '', location.pathname)
+    toast(
+      tr(
+        'Не удалось войти. Выберите другой способ или попробуйте ещё раз.',
+        'Sign-in was cancelled or failed. Try again.',
+      ),
+    )
+  }
 }
 function accountActions(u) {
   if (demo) return ''
@@ -4898,6 +4920,21 @@ async function click(k, id, el) {
   if (k === 'close') return close()
   if (['signin', 'signup', 'webSetup', 'webConnect'].includes(k))
     return browserForm(k, { tr, b, tick, form, inp, modal, botName })
+  if (k === 'telegramLogin')
+    return telegramForm({ tr, modal, form, inp, botName, b })
+  if (k === 'motion') {
+    const on = document.body.classList.toggle('yf-moving')
+    el.setAttribute('aria-pressed', String(on))
+    return
+  }
+  if (k === 'moreLogins') {
+    const extra = $('#more-logins')
+    extra.hidden = !extra.hidden
+    el.setAttribute('aria-expanded', String(!extra.hidden))
+    if (!extra.hidden && el.getBoundingClientRect().bottom > innerHeight)
+      el.scrollIntoView({ block: 'end' })
+    return
+  }
   if (k === 'webPrivacy')
     return modal(
       tr('Конфиденциальность', 'Privacy'),
@@ -5865,11 +5902,14 @@ async function submit(f) {
     op = f.dataset.op,
     id = f.dataset.id,
     x = { ...Object.fromEntries(data), op, id }
-  if (['signup', 'signin', 'webSetup', 'webConnect'].includes(op)) {
+  if (
+    ['signup', 'signin', 'telegramCode', 'webSetup', 'webConnect'].includes(op)
+  ) {
     const msg = f.querySelector('.yf-error')
     msg.hidden = true
     const payload = {
       op,
+      code: x.code,
       login: x.login,
       password: x.password,
       consent: !!x.consent,

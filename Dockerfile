@@ -5,7 +5,7 @@ COPY package*.json ./
 RUN npm ci --omit=dev
 COPY dist dist
 COPY certs certs
-COPY accounts.mjs browser-review.mjs telegram-auth.mjs server.mjs web.mjs bot.mjs media.mjs store.mjs import.mjs ./
+COPY social.mjs login-code.mjs accounts.mjs browser-review.mjs telegram-auth.mjs server.mjs web.mjs bot.mjs media.mjs store.mjs import.mjs ./
 USER node
 ENV HOST=0.0.0.0
 CMD ["node","server.mjs"]

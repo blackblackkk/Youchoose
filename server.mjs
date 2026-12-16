@@ -34,7 +34,9 @@ if (missing.length) {
   console.error("Missing or invalid configuration: " + missing.join(", "));
   process.exit(1);
 }
-const { account, endAccount, credentials } = await import("./accounts.mjs");
+const { social, socialOptions } = await import("./social.mjs");
+const { account, endAccount, credentials, telegramCode } =
+  await import("./accounts.mjs");
 const { browserReview } = await import("./browser-review.mjs");
 const { login, logout, webUser, provider, cookie, sameOrigin } =
   await import("./web.mjs");
@@ -387,6 +389,7 @@ const assets = new Map(
   [
     "app.js",
     "lens.webp",
+    "together.webp",
     "browser.js",
     "core.js",
     "places.js",
@@ -410,6 +413,7 @@ const cities = readFileSync("dist/cities.txt.gz");
 const html = readFileSync("dist/index.html", "utf8");
 // Include the ad headline, description and logo in the initial response for crawlers and slow connections.
 const campaign = landing({
+  providers: socialOptions,
   tr: (ru) => ru,
   b: (label, action, id = "", cls = "") =>
     `<button type="button" class="${cls}" data-act="${action}">${label}</button>`,
@@ -426,8 +430,8 @@ const publicHtml = html
   .replace(
     "<title>",
     '<meta property="og:image" content="' +
-      new URL("/lens.webp", ORIGIN).href +
-      '"><link rel="preload" href="/lens.webp" as="image"><title>',
+      new URL("/together.webp", ORIGIN).href +
+      '"><link rel="preload" href="/together.webp" as="image"><title>',
   );
 http
   .createServer(async (req, res) => {
@@ -448,6 +452,8 @@ http
             return res.end(JSON.stringify({ ok: false }));
           }
         }
+        if (/^\/auth\/(google|apple)(\/callback)?$/.test(path))
+          return await social(req, res, url, tx);
         if (["/login", "/callback"].includes(path))
           return await login(req, res, url);
         if (path === "/cities.txt") {
@@ -493,6 +499,9 @@ http
                 'data-mode="' +
                   (path === "/mini" ? "mini" : "web") +
                   '"' +
+                  ' data-social="' +
+                  socialOptions +
+                  '"' +
                   (guest ? ' data-guest="true"' : "") +
                   (path !== "/mini" && !process.env.TG_CLIENT_SECRET
                     ? ' data-web-login="off"'
@@ -534,6 +543,8 @@ http
       check(x && typeof x.op === "string", "Выберите действие");
       if (signing) {
         res.setHeader("Content-Type", "application/json");
+        if (x.op === "telegramCode")
+          return res.end(JSON.stringify(await telegramCode(req, res, tx, x)));
         return res.end(JSON.stringify(await credentials(req, res, tx, x)));
       }
       if (web && x.op === "logout") {
