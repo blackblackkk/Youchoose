@@ -24,7 +24,6 @@ import {
   categories,
   categoryName,
   descriptionLimit,
-  hiddenHandles,
   roles,
   day,
   order,
@@ -40,9 +39,24 @@ const mode = document.documentElement.dataset.mode,
   D = $('dialog'),
   M = $('main'),
   H = $('header')
+let shellTheme
+function syncShell(theme) {
+  if (shellTheme === theme) return
+  shellTheme = theme
+  document.documentElement.dataset.shell = theme
+  const background = theme === 'light' ? '#f5f5f5' : '#101012'
+  const bottom = theme === 'member' ? '#19191c' : background
+  document
+    .querySelector('meta[name="theme-color"]')
+    ?.setAttribute('content', background)
+  if (mode !== 'mini' || !tg) return
+  if (tg.isVersionAtLeast?.('6.9')) tg.setHeaderColor?.('#101012')
+  if (tg.isVersionAtLeast?.('6.1')) tg.setBackgroundColor?.(background)
+  if (tg.isVersionAtLeast?.('7.10')) tg.setBottomBarColor?.(bottom)
+}
+syncShell('entry')
 tg?.ready()
 tg?.expand()
-if (tg?.isVersionAtLeast?.('6.9')) tg.setHeaderColor('#080808')
 
 const languageKey = 'youchoose.language'
 let language = 'ru'
@@ -201,6 +215,7 @@ const icons = {
   heart: 'M12 21 3.8 12.6C-1 7.4 5 0.6 10 5.2L12 7l2-1.8c5-4.6 11 2.2 6.2 7.4Z',
   bell: 'M9 5a3 3 0 0 1 6 0M3 18c4-5 0-14 9-14s5 9 9 14ZM10 21q2 2 4 0',
   create: 'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M7 12h10M12 7v10',
+  rating: 'm12 2 3 6.1 6.7 1-4.9 4.7 1.2 6.7L12 17.4l-6 3.1 1.2-6.7-4.9-4.7 6.7-1Z',
   crown: 'M2 6l5.5 5L12 3l4.5 8L22 6l-2 13H4Z',
   next: 'm9 5 7 7-7 7',
   sort: 'M7 20V4L3 8M7 4l4 4m6-4v16l-4-4m4 4 4-4',
@@ -234,8 +249,10 @@ const ic = (k) =>
   '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="' +
   icons[k] +
   '"/></svg>'
-const b = (label, action, id = '', cls = '') =>
-    '<button type="button" class="' +
+const b = (label, action, id = '', cls = '', current = false) =>
+    '<button type="button"' +
+    (current ? ' aria-current="page"' : '') +
+    ' class="' +
     cls +
     '" data-act="' +
     action +
@@ -534,10 +551,25 @@ function entryProgress(u) {
 }
 let avatarDraft, avatarBefore, avatarGroup, staffAvatarTarget
 let avatarHistory = []
-let portraitId = 0
-// IDs must be unique when two portraits with different gradients share a page.
+let portraitId = 0,
+  portraitScope
+// Gradient IDs are unique across the header, screen, and open dialog.
 const portrait = (recipe, sex) =>
-  avatarArt(recipe, tr('Аватар', 'Avatar'), sex, ++portraitId)
+  avatarArt(
+    recipe,
+    tr('Аватар', 'Avatar'),
+    sex,
+    portraitScope ? portraitScope.name + ++portraitScope.count : ++portraitId,
+  )
+function withPortraitScope(name, draw) {
+  const previous = portraitScope
+  portraitScope = { name, count: 0 }
+  try {
+    return draw()
+  } finally {
+    portraitScope = previous
+  }
+}
 function setPortrait(next) {
   if (JSON.stringify(avatarDraft) === JSON.stringify(next)) return
   avatarHistory.push(avatarDraft)
@@ -938,6 +970,7 @@ function channelScreen(state) {
   V = null
   signedOutView = () => {
     document.body.className = 'entry'
+    syncShell('entry')
     signedOutHeader()
     M.innerHTML = welcome(
       state === 'required'
@@ -1013,6 +1046,7 @@ async function request(x) {
     close()
     signedOutView = () => {
       document.body.className = 'entry'
+      syncShell('entry')
       signedOutHeader()
       if (web && location.pathname === '/subscribe') {
         M.innerHTML =
@@ -1075,18 +1109,24 @@ async function request(x) {
   if (!r.ok) throw Error(tr(v.error))
   return v
 }
-let seq = 0
+let seq = 0,
+  pendingSyncs = 0
 async function sync(x = { op: 'read' }) {
-  const n = ++seq,
-    v = await request(x)
-  if (v.deleted || x.op === 'logout') {
-    location.replace(web ? '/' : '/mini')
-    return
-  }
-  if (n === seq) {
+  const n = ++seq
+  pendingSyncs++
+  try {
+    const v = await request(x)
+    if (v.deleted || x.op === 'logout') {
+      location.replace(web ? '/' : '/mini')
+      return false
+    }
+    if (n !== seq) return false
     V = v
     signedOutView = null
     render()
+    return true
+  } finally {
+    pendingSyncs--
   }
 }
 const unread = (t) =>
@@ -1135,12 +1175,14 @@ const ago = (t) => {
         ? Math.floor(m / 60) + tr(' ч назад', ' h ago')
         : date(t)
 }
-const existing = (a) =>
-  V.threads.find((t) => t.ad === a.id && t.from === V.me.id)
-const respond = (a) =>
-  existing(a)
-    ? b(tr('Открыть чат', 'Open chat'), 'chat', existing(a).id, 'dark')
+const existing = (adId) =>
+  V.threads.find((t) => t.ad === adId && t.from === V.me.id)
+const respond = (a) => {
+  const chat = existing(a.id)
+  return chat
+    ? b(tr('Открыть чат', 'Open chat'), 'chat', chat.id, 'dark')
     : b(tr('Откликнуться ', 'Reply ') + ic('arrow'), 'reply', a.id, 'dark')
+}
 function card(a, readOnly = false) {
   const mock = readOnly === 'demo'
   const preview = readOnly === true || mock
@@ -1182,29 +1224,99 @@ function card(a, readOnly = false) {
     ' ' +
     ago(a.bump) +
     (a.city !== a.author.city ? ' · ' + locationText(a) : '') +
-    '</small><div class="bar foot">' +
-    (mock
-      ? '<button type="button" class="dark demo-card-disabled" disabled>' +
-        tr('Откликнуться', 'Reply') +
-        ' ' +
-        ic('arrow') +
-        '</button>'
-      : preview
-        ? ''
-        : respond(a)) +
-    '</div></article>'
+    '</small></article>'
   )
 }
 const localDemoFeeds = new Map()
 let staffFeedMode = null
 let staffPreviewDemo = false
-function demoCards(sex) {
+function demoSession(sex) {
   const view = sex === 'w' ? 'w' : 'm'
-  if (!localDemoFeeds.has(view)) {
-    const { state, viewer } = makeShowcase(view)
-    localDemoFeeds.set(view, snapshot(state, viewer, false).ads)
-  }
+  if (!localDemoFeeds.has(view)) localDemoFeeds.set(view, makeShowcase(view))
   return localDemoFeeds.get(view)
+}
+function demoCards(sex) {
+  const { state, viewer } = demoSession(sex)
+  return snapshot(state, viewer, false).ads
+}
+function staffDemoVisible() {
+  if (!V?.staffAccess || demo) return false
+  if (page === 'staffPreview') return staffPreviewDemo
+  return (
+    page === 'feed' &&
+    (staffFeedMode === 'demo' ||
+      (staffFeedMode === null && !V.ads.some((ad) => ad.owner !== V.me.id)))
+  )
+}
+const staffDemoSex = () =>
+  page === 'staffPreview' ? staffPreviewSex : V.me.sex
+const staffDemoThread = ({ state, viewer }, id) =>
+  state.threads.find((t) => t.ad === id && t.from === viewer.id)
+function staffDemoContext(id) {
+  if (!staffDemoVisible()) return
+  const sex = staffDemoSex()
+  const session = demoSession(sex)
+  const ad = demoCards(sex).find((item) => item.id === id)
+  if (ad) return { ...session, ad, chat: staffDemoThread(session, id) }
+}
+function staffDemoAction(a, cls = 'dark') {
+  const chat = staffDemoThread(demoSession(staffDemoSex()), a.id)
+  return b(
+    chat
+      ? tr('Открыть чат', 'Open chat')
+      : tr('Откликнуться', 'Reply') + ' ' + ic('arrow'),
+    chat ? 'staffDemoChat' : 'staffDemoReply',
+    a.id,
+    cls,
+  )
+}
+const staffDemoNote = () =>
+  '<small>' +
+  tr(
+    'Тестовый режим. Сообщения не отправляются реальным пользователям.',
+    'Test mode. Messages are not sent to real users.',
+  ) +
+  '</small>'
+function openStaffDemoChat(id) {
+  const context = staffDemoContext(id)
+  if (!context?.chat) return
+  const { chat, viewer, ad } = context
+  const answered = chat.messages.some((m) => m.from === chat.to)
+  modal(
+    tr('Тестовый чат', 'Test chat'),
+    staffDemoNote() +
+      '<strong>' +
+      e(ad.title) +
+      '</strong>' +
+      '<div class="history">' +
+      chat.messages
+        .map(
+          (m) =>
+            '<div class="bubble' +
+            (m.from === viewer.id ? ' mine' : '') +
+            '">' +
+            e(m.text) +
+            '</div>',
+        )
+        .join('') +
+      '</div>' +
+      (answered
+        ? form(
+            'staffDemoSend',
+            area('text', tr('Сообщение', 'Message'), '', 2000),
+            tr('Отправить', 'Send'),
+            id,
+          )
+        : '<small>' +
+          tr(
+            'Отклик принят. Следующее сообщение доступно после ответа автора.',
+            'Reply accepted. You can send another message after the author replies.',
+          ) +
+          '</small>' +
+          b(tr('Имитировать ответ', 'Simulate reply'), 'staffDemoAnswer', id)),
+  )
+  const history = D.querySelector('.history')
+  history.scrollTop = history.scrollHeight
 }
 function staffDemoBanner(isDemo, action) {
   return (
@@ -1437,7 +1549,7 @@ function subscriptionPage() {
   const slots = V.partners.filter((p) => p.onSubscription)
   return (
     '<div class="narrow stack">' +
-    backHome() +
+    profileBack() +
     '<h1>' +
     tr('Подписка', 'Subscription') +
     '</h1>' +
@@ -1454,6 +1566,20 @@ function subscriptionPage() {
         b(tr('Мой профиль', 'My profile'), 'go', 'me'),
     ) +
     (u.sex === 'm' && !V.staffAccess ? managerCard(u) : '') +
+    panel(
+      '<h2>' +
+        tr('История платежей', 'Payment history') +
+        '</h2>' +
+        ((V.paymentHistory || [])
+          .map((o) =>
+            labeled(
+              e(plans[o.plan] || o.plan) + ' · ' + date(o.created),
+              e(paymentLabel(o)),
+            ),
+          )
+          .join('') ||
+          '<p>' + tr('Платежей пока нет.', 'No payments yet.') + '</p>'),
+    ) +
     managerBanner() +
     slots.map(offer).join('') +
     b(tr('Все партнёры', 'All partners'), 'go', 'partners', 'outline') +
@@ -1693,10 +1819,7 @@ function searchTools() {
 
 function feed() {
   const staffHere = V.staffAccess && !demo && page === 'feed'
-  const hasLive = V.ads.some((ad) => ad.owner !== V.me.id)
-  const demoOverlay =
-    staffHere &&
-    (staffFeedMode === 'demo' || (staffFeedMode === null && !hasLive))
+  const demoOverlay = staffDemoVisible()
   if (V.staffAccess && !V.staffProfileReady && !demoOverlay)
     return (
       '<div class="narrow stack">' +
@@ -1774,6 +1897,17 @@ function feed() {
     '</div></section></div>'
   )
 }
+// Polls refresh data every five seconds. Do not detach existing DOM nodes
+// when their markup has not changed (especially during iOS momentum scrolling).
+const renderedMarkup = new WeakMap()
+function updateMarkup(element, html) {
+  const last = renderedMarkup.get(element)
+  if (last?.html === html && last.first === element.firstChild) return false
+  element.innerHTML = html
+  renderedMarkup.set(element, { html, first: element.firstChild })
+  return true
+}
+let renderedScreen
 function render() {
   if (!V) return
   const u = V.me,
@@ -1787,12 +1921,36 @@ function render() {
     u.status === 'new'
   const memberView =
     V.access && !['admin', 'staffPreview', 'subscribe'].includes(page)
-  document.body.className = entry ? 'entry' : memberView ? 'member' : ''
-  if (memberView && page === 'post')
-    document.body.className += choosingCategory
-      ? ' compose choose'
-      : ' compose write'
-  H.innerHTML =
+  const screen = JSON.stringify([u.id, page, V.access, entry, V.entryStep])
+  const scroller = document.scrollingElement
+  const keepScroll = screen === renderedScreen
+  const top = scroller?.scrollTop ?? 0
+  renderedScreen = screen
+  const bodyClass =
+    (entry ? 'entry' : memberView ? 'member' : '') +
+    (memberView && page === 'post'
+      ? choosingCategory
+        ? ' compose choose'
+        : ' compose write'
+      : '')
+  if (document.body.className !== bodyClass) document.body.className = bodyClass
+  syncShell(memberView ? 'member' : entry ? 'entry' : 'light')
+  const header = withPortraitScope('header', () =>
+    renderHeader(u, n, entry, memberView),
+  )
+  const main = withPortraitScope('main', () => renderMain(u, entry))
+  const headerChanged = updateMarkup(H, header)
+  const mainChanged = updateMarkup(M, main)
+  if (keepScroll && scroller && (headerChanged || mainChanged)) {
+    const target = Math.min(
+      top,
+      Math.max(0, scroller.scrollHeight - scroller.clientHeight),
+    )
+    if (scroller.scrollTop !== target) scroller.scrollTop = target
+  }
+}
+function renderHeader(u, n, entry, memberView) {
+  return (
     '<div>' +
     b(logo, 'go', 'feed', 'brand') +
     (V.access
@@ -1803,17 +1961,21 @@ function render() {
           ['heart', 'favorites', tr('Избранное', 'Favorites')],
           ['me', 'me', tr('Профиль', 'Profile')],
         ]
-          .map(([icon, dest, label]) =>
-            b(
+          .map(([icon, dest, label]) => {
+            const active =
+              page === dest ||
+              (dest === 'me' && profileMenu.some(([id]) => id === page))
+            return b(
               ic(page === 'post' && dest === 'post' ? 'add' : icon) +
                 '<span>' +
                 label +
                 '</span>',
               dest === 'post' ? 'post' : 'go',
               dest,
-              page === dest ? 'on' : '',
-            ),
-          )
+              active ? 'on' : '',
+              active,
+            )
+          })
           .join('') +
         '</nav>'
       : '') +
@@ -1860,10 +2022,14 @@ function render() {
             'account',
           )) +
     '</div></div>'
+  )
+}
+function renderMain(u, entry) {
+  let main
   if (V.entryStep && (page !== 'admin' || u.role === 'user')) {
-    M.innerHTML = entryProgress(u)
+    main = entryProgress(u)
   } else if (page === 'subscribe' && web && !demo) {
-    M.innerHTML =
+    main =
       '<div class="narrow stack"><h1>' +
       tr('Подписки', 'Subscriptions') +
       '</h1>' +
@@ -1871,22 +2037,26 @@ function render() {
       b(tr('В профиль', 'Back to profile'), 'go', 'me', 'outline') +
       '</div>'
   } else if (entry) {
-    M.innerHTML = firstScreen(true)
+    main = firstScreen(true)
   } else if (page === 'admin' && u.role !== 'user') {
-    M.innerHTML = admin()
-  } else if (page === 'staffPreview' && V.staffAccess)
-    M.innerHTML = staffPreview()
-  else if (page === 'me' || !V.access) M.innerHTML = profile()
+    main = admin()
+  } else if (page === 'staffPreview' && V.staffAccess) main = staffPreview()
+  else if (page === 'me' || !V.access) main = profile()
   else if (page === 'post')
-    M.innerHTML = choosingCategory ? chooseCategory() : listingForm()
-  else if (page === 'membership') M.innerHTML = subscriptionPage()
-  else if (page === 'favorites') M.innerHTML = favoritesPage()
+    main = choosingCategory ? chooseCategory() : listingForm()
+  else if (page === 'membership') main = subscriptionPage()
+  else if (profileMenu.some(([id]) => id === page) && page !== 'mine')
+    main = profileContent(page)
+  else if (page === 'favorites') main = favoritesPage()
   else if (page === 'mine')
-    M.innerHTML =
-      '<div class="narrow stack">' + backHome() + myListings() + '</div>'
-  else if (page === 'partners') M.innerHTML = partnersPage()
+    main =
+      '<div class="narrow stack profile-center">' +
+      profileBack() +
+      myListings() +
+      '</div>'
+  else if (page === 'partners') main = partnersPage()
   else if (page === 'chats')
-    M.innerHTML =
+    main =
       tr(
         '<div class="narrow stack"><h1>Сообщения</h1>',
         '<div class="narrow stack"><h1>Messages</h1>',
@@ -1918,7 +2088,8 @@ function render() {
           'chat',
         ) + b(tr('К объявлениям', 'Browse listings'), 'go', 'feed', 'dark')) +
       '</div>'
-  else M.innerHTML = feed()
+  else main = feed()
+  return main
 }
 const profileAvatarButton = () =>
   b(
@@ -1941,8 +2112,28 @@ const profileAvatarButton = () =>
     '',
     'profile-avatar-edit',
   )
+let listingTab = 'active'
 function myListings() {
   const L = V.limits
+  const postings = mine()
+  const tabs = [
+    [
+      'active',
+      tr('Активные', 'Active'),
+      (a) => a.status === 'approved' && a.until > Date.now(),
+    ],
+    ['review', tr('На модерации', 'In review'), (a) => a.status === 'pending'],
+    [
+      'archive',
+      tr('Архив', 'Archive'),
+      (a) =>
+        a.status !== 'pending' &&
+        (a.status !== 'approved' || a.until <= Date.now()),
+    ],
+  ]
+  const visibleListings = postings.filter(
+    tabs.find(([id]) => id === listingTab)[2],
+  )
   return panel(
     tr(
       '<h2>Мои объявления</h2><div class="quotas">',
@@ -1978,7 +2169,27 @@ function myListings() {
         '',
         'dark',
       ) +
-      mine()
+      '<div class="profile-tabs">' +
+      tabs
+        .map(([id, title, pick]) =>
+          b(
+            title + ' · ' + postings.filter(pick).length,
+            'listingTab',
+            id,
+            id === listingTab ? 'selected' : '',
+          ),
+        )
+        .join('') +
+      '</div>' +
+      (visibleListings.length
+        ? ''
+        : '<p>' +
+          tr(
+            'В этом разделе пока нет объявлений.',
+            'No listings in this section yet.',
+          ) +
+          '</p>') +
+      visibleListings
         .map(
           (a) =>
             '<div class="stack line"><h3>' +
@@ -1987,6 +2198,16 @@ function myListings() {
             e(a.body) +
             '</p>' +
             listingDetails(a) +
+            (a.hideFromDialogues
+              ? '<small>' +
+                ic('invisible') +
+                ' ' +
+                tr(
+                  'Скрыто от собеседников',
+                  'Hidden from conversation partners',
+                ) +
+                '</small>'
+              : '') +
             (a.excluded?.length
               ? '<small>' +
                 ic('invisible') +
@@ -2021,8 +2242,367 @@ function myListings() {
         .join(''),
   )
 }
+const profileMenu = [
+  ['account', 'me', 'Мой аккаунт', 'My account'],
+  ['membership', 'crown', 'Подписка', 'Subscription'],
+  ['services', 'sparkle', 'Услуги', 'Services'],
+  ['mine', 'document', 'Мои объявления', 'My listings'],
+  ['rating', 'rating', 'Мой рейтинг', 'My rating'],
+  ['review', 'shield', 'Верификация', 'Verification'],
+  ['preferences', 'filter', 'Настройки', 'Settings'],
+  ['notifications', 'bell', 'Уведомления', 'Notifications'],
+  ['privacy', 'invisible', 'Приватность', 'Privacy'],
+  ['savedServices', 'heart', 'Избранные услуги', 'Favorite services'],
+  ['support', 'chat', 'Помощь и поддержка', 'Help and support'],
+  ['rules', 'document', 'Правила сервиса', 'Service rules'],
+  ['about', 'globe', 'О приложении', 'About'],
+]
+const profileRow = (icon, label, action, id = '', detail = '') =>
+  b(
+    ic(icon) +
+      '<span><strong>' +
+      label +
+      '</strong>' +
+      (detail ? '<small>' + detail + '</small>' : '') +
+      '</span>' +
+      ic('next'),
+    action,
+    id,
+    'profile-row',
+  )
+const profileBack = () =>
+  b(ic('back') + tr('Профиль', 'Profile'), 'go', 'me', 'back-home')
+const profileSection = (title, body) =>
+  '<section class="narrow stack profile-center"><div class="profile-heading">' +
+  profileBack() +
+  '<h1>' +
+  title +
+  '</h1></div>' +
+  body +
+  '</section>'
+const labeled = (label, value) =>
+  '<div class="bar"><span>' +
+  label +
+  '</span><strong>' +
+  value +
+  '</strong></div>'
+function supportLink(label, ru = '', en = '') {
+  const draft = tr(ru, en)
+  return telegramLink(
+    'https://t.me/' +
+      V.conciergeContact +
+      (draft ? '?text=' + encodeURIComponent(draft) : ''),
+    label,
+  )
+}
+function profileContent(key) {
+  const u = V.me
+  const head = profileMenu.find((item) => item[0] === key)
+  if (!head) return ''
+  let body = ''
+  if (key === 'account') {
+    body = panel(
+      author(u) +
+        profileAvatarButton() +
+        labeled('Telegram ID', e(u.uid)) +
+        b(tr('Скопировать ID', 'Copy ID'), 'copyAccountId') +
+        labeled(tr('Имя или никнейм', 'Name or nickname'), e(u.name || '')) +
+        labeled(
+          tr('Пол', 'Gender'),
+          u.sex === 'w'
+            ? tr('Женский', 'Woman')
+            : u.sex === 'm'
+              ? tr('Мужской', 'Man')
+              : '—',
+        ) +
+        '<small>' +
+        tr(
+          'Вход через Telegram. Отдельного пароля нет.',
+          'You sign in with Telegram. There is no separate password.',
+        ) +
+        '</small>' +
+        b(tr('Изменить анкету', 'Edit profile'), 'profile', '', 'dark') +
+        (web && !demo ? b(tr('Выйти', 'Sign out'), 'logout') : '') +
+        (u.role === 'user'
+          ? b(tr('Удалить аккаунт', 'Delete account'), 'delete', '', 'danger')
+          : ''),
+    )
+  } else if (key === 'services' || key === 'savedServices') {
+    body =
+      key === 'savedServices' && !u.savedMatchmaker
+        ? panel(
+            empty(
+              tr('Пока нет избранных услуг', 'No favorite services yet'),
+              'heart',
+            ) +
+              b(
+                tr('Перейти к услугам', 'Browse services'),
+                'go',
+                'services',
+                'dark',
+              ),
+          )
+        : managerBanner() +
+          panel(
+            b(
+              u.savedMatchmaker
+                ? tr(
+                    'Убрать персональный подбор из избранного',
+                    'Remove matchmaking from favorites',
+                  )
+                : tr(
+                    'Сохранить персональный подбор в избранное',
+                    'Save matchmaking to favorites',
+                  ),
+              'saveMatchmaker',
+            ),
+          )
+    if (key === 'services')
+      body += panel(
+        profileRow(
+          'sort',
+          tr('Продвижение объявлений', 'Promote a listing'),
+          'go',
+          'mine',
+          tr('Поднять опубликованное объявление', 'Bump a published listing'),
+        ) +
+          supportLink(
+            tr('Реклама на платформе', 'Advertise on You Found'),
+            'Здравствуйте! Хочу уточнить условия размещения рекламы в You Found.',
+            'Hello! I’d like to ask about advertising on You Found.',
+          ) +
+          supportLink(
+            tr('Персональная консультация', 'Personal consultation'),
+            'Здравствуйте! Хочу уточнить условия персональной консультации в You Found.',
+            'Hello! I’d like to ask about a personal consultation on You Found.',
+          ),
+      )
+  } else if (key === 'rating') {
+    const r = u.rating
+    body =
+      '<section class="panel rating-panel"><div class="rating-summary">' +
+      '<span class="rating-emblem">' + ic('rating') + '</span><div>' +
+      (r
+        ? '<h2 class="rating-value">' + r.score.toFixed(1) +
+          '<small>' + tr(' из 5', ' out of 5') + '</small></h2><p>' +
+          r.count + ' ' + tr(
+            { one: 'оценка', few: 'оценки' }[
+              new Intl.PluralRules('ru').select(r.count)
+            ] || 'оценок',
+            r.count === 1 ? 'rating' : 'ratings',
+          ) + '</p>'
+        : '<h2>' + tr('Пока нет рейтинга', 'No rating yet') +
+          '</h2><p>' + tr(
+            'Появится после трёх оценок от разных участников.',
+            'Your rating appears after three different members rate you.',
+          ) + '</p>') +
+      '</div></div>' +
+        (r && V.ratingBreakdown
+          ? '<div class="profile-score-bars">' +
+            [5, 4, 3, 2, 1]
+              .map((score) => {
+                const count = V.ratingBreakdown[score] || 0
+                return (
+                  '<div><span>' +
+                  score +
+                  ' ★</span><meter min="0" max="' +
+                  r.count +
+                  '" value="' +
+                  count +
+                  '" aria-label="' +
+                  score +
+                  '"></meter><span>' +
+                  Math.round((100 * count) / r.count) +
+                  '%</span></div>'
+                )
+              })
+              .join('') +
+            '</div>'
+          : '') +
+      '<div class="rating-note"><strong>' +
+      tr('Кто может оценить?', 'Who can rate me?') + '</strong><p>' +
+      tr(
+        'Только собеседники, с которыми вы обменялись сообщениями.',
+        'Only people you have exchanged at least one message each with.',
+      ) +
+      '</p></div></section>'
+  } else if (key === 'review') {
+    body = panel(
+      '<div class="state">' +
+        ic('shield') +
+        '<strong>' +
+        (V.staffAccess
+          ? tr('Служебный доступ', 'Staff access')
+          : u.profileVerified
+            ? tr('Видеопроверка пройдена', 'Video review complete')
+            : u.status === 'pending'
+              ? tr('Анкета на проверке', 'Under review')
+              : tr(
+                  'Видеопроверка не подтверждена',
+                  'No completed video review',
+                )) +
+        '</strong></div><p>' +
+        tr(
+          'Этот статус не подтверждает личность, возраст или номер телефона.',
+          'This status does not verify identity, age or phone number.',
+        ) +
+        '</p>' +
+        (!V.staffAccess && u.status === 'pending'
+          ? b(tr('Обновить статус', 'Refresh status'), 'refresh')
+          : ''),
+    )
+  } else if (key === 'preferences') {
+    body = panel(
+      labeled(
+        tr('Язык', 'Language'),
+        language === 'en' ? 'English' : 'Русский',
+      ) +
+        wrap(b('Русский', 'language', 'ru') + b('English', 'language', 'en')) +
+        labeled(
+          tr('Город в анкете', 'Profile city'),
+          e([u.city, u.country].filter(Boolean).join(', ')) || '—',
+        ) +
+        b(tr('Изменить город в анкете', 'Edit profile city'), 'profile') +
+        b(tr('Настроить фильтры ленты', 'Set feed filters'), 'profileFilters'),
+    )
+  } else if (key === 'notifications') {
+    body = panel(
+      '<p>' +
+        tr(
+          'Уведомления приходят от бота в Telegram.',
+          'Notifications come from the Telegram bot.',
+        ) +
+        '</p>' +
+        [
+          [
+            'alerts',
+            'Сообщения, отклики и статус объявлений',
+            'Messages, replies, and listing updates',
+          ],
+          ['promo', 'Новости и акции', 'News and offers'],
+        ]
+          .map(([id, ru, en]) =>
+            b(
+              tr(ru, en) +
+                ' · ' +
+                (u[id] ? tr('Вкл.', 'On') : tr('Выкл.', 'Off')),
+              'profileNotification',
+              id,
+            ),
+          )
+          .join(''),
+    )
+  } else if (key === 'privacy') {
+    body = panel(
+      '<h2>' +
+        tr('Видимость объявлений', 'Listing visibility') +
+        '</h2><p>' +
+        tr(
+          'Откройте объявление и включите «Скрыть от знакомых». Его не увидят люди, с которыми у вас уже есть чат; сам чат сохранится.',
+          'Edit a listing and turn on “Hide from people I know”. People you already have a chat with will no longer see that listing; existing chats stay.',
+        ) +
+        '</p>' +
+        b(tr('Мои объявления', 'My listings'), 'go', 'mine') +
+        '<h2>' +
+        tr('Чёрный список', 'Blocked users') +
+        '</h2>' +
+        (V.blocked.length
+          ? V.blocked
+              .map((p) =>
+                b(
+                  tr('Разблокировать · ', 'Unblock · ') + e(p.name),
+                  'unblock',
+                  p.id,
+                ),
+              )
+              .join('')
+          : '<p>' +
+            tr('Нет заблокированных пользователей.', 'No blocked users.') +
+            '</p>') +
+        '<h2>' +
+        tr('Кто может писать мне', 'Who can message me') +
+        '</h2><p>' +
+        tr(
+          'Первое сообщение приходит как отклик на видимое объявление. До вашего ответа отправитель не может написать повторно.',
+          'A first message is a reply to a visible listing. The sender cannot follow up until you reply.',
+        ) +
+        '</p>',
+    )
+  } else if (key === 'support') {
+    body = panel(
+      supportLink(tr('Написать в поддержку', 'Contact support')) +
+        b(tr('Частые вопросы', 'Frequently asked questions'), 'profileFaq') +
+        supportLink(
+          tr('Предложить идею', 'Suggest an idea'),
+          'Здравствуйте! Есть идея для You Found: ',
+          'Hello! I have an idea for You Found: ',
+        ) +
+        supportLink(
+          tr('Сообщить о проблеме', 'Report a problem'),
+          'Здравствуйте! У меня проблема в You Found: ',
+          'Hello! I have a problem with You Found: ',
+        ),
+    )
+  } else if (key === 'rules') {
+    body = panel(
+      '<h2>' +
+        tr('Объявления и общение', 'Listings and messaging') +
+        '</h2><p>' +
+        tr(
+          'You Found предназначен для пользователей 18+. Новые и изменённые объявления отправляются на модерацию. Не публикуйте чужие личные данные. На объявления и сообщения можно пожаловаться.',
+          'You Found is for adults 18+. New and edited listings are moderated. Do not publish other people’s personal information. You can report listings and messages.',
+        ) +
+        '</p><h2>' +
+        tr('Приватность и данные', 'Privacy and data') +
+        '</h2><p>' +
+        tr(
+          'Кружок для проверки доступен команде проверки, а не пользователям. Вопросы о данных и официальных условиях можно уточнить у поддержки.',
+          'Verification videos are available to the review team, not other members. Contact support with data questions or for the official terms.',
+        ) +
+        '</p>' +
+        supportLink(tr('Уточнить условия', 'Ask about the terms')),
+    )
+  } else if (key === 'about') {
+    body = panel(
+      logo +
+        '<h2>You Found · 18+</h2><p>' +
+        tr(
+          'Знакомства, совместные планы и общение через объявления.',
+          'Meet people, make plans, and talk through listings.',
+        ) +
+        '</p>' +
+        b(tr('Что нового', 'What’s new'), 'profileNews') +
+        supportLink(tr('Контакты', 'Contact')),
+    )
+  }
+  return profileSection(tr(head[2], head[3]), body)
+}
 function profile() {
   const u = V.me
+  if (V.access)
+    return (
+      '<div class="narrow stack profile-center"><h1>' +
+      tr('Профиль', 'Profile') +
+      '</h1>' +
+      panel(
+        (u.name ? author(u) + profileAvatarButton() : '') +
+          (V.staffAccess
+            ? b(tr('Панель управления', 'Admin panel'), 'go', 'admin')
+            : ''),
+      ) +
+      [
+        [0, 5, 'Аккаунт и активность', 'Account and activity'],
+        [5, 10, 'Настройки и приватность', 'Preferences and privacy'],
+        [10, 13, 'О сервисе', 'Help and information'],
+      ].map(([start, end, ru, en]) =>
+        '<section class="profile-group"><h2>' + tr(ru, en) + '</h2><div class="profile-menu">' +
+        profileMenu.slice(start, end)
+          .map(([id, icon, ru, en]) => profileRow(icon, tr(ru, en), 'go', id))
+          .join('') +
+        '</div></section>',
+      ).join('') +
+      '</div>'
+    )
   const staffIntro = panel(
     (V.staffProfileReady
       ? author(u) + profileAvatarButton() + '<p>' + e(u.bio) + '</p>'
@@ -2245,7 +2825,9 @@ function post(a = {}) {
       pace: a.pace || '',
       availability: a.availability || '',
       extra: (a.goals || []).filter((g) => g !== category),
-      exclusions: (a.excluded || []).map((h) => '@' + h).join(' '),
+      hideFromDialogues: a.hideFromDialogues === true,
+      legacyExclusions: a.excluded?.length || 0,
+      clearLegacyExclusions: false,
     }
     choosingCategory = !a.id
   }
@@ -2320,7 +2902,7 @@ function listingForm() {
   const count = [d.pace, d.availability, d.title, ...d.extra].filter(
     Boolean,
   ).length
-  const hidden = !!d.exclusions
+  const hidden = d.hideFromDialogues
   return (
     '<section class="publish"><div class="publish-head">' +
     b(
@@ -2391,15 +2973,12 @@ function listingForm() {
       '<strong>' +
         tr('Скрыть от знакомых', 'Hide from people I know') +
         '</strong><small>' +
-        (hidden
-          ? tr('Изменить список · ', 'Edit list · ') +
-            hiddenHandles(d.exclusions).length
-          : tr(
-              'Укажите @username в Telegram. Эти люди не увидят объявление в ленте.',
-              'Enter Telegram usernames to hide this listing from them in the feed.',
-            )) +
+        tr(
+          'Не показывать это объявление тем, с кем уже был чат в приложении.',
+          'Hide this listing from anyone you have already chatted with in the app.',
+        ) +
         '</small>',
-      'postPrivacy',
+      'togglePrivacy',
       '',
       'privacy-text',
     ) +
@@ -2407,9 +2986,17 @@ function listingForm() {
     tr('Скрыть от знакомых', 'Hide from people I know') +
     '" aria-checked="' +
     hidden +
-    '" data-act="' +
-    (hidden ? 'clearPrivacy' : 'postPrivacy') +
-    '"></button></div>' +
+    '" data-act="togglePrivacy"></button></div>' +
+    (d.legacyExclusions && !d.clearLegacyExclusions
+      ? '<div class="publish-privacy"><small>' +
+        tr(
+          'Прежние ручные исключения сохранены.',
+          'Previous manual exclusions are still active.',
+        ) +
+        '</small>' +
+        b(tr('Убрать список', 'Remove list'), 'clearLegacyPrivacy') +
+        '</div>'
+      : '') +
     '<div class="publish-footer"><button class="dark">' +
     (d.id
       ? tr('Сохранить изменения', 'Save changes')
@@ -2530,37 +3117,10 @@ function changeListing(k, id) {
         publishLabel(),
       ),
     )
-  } else if (k === 'postPrivacy') {
-    return modal(
-      tr('Скрыть от знакомых', 'Hide from people I know'),
-      form(
-        k,
-        '<p>' +
-          tr(
-            'Укажите до 50 имён Telegram через пробел или запятую. Скроем это объявление из ленты и избранного для указанных аккаунтов.',
-            'Enter up to 50 Telegram usernames separated by spaces or commas. This hides the listing from these accounts in the feed and favorites.',
-          ) +
-          '</p>' +
-          '<label>' +
-          tr('Имена в Telegram', 'Telegram usernames') +
-          '<textarea name="exclusions" maxlength="2000" required autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="@username1, @username2">' +
-          e(d.exclusions) +
-          '</textarea></label>' +
-          '<small>' +
-          tr(
-            'Адресную книгу не загружаем. Укажите актуальные имена. Другие аккаунты, прежние чаты и проверка модератором остаются без изменений.',
-            'Your address book is not uploaded. Use current usernames. Other accounts, previous chats and moderation remain unaffected.',
-          ) +
-          '</small>',
-        publishLabel(),
-      ) +
-        (d.exclusions
-          ? b(tr('Очистить список', 'Clear list'), 'clearPrivacy')
-          : ''),
-    )
-  } else if (k === 'clearPrivacy') {
-    d.exclusions = ''
-    close()
+  } else if (k === 'togglePrivacy') {
+    d.hideFromDialogues = !d.hideFromDialogues
+  } else if (k === 'clearLegacyPrivacy') {
+    d.clearLegacyExclusions = true
   } else if (k === 'clearAge') {
     d.minAge = d.maxAge = ''
     close()
@@ -2582,13 +3142,6 @@ function saveListingOption(op, x, data) {
       tr('Укажите страну и город', 'Enter a country and city'),
     )
     Object.assign(d, { country: x.country.trim(), city: x.city.trim() })
-  } else if (op === 'postPrivacy') {
-    const names = hiddenHandles(x.exclusions)
-    check(
-      names.length,
-      tr('Укажите хотя бы один @username', 'Enter at least one @username'),
-    )
-    d.exclusions = names.map((name) => '@' + name).join(' ')
   } else if (op === 'postOptions') {
     Object.assign(d, {
       title: x.title.trim(),
@@ -3370,7 +3923,7 @@ function updateChat(t, bottom = false) {
     return
   }
   const ratingBox = $('#chat-rating')
-  ratingBox.innerHTML = t.messages.some((m) => m.from === t.to)
+  const ratingMarkup = t.messages.some((m) => m.from === t.to)
     ? b(
         star +
           (t.myScore
@@ -3381,10 +3934,13 @@ function updateChat(t, bottom = false) {
         'rate-chat',
       )
     : ''
+  updateMarkup(ratingBox, ratingMarkup)
   const el = $('.history'),
-    was = el.scrollHeight - el.scrollTop - el.clientHeight < 60
-  el.innerHTML = bubbles(t)
-  if (bottom || was) el.scrollTop = el.scrollHeight
+    top = el.scrollTop,
+    was = el.scrollHeight - top - el.clientHeight < 60
+  const changed = updateMarkup(el, bubbles(t))
+  if (bottom || (was && changed)) el.scrollTop = el.scrollHeight
+  else if (changed && el.scrollTop !== top) el.scrollTop = top
   const can = t.to === V.me.id || t.messages.some((m) => m.from !== V.me.id)
   if (!can)
     $('#composer').innerHTML =
@@ -4197,24 +4753,56 @@ async function click(k, id, el) {
     return staffPreviewDemo ? render() : loadStaffPreview(staffPreviewSex)
   }
   if (
-    k === 'staffDemoListing' &&
-    V.staffAccess &&
-    !demo &&
-    ['feed', 'staffPreview'].includes(page)
+    [
+      'staffDemoListing',
+      'staffDemoReply',
+      'staffDemoChat',
+      'staffDemoAnswer',
+    ].includes(k)
   ) {
-    const sample = demoCards(
-      page === 'staffPreview' ? staffPreviewSex : V.me.sex,
-    ).find((item) => item.id === id)
-    if (!sample) return
+    const context = staffDemoContext(id)
+    if (!context) return
+    const { ad: sample, state, chat } = context
+    if (k === 'staffDemoChat' || (k === 'staffDemoReply' && chat))
+      return openStaffDemoChat(id)
+    if (k === 'staffDemoAnswer') {
+      if (!chat || chat.messages.some((m) => m.from === chat.to)) return
+      const author = state.users.find((p) => p.id === chat.to)
+      run(
+        state,
+        author,
+        {
+          op: 'send',
+          id: chat.id,
+          text: tr('Привет! Спасибо за отклик.', 'Hi! Thanks for replying.'),
+        },
+        false,
+      )
+      return openStaffDemoChat(id)
+    }
+    if (k === 'staffDemoReply')
+      return modal(
+        tr('Тестовый отклик', 'Test reply'),
+        staffDemoNote() +
+          '<strong>' +
+          e(sample.title) +
+          '</strong>' +
+          form(
+            'staffDemoReply',
+            area('text', tr('Первое сообщение', 'First message'), '', 2000),
+            tr('Отправить отклик', 'Send reply'),
+            id,
+          ),
+      )
     return modal(
       e(sample.title),
-      '<small>' +
-        tr('Демо · вымышленное объявление', 'Demo · fictional listing') +
-        '</small>' +
+      staffDemoNote() +
         author(sample.author) +
         '<p>' +
         e(sample.body) +
-        '</p>',
+        '</p>' +
+        listingDetails(sample) +
+        staffDemoAction(sample),
     )
   }
   if (k === 'openStaffPreview')
@@ -4308,11 +4896,53 @@ async function click(k, id, el) {
     return
   }
 
+  if (k === 'listingTab' && ['active', 'review', 'archive'].includes(id)) {
+    listingTab = id
+    return render()
+  }
+  if (k === 'copyAccountId') {
+    await navigator.clipboard.writeText(String(u.uid))
+    return toast(tr('ID скопирован', 'ID copied'))
+  }
+  if (k === 'profileNotification') {
+    if (!['alerts', 'promo'].includes(id)) return
+    return sync({ op: 'notificationPreference', key: id, enabled: !u[id] })
+  }
+  if (k === 'saveMatchmaker')
+    return sync({ op: 'saveMatchmaker', enabled: !u.savedMatchmaker })
+  if (k === 'profileFilters') {
+    page = 'feed'
+    render()
+    return click('filters', '', el)
+  }
+  if (k === 'profileFaq')
+    return modal(
+      tr('Частые вопросы', 'FAQ'),
+      '<p>' +
+        tr(
+          'Объявление появится после одобрения. Отклик открывает чат, а дальнейшие сообщения доступны после ответа. Управлять видимостью можно в каждом объявлении.',
+          'Listings appear after approval. A reply opens a chat; more messages unlock once the other person replies. Each listing has its own visibility settings.',
+        ) +
+        '</p>',
+    )
+  if (k === 'profileNews')
+    return modal(
+      tr('Что нового', 'What’s new'),
+      '<p>' +
+        tr(
+          'Профиль теперь разбит на разделы. Настройка «Скрыть от знакомых» учитывает переписки в приложении.',
+          'The profile now has separate sections. “Hide from people I know” uses your chats in the app.',
+        ) +
+        '</p>',
+    )
   if (k === 'go') {
     close()
-    page = id
+    if (page !== id) {
+      page = id
+      render()
+      scrollTo(0, 0)
+    }
     await sync()
-    scrollTo(0, 0)
     return
   }
   if (k === 'returnDemo' && demo) {
@@ -4593,8 +5223,8 @@ async function click(k, id, el) {
       'postGeo',
       'postAge',
       'postOptions',
-      'postPrivacy',
-      'clearPrivacy',
+      'togglePrivacy',
+      'clearLegacyPrivacy',
       'clearAge',
     ].includes(k)
   )
@@ -4636,7 +5266,9 @@ async function click(k, id, el) {
             tr('</p><small>На платформе с ', '</p><small>Member since ') +
             date(a.author.created) +
             '</small>') +
-        respond(a) +
+        (k === 'ad'
+          ? respond(a)
+          : b(tr('К объявлению', 'Back to listing'), 'ad', id)) +
         bookmark(a, true) +
         wrap(
           b(tr('Пожаловаться', 'Report'), 'report', id) +
@@ -5030,7 +5662,23 @@ async function submit(f) {
     op = f.dataset.op,
     id = f.dataset.id,
     x = { ...Object.fromEntries(data), op, id }
-  if (['postGeo', 'postAge', 'postPrivacy', 'postOptions'].includes(op))
+  if (op === 'staffDemoReply' || op === 'staffDemoSend') {
+    // These operations only touch browser-memory fixtures; never call sync().
+    const context = staffDemoContext(id)
+    if (!context || !D.open || !D.contains(f)) return
+    const { state, viewer, chat } = context
+    run(
+      state,
+      viewer,
+      op === 'staffDemoReply'
+        ? { op: 'reply', id, text: x.text }
+        : { op: 'send', id: chat?.id, text: x.text },
+      false,
+    )
+    render()
+    return openStaffDemoChat(id)
+  }
+  if (['postGeo', 'postAge', 'postOptions'].includes(op))
     return saveListingOption(op, x, data)
   if (op === 'rate') {
     check(x.score, tr('Выберите оценку', 'Choose a rating'))
@@ -5228,7 +5876,8 @@ async function submit(f) {
       maxAge: d.maxAge,
       pace: d.pace,
       availability: d.availability,
-      exclusions: d.exclusions,
+      hideFromDialogues: d.hideFromDialogues,
+      ...(d.clearLegacyExclusions ? { exclusions: '' } : {}),
     })
   }
   if (op === 'settings' || op === 'limits')
@@ -5261,7 +5910,9 @@ async function submit(f) {
   if (op === 'reply') {
     page = 'chats'
     render()
-    drawChat(existing(ad(id)))
+    // The first message may have just hidden the listing from this viewer.
+    const chat = existing(id)
+    if (chat) drawChat(chat)
     return
   }
   if (op === 'post') {
@@ -5284,7 +5935,7 @@ document.addEventListener('keydown', (ev) => {
   const menu = H.querySelector('.language-picker[open]')
   if (!menu || ev.key !== 'Escape') return
   menu.open = false
-  menu.querySelector('summary').focus()
+  menu.querySelector('summary').focus({ preventScroll: true })
   ev.preventDefault()
 })
 document.addEventListener('click', async (ev) => {
@@ -5319,7 +5970,9 @@ document.addEventListener('click', async (ev) => {
     if (!['ru', 'en'].includes(next)) return
     if (menu) menu.open = false
     if (language === next) {
-      H.querySelector('.language-picker summary')?.focus()
+      H.querySelector('.language-picker summary')?.focus({
+        preventScroll: true,
+      })
       return
     }
     language = next
@@ -5330,7 +5983,7 @@ document.addEventListener('click', async (ev) => {
     if (V) render()
     else if (signedOutView) signedOutView()
     else signedOutHeader()
-    H.querySelector('.language-picker summary')?.focus()
+    H.querySelector('.language-picker summary')?.focus({ preventScroll: true })
     return
   }
   el.disabled = true
@@ -5384,6 +6037,7 @@ if (!demo)
   setInterval(async () => {
     if (
       document.hidden ||
+      pendingSyncs ||
       sending ||
       !V ||
       H.querySelector('.language-picker[open]') ||
@@ -5396,8 +6050,9 @@ if (!demo)
       return
     const id = thread
     try {
-      await sync(id ? { op: 'seen', id } : { op: 'activity' })
-      if (id && id === thread) updateChat(V.threads.find((t) => t.id === id))
+      const applied = await sync(id ? { op: 'seen', id } : { op: 'activity' })
+      if (applied && id && id === thread)
+        updateChat(V.threads.find((t) => t.id === id))
     } catch (err) {
       if (id) close()
       if (!err.shown) toast(err.message)

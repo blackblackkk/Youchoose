@@ -186,3 +186,140 @@ console.log(
 console.log(
   'Listing wizard: moderation, age range, usernames, edits and privacy passed',
 )
+
+// Dialogue privacy follows in-app conversations, not Telegram handles.
+{
+  const { state, viewer: owner } = makeShowcase()
+  const mod = Object.assign(person(state, 'privacy-reviewer'), { role: 'mod' })
+  const [initiatedByOwner, initiatedByPeer, stranger] = state.users.slice(1, 4)
+  const get = (u, a) => snapshot(state, u, false).ads.find((x) => x.id === a.id)
+  const post = (opts = {}) => {
+    run(state, owner, {
+      op: 'post',
+      category: 'Общение',
+      goals: ['Общение'],
+      body: 'Ищу компанию на выставку',
+      country: 'Россия',
+      city: 'Москва',
+      ...opts,
+    })
+    return state.ads.find((a) => a.id === opts.id) || state.ads.at(-1)
+  }
+  const approve = (a) =>
+    run(state, mod, {
+      op: 'moderate',
+      id: a.id,
+      revision: a.revision,
+      accept: true,
+    })
+  const reply = (u, a) =>
+    run(state, u, { op: 'reply', id: a.id, text: 'Привет!' })
+  assert.throws(() => post({ hideFromDialogues: 'false' }))
+  const open = post({ hideFromDialogues: false })
+  approve(open)
+  reply(
+    owner,
+    state.ads.find((a) => a.owner === initiatedByOwner.id),
+  )
+  reply(initiatedByPeer, open)
+  const hidden = post({ hideFromDialogues: true })
+  approve(hidden)
+  assert.equal(get(owner, hidden).hideFromDialogues, true)
+  assert(!('hideFromDialogues' in get(stranger, hidden)))
+  assert(
+    !(
+      'hideFromDialogues' in
+      snapshot(state, mod, false).admin.ads.find((a) => a.id === hidden.id)
+    ),
+  )
+  for (const peer of [initiatedByOwner, initiatedByPeer]) {
+    assert(!get(peer, hidden))
+    assert(get(peer, open))
+    for (const op of ['reply', 'view', 'bookmark'])
+      assert.throws(() =>
+        run(state, peer, { op, id: hidden.id, text: 'Привет!', enabled: true }),
+      )
+    const thread = snapshot(state, peer, false).threads[0]
+    run(state, thread.to === owner.id ? owner : peer, {
+      op: 'send',
+      id: thread.id,
+      text: 'Продолжим общение',
+    })
+  }
+  run(state, stranger, { op: 'bookmark', id: hidden.id, enabled: true })
+  assert(snapshot(state, stranger, false).me.saved.includes(hidden.id))
+  reply(stranger, hidden)
+  const freshView = snapshot(state, stranger, false)
+  assert(!get(stranger, hidden))
+  assert(!freshView.me.saved.includes(hidden.id))
+  assert(freshView.threads.some((t) => t.ad === hidden.id))
+  post({ id: hidden.id })
+  approve(hidden)
+  assert(!get(stranger, hidden)) // Edits by old clients preserve privacy.
+  post({ id: hidden.id, hideFromDialogues: false })
+  approve(hidden)
+  assert(get(stranger, hidden))
+  assert(get(initiatedByOwner, hidden))
+}
+console.log(
+  'Dialogue privacy: both directions, favorites, new chats and edits passed',
+)
+
+{
+  const { state, viewer } = makeShowcase()
+  const other = state.users[1]
+  const adminUser = Object.assign(person(state, 'settings-admin'), {
+    role: 'owner',
+  })
+  run(state, viewer, {
+    op: 'notificationPreference',
+    key: 'promo',
+    enabled: true,
+  })
+  run(state, viewer, {
+    op: 'notificationPreference',
+    key: 'alerts',
+    enabled: false,
+  })
+  assert.equal(viewer.promo, true)
+  assert.equal(viewer.alerts, false)
+  assert.throws(() =>
+    run(state, viewer, {
+      op: 'notificationPreference',
+      key: 'role',
+      enabled: true,
+    }),
+  )
+  run(state, viewer, { op: 'saveMatchmaker', enabled: true })
+  assert.equal(snapshot(state, viewer, false).me.savedMatchmaker, true)
+  assert(
+    !(
+      'savedMatchmaker' in
+      snapshot(state, adminUser, false).admin.users.find(
+        (p) => p.id === viewer.id,
+      )
+    ),
+  )
+  state.orders.push(
+    {
+      uid: viewer.uid,
+      plan: 'base',
+      created: 1,
+      status: 'paid',
+      url: 'https://example.test/secret',
+    },
+    { uid: other.uid, plan: 'premium', created: 2, status: 'paid' },
+    { uid: viewer.uid, plan: 'base', created: 3, status: 'pending' },
+  )
+  const history = snapshot(state, viewer, false).paymentHistory
+  assert.deepEqual(
+    history.map(({ created }) => created),
+    [1],
+  )
+  assert(!('url' in history[0]))
+  run(state, viewer, { op: 'saveMatchmaker', enabled: false })
+  assert.equal(snapshot(state, viewer, false).me.savedMatchmaker, false)
+}
+console.log(
+  'Member profile: notification preferences, private saved service, read-only payment history passed',
+)

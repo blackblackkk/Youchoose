@@ -279,9 +279,24 @@ const connected = (a, b) =>
   !b.blocked.includes(a.id)
 const published = (a) =>
   a.status === 'approved' && !a.hidden && a.until > Date.now()
-const visible = (s, u, a) => {
+// A real in-app message opens a dialogue, regardless of who wrote first.
+const dialoguePeers = (s, userId) => {
+  const peers = new Set()
+  for (const t of s.threads) {
+    if (!t.messages?.length) continue
+    if (t.from === userId) peers.add(t.to)
+    else if (t.to === userId) peers.add(t.from)
+  }
+  return peers
+}
+const visible = (s, u, a, peers) => {
   const author = by(s, a.owner)
   if (!published(a) || !connected(u, author)) return false
+  if (
+    a.hideFromDialogues === true &&
+    (peers || dialoguePeers(s, u.id)).has(a.owner)
+  )
+    return false
   const age = profileFor(u).age
   if (a.minAge && !(age >= a.minAge)) return false
   if (a.maxAge && !(age <= a.maxAge)) return false
@@ -301,8 +316,9 @@ export function previewStaffFeed(s, actor, sex) {
   check(staffAccess(actor), 'Нет доступа')
   check(sex === 'm' || sex === 'w', 'Проверьте данные')
   const viewer = { ...actor, staffProfile: { name: 'Preview', age: 18, sex } }
+  const peers = dialoguePeers(s, viewer.id)
   return s.ads
-    .filter((ad) => ad.owner !== actor.id && visible(s, viewer, ad))
+    .filter((ad) => ad.owner !== actor.id && visible(s, viewer, ad, peers))
     .sort((a, b) => b.bump - a.bump)
     .map(({ title, body, goals, city, country, bump, owner }) => {
       const {
@@ -731,6 +747,12 @@ export function run(s, u, x, web = true) {
       (!pace || questions.pace.includes(pace)) &&
         (!availability || questions.time.includes(availability)),
     )
+    check(
+      x.hideFromDialogues === undefined ||
+        typeof x.hideFromDialogues === 'boolean',
+    )
+    const hideFromDialogues =
+      x.hideFromDialogues ?? a?.hideFromDialogues === true
     // Only the owner may read the exclusion list. Never return matched user IDs.
     const excluded =
       x.exclusions === undefined
@@ -762,6 +784,7 @@ export function run(s, u, x, web = true) {
       maxAge,
       pace,
       availability,
+      hideFromDialogues,
       excluded,
       excludedIds,
     }
@@ -821,6 +844,14 @@ export function run(s, u, x, web = true) {
     check(a.status === 'approved' && a.until > now)
     check(now >= a.bump + L[4] * 3600000, 'Следующее поднятие пока недоступно')
     a.bump = now
+  } else if (op === 'notificationPreference') {
+    need()
+    check(['alerts', 'promo'].includes(x.key) && typeof x.enabled === 'boolean')
+    u[x.key] = x.enabled
+  } else if (op === 'saveMatchmaker') {
+    need()
+    check(typeof x.enabled === 'boolean')
+    u.savedMatchmaker = x.enabled
   } else if (op === 'bookmark') {
     need()
     allowed(a && visible(s, u, a))
@@ -1098,19 +1129,31 @@ export function snapshot(s, u, web) {
       : null
   }
   const member = (p) => ({ ...publicUser(p), rating: rating(p.id) })
+  const peers = dialoguePeers(s, u.id)
   const ads = s.ads
-    .filter((a) => a.owner === u.id || visible(s, u, a))
-    .map(({ views, amount, currency, excluded, excludedIds, ...a }) => ({
-      ...a,
-      author: member(by(s, a.owner)),
-      ...(a.owner === u.id
-        ? {
-            excluded: excluded || [],
-            views: views.length,
-            replies: s.threads.filter((t) => t.ad === a.id).length,
-          }
-        : {}),
-    }))
+    .filter((a) => a.owner === u.id || visible(s, u, a, peers))
+    .map(
+      ({
+        views,
+        amount,
+        currency,
+        excluded,
+        excludedIds,
+        hideFromDialogues,
+        ...a
+      }) => ({
+        ...a,
+        author: member(by(s, a.owner)),
+        ...(a.owner === u.id
+          ? {
+              excluded: excluded || [],
+              hideFromDialogues: hideFromDialogues === true,
+              views: views.length,
+              replies: s.threads.filter((t) => t.ad === a.id).length,
+            }
+          : {}),
+      }),
+    )
     .sort((a, b) => b.bump - a.bump)
   const threads = s.threads
     .filter((t) => [t.from, t.to].includes(u.id))
@@ -1146,6 +1189,7 @@ export function snapshot(s, u, web) {
         draft,
         staffProfile,
         saved,
+        savedMatchmaker,
         blocked,
         task,
         invitedBy,
@@ -1164,10 +1208,20 @@ export function snapshot(s, u, web) {
       .map((p) => ({ ...publicUser(p), revision: p.revision, task: p.task }))
     admin.ads = s.ads
       .filter((a) => a.owner !== u.id)
-      .map(({ views, amount, currency, excluded, excludedIds, ...a }) => ({
-        ...a,
-        author: member(by(s, a.owner)),
-      }))
+      .map(
+        ({
+          views,
+          amount,
+          currency,
+          excluded,
+          excludedIds,
+          hideFromDialogues,
+          ...a
+        }) => ({
+          ...a,
+          author: member(by(s, a.owner)),
+        }),
+      )
     admin.reports = s.reports
   }
   if (R.manage) {
@@ -1201,6 +1255,21 @@ export function snapshot(s, u, web) {
   }
   return {
     me,
+    ratingBreakdown: me.rating
+      ? (s.ratings || []).reduce(
+          (counts, row) => {
+            if (
+              row.to === u.id &&
+              Number.isInteger(row.score) &&
+              row.score >= 1 &&
+              row.score <= 5
+            )
+              counts[row.score]++
+            return counts
+          },
+          [0, 0, 0, 0, 0, 0],
+        )
+      : null,
     entryStep: entryStep(u),
     basePrice: Math.round(s.settings.base * (100 - s.settings.discount)) / 100,
     manager: s.manager || '',
@@ -1232,6 +1301,15 @@ export function snapshot(s, u, web) {
     blocked: s.users
       .filter((p) => u.blocked.includes(p.id))
       .map((p) => ({ id: p.id, name: p.name })),
+    paymentHistory: s.orders
+      .filter((o) => o.uid === u.uid && ['paid', 'refunded'].includes(o.status))
+      .map(({ plan, created, status, review }) => ({
+        plan,
+        created,
+        status,
+        review,
+      }))
+      .sort((a, b) => b.created - a.created),
     billing: web
       ? { ...s.settings, orders: s.orders.filter((o) => o.uid === u.uid) }
       : null,

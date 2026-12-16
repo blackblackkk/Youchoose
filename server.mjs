@@ -3,7 +3,7 @@ import { databaseClient } from "./database.mjs";
 import { createHmac, timingSafeEqual, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { normalizeMedia, savePhoto, dropPhoto } from "./media.mjs";
-import { storage } from "./store.mjs";
+import { storage, transactions } from "./store.mjs";
 import { verifyTelegramSignature } from "./telegram-auth.mjs";
 import { startBot, reminders, channelAccess } from "./bot.mjs";
 import {
@@ -37,7 +37,9 @@ let client, tx;
 try {
   client = databaseClient(DATABASE_URL);
   await client.connect();
-  tx = await storage(client);
+  tx = process.env.EXISTING_DATABASE_ONLY === "true"
+    ? transactions(client)
+    : await storage(client);
 } catch {
   // Connection errors can contain private host or account details.
   console.error(
@@ -499,6 +501,7 @@ http
 if (process.env.BOT_ENABLED !== "false")
   startBot(tx).catch(() => console.warn("Check bot token or webhook"));
 setInterval(async () => {
+  if (process.env.BACKGROUND_ENABLED === "false") return;
   try {
     const list = await tx((s) => {
       reminders(s);

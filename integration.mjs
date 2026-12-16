@@ -163,6 +163,8 @@ globalThis.fetch = async (target, options) => {
 let server;
 const create = http.createServer;
 http.createServer = (...args) => (server = create(...args));
+// A migration starts with a populated schema, just as on the source host.
+if (process.env.EXISTING_DATABASE_ONLY === "true") await storage(db);
 await import("./server.mjs");
 const { handleUpdate } = await import("./bot.mjs");
 const tx = await storage(db);
