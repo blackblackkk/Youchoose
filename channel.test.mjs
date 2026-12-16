@@ -45,7 +45,9 @@ const invite = sent.pop().body
 assert.equal(invite.parse_mode, 'HTML')
 assert.equal(invite.link_preview_options.is_disabled, true)
 assert.ok(
-  invite.text.includes('<a href="https://t.me/youfounddating">@youfounddating</a>'),
+  invite.text.includes(
+    '<a href="https://t.me/youfounddating">@youfounddating</a>',
+  ),
 )
 assert.ok(invite.text.includes('<b>«Проверить подписку»</b>'))
 assert.equal(
@@ -67,6 +69,16 @@ await handleUpdate(callback, tx)
 assert.equal(sent.at(-1).method, 'sendPhoto')
 assert.equal(sent.at(-2).body.show_alert, false)
 assert.equal(s.users.length, 1)
+Object.assign(s.users[0], { sex: 'm', firstEntry: Date.now() })
+await handleUpdate(message('/status'), tx)
+const info = sent.at(-1).body
+const paymentCode = s.users[0].paymentCode
+assert(info.text.includes(paymentCode))
+const buttons = info.reply_markup.inline_keyboard
+assert.equal(buttons[0][0].copy_text.text, paymentCode)
+const destination = new URL(buttons[1][0].url)
+assert.equal(destination.pathname, '/YouFoundsupport')
+assert(destination.searchParams.get('text').includes(paymentCode))
 const before = requests
 assert.equal(await channelAccess(user.id, true), 'member')
 assert.equal(requests, before)

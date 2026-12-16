@@ -10,6 +10,7 @@ import { verifyTelegramSignature } from "./telegram-auth.mjs";
 import { startBot, reminders, channelAccess } from "./bot.mjs";
 import {
   person,
+  ensurePaymentCode,
   run,
   snapshot,
   rights,
@@ -122,7 +123,9 @@ function owner(s, uid) {
 }
 await tx((s) => {
   ADMIN_IDS.split(",").forEach((uid) => owner(s, uid));
+  const used = new Set(s.users.map((p) => p.paymentCode));
   for (const p of s.users) {
+    ensurePaymentCode(s, p, used);
     p.refCode ||= randomUUID();
     delete p.illustratedDemo;
   }

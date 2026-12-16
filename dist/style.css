@@ -4469,3 +4469,61 @@ dialog:has(#camera-review) [hidden],
   min-height: auto;
   text-align: center;
 }
+
+/* Shared reference for the Mini App and the website */
+.payment-card {
+  overflow-wrap: anywhere;
+  gap: 15px;
+}
+.payment-card h2 {
+  font:
+    700 clamp(21px, 5vw, 26px)/1.2 Manrope,
+    sans-serif;
+  letter-spacing: -0.04em;
+}
+.payment-card p {
+  line-height: 1.55;
+}
+.payment-reference {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  padding: 13px;
+  gap: 12px;
+  background: var(--soft);
+  border: 1px solid var(--line);
+  border-radius: 17px;
+}
+.payment-reference span {
+  display: grid;
+  gap: 4px;
+  flex: 1 0 auto;
+  text-align: left;
+}
+.payment-reference strong {
+  user-select: all;
+  -webkit-user-select: all;
+  font:
+    700 clamp(16px, 4vw, 20px)/1.25 ui-monospace,
+    monospace;
+  letter-spacing: 0.03em;
+}
+.payment-reference .outline {
+  flex: 1 0 auto;
+  font-size: 13px;
+  min-height: 42px;
+  padding: 9px 13px;
+  max-width: 100%;
+}
+.payment-card .dark + .dark,
+.member .payment-card .dark + .dark {
+  background: transparent;
+  color: inherit;
+  border: 1px solid var(--line);
+}
+.payment-card > .outline {
+  background: transparent;
+  color: var(--secondary);
+  border: 0;
+}

@@ -13,6 +13,9 @@ import {
   attachReferral,
   active,
   entryStep,
+  paymentLink,
+  subscriptionSupport,
+  ensurePaymentCode,
   notify,
   day,
   canNotify,
@@ -340,20 +343,21 @@ export async function handleUpdate(update, tx) {
       if (
         step === 'payment' ||
         (u.sex === 'm' && u.status === 'approved' && !active(u))
-      )
+      ) {
+        const handle = subscriptionSupport(s)
+        const code = ensurePaymentCode(s, u)
         return {
-          text: s.manager
-            ? 'Для оформления подписки напишите менеджеру @' +
-              s.manager +
-              '. Ваш Telegram ID — ' +
-              uid +
-              '.'
-            : u.managerRequest
-              ? 'Запрос принят. Ответ менеджера придёт в этот чат.'
-              : 'Откройте приложение и запросите связь с менеджером для оформления подписки.',
-          link: s.manager ? 'https://t.me/' + s.manager : undefined,
-          label: 'Написать менеджеру',
+          text:
+            'You Found · Оплата подписки\n\nВаш персональный код\n' +
+            code +
+            '\n\nСкопируйте код и отправьте его в поддержку @' +
+            handle +
+            ' в Telegram. После подтверждения оплаты администратор активирует подписку.\n\nКод для входа передавать нельзя.',
+          paymentCode: code,
+          link: paymentLink(handle, code, 'base', Boolean(u.base)),
+          label: 'Написать в поддержку',
         }
+      }
     })
     if (next) return deliver({ uid, ...next })
   }
@@ -410,6 +414,10 @@ async function deliver(j) {
   const media = { photo: 'photo', video: 'video', gif: 'animation' }[j.type],
     buttons = [[button]]
   if (j.link) buttons.unshift([{ text: j.label || 'Подробнее', url: j.link }])
+  if (j.paymentCode)
+    buttons.unshift([
+      { text: 'Скопировать код', copy_text: { text: j.paymentCode } },
+    ])
   const data = { chat_id: j.uid, reply_markup: { inline_keyboard: buttons } }
   if (j.media && media)
     return api('send' + media[0].toUpperCase() + media.slice(1), {

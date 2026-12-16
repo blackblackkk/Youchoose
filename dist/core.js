@@ -177,6 +177,45 @@ export function fresh() {
     },
   }
 }
+// A stable billing reference, unrelated to credentials, referral codes and Telegram IDs.
+// All writes run under the same platform row lock.
+const paymentAlphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
+export function ensurePaymentCode(s, u, used) {
+  if (u.paymentCode) return u.paymentCode
+  const taken = used || new Set(s.users.map((p) => p.paymentCode))
+  let code
+  do {
+    const chars = Array.from(
+      crypto.getRandomValues(new Uint8Array(8)),
+      (b) => paymentAlphabet[b & 31],
+    ).join('')
+    code = 'YF-' + chars.slice(0, 4) + '-' + chars.slice(4)
+  } while (taken.has(code))
+  taken.add(code)
+  u.paymentCode = code
+  return code
+}
+export function subscriptionSupport(s) {
+  return s.subscriptionSupport || 'YouFoundsupport'
+}
+export function paymentLink(handle, code, plan, renewing, english = false) {
+  const name = plan === 'premium' ? 'Premium' : english ? 'Basic' : 'Основной'
+  const text = english
+    ? `Hello! I’d like to ${renewing ? 'renew' : 'pay for'} my You Found ${name} subscription. My payment code is ${code}.`
+    : `Здравствуйте! Хочу ${renewing ? 'продлить' : 'оплатить'} подписку You Found, тариф «${name}». Мой код оплаты — ${code}.`
+  return 'https://t.me/' + handle + '?text=' + encodeURIComponent(text)
+}
+export function matchMember(p, query) {
+  const q = query.trim().replace(/^@/, '')
+  const compact = q.replace(/[\s-]/g, '').toUpperCase()
+  if (/^YF[A-Z2-9]{8}$/.test(compact))
+    return p.paymentCode?.replaceAll('-', '') === compact
+  return [p.id, p.name, p.uid, p.username, p.paymentCode]
+    .join(' ')
+    .toLowerCase()
+    .includes(q.toLowerCase())
+}
+
 export function person(s, uid) {
   let u = s.users.find((v) => v.uid === uid)
   if (!u) {
@@ -194,6 +233,7 @@ export function person(s, uid) {
     }
     s.users.push(u)
   }
+  ensurePaymentCode(s, u)
   return u
 }
 export function rights(u) {
@@ -527,6 +567,7 @@ export function run(s, u, x, web = true) {
       'Укажите Telegram менеджера',
     )
     s[op] = handle
+    if (op === 'manager') s.subscriptionSupport = handle
     log()
   } else if (op === 'partner') {
     allowed(R.marketing)
@@ -1173,6 +1214,7 @@ export function snapshot(s, u, web) {
         : []
     })
     .sort((a, b) => b.messages.at(-1).at - a.messages.at(-1).at)
+  ensurePaymentCode(s, u)
   const { note, challenge, staffProfile, invitedBy, saved, ...me } = u
   me.rating = rating(u.id)
   const available = new Set(
@@ -1282,7 +1324,9 @@ export function snapshot(s, u, web) {
       : null,
     entryStep: entryStep(u),
     basePrice: Math.round(s.settings.base * (100 - s.settings.discount)) / 100,
-    manager: s.manager || '',
+    manager: subscriptionSupport(s),
+    premiumPrice:
+      Math.round(s.settings.premium * (100 - s.settings.discount)) / 100,
     conciergeContact: s.conciergeContact || 'YouFoundsupport',
     activeListings: Math.min(mine.filter(published).length, limits(s, u)[1]),
     partners: active(u) || R.marketing ? s.partners || [] : [],

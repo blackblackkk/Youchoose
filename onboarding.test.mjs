@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict'
 import {
   fresh,
+  matchMember,
+  paymentLink,
+  ensurePaymentCode,
   person,
   active,
   run,
@@ -61,6 +64,40 @@ assert.equal(snapshot(s, w, false).referrals, 0)
 run(s, m, { ...profile, sex: 'm' })
 assert.equal(snapshot(s, w, false).referrals, 1)
 assert(!active(m) && !m.photo && !m.draft)
+const initial = snapshot(s, m, true)
+assert.equal(initial.manager, 'YouFoundsupport')
+const code = initial.me.paymentCode
+assert.match(code, /^YF-[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}$/)
+assert.notEqual(code, w.paymentCode)
+assert.equal(snapshot(s, m, false).me.paymentCode, code)
+assert.equal(snapshot(s, m, false).admin.users, undefined)
+const support = Object.assign(person(s, 'support'), { role: 'support' })
+const users = snapshot(s, support, false).admin.users
+assert.deepEqual(
+  users
+    .filter((p) => matchMember(p, code.toLowerCase().replaceAll('-', '')))
+    .map((p) => p.id),
+  [m.id],
+)
+assert(!matchMember({ ...w, name: code }, code))
+assert.throws(() =>
+  run(s, support, { op: 'grant', id: m.id, plan: 'base', days: 30 }),
+)
+const url = new URL(paymentLink(initial.manager, code, 'base', false))
+assert.equal(url.origin + url.pathname, 'https://t.me/YouFoundsupport')
+assert(url.searchParams.get('text').includes(code))
+assert(url.searchParams.get('text').includes('Основной'))
+assert(!url.searchParams.get('text').includes(m.id))
+assert(!active(m))
+assert(
+  decodeURIComponent(
+    paymentLink(initial.manager, code, 'premium', true),
+  ).includes('продлить подписку You Found, тариф «Premium»'),
+)
+delete support.paymentCode
+const restored = ensurePaymentCode(s, support)
+assert(restored && restored !== code)
+assert.equal(ensurePaymentCode(s, support), restored)
 assert.throws(() => order(s, m, { plan: 'base' }))
 assert.throws(() => run(s, m, { op: 'manager', manager: '@BadHandle' }))
 run(s, m, { op: 'requestManager' })
@@ -77,6 +114,7 @@ run(s, admin, { op: 'manager', manager: 'https://t.me/ExampleManager' })
 assert.equal(snapshot(s, m, false).manager, 'ExampleManager')
 run(s, admin, { op: 'grant', id: m.id, plan: 'base', days: 30 })
 assert(active(m))
+assert.equal(m.paymentCode, code)
 const partner = {
   op: 'partner',
   title: 'Test',
@@ -117,7 +155,7 @@ for (const ad of [
   previewStaffFeed(s, admin, 'm')[0],
 ]) {
   assert(!('amount' in ad) && !('currency' in ad))
-  assert(!ad.author.refCode && !ad.author.invitedBy)
+  assert(!ad.author.refCode && !ad.author.invitedBy && !ad.author.paymentCode)
 }
 const ads = snapshot(s, m, false).ads
 assert.equal(

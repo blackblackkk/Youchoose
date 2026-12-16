@@ -23,6 +23,8 @@ import {
   channel,
   channelUrl,
   searchAds,
+  matchMember,
+  paymentLink,
   miniInitData,
   person,
   run,
@@ -1626,7 +1628,7 @@ function subscriptionPage() {
         line('Premium', plan(u.premium)) +
         b(tr('Мой профиль', 'My profile'), 'go', 'me'),
     ) +
-    (u.sex === 'm' && !V.staffAccess ? managerCard(u) : '') +
+    (!V.staffAccess && (u.sex === 'm' || V.access) ? managerCard(u) : '') +
     panel(
       '<h2>' +
         tr('История платежей', 'Payment history') +
@@ -3286,16 +3288,7 @@ function billingView() {
       '30 days, no automatic renewal. An administrator grants access after payment confirmation.',
     ) +
     '</p>' +
-    (!demo && !z.paymentReady
-      ? panel(
-          '<p>' +
-            tr(
-              'Приём платежей пока не подключён.',
-              'Payments are not set up yet.',
-            ) +
-            '</p>',
-        )
-      : '') +
+    (!demo && V.access ? managerCard(u, 'premium') : '') +
     Object.keys(plans)
       .filter((k) => (k === 'base' ? u.sex === 'm' : V.access))
       .map((k) => {
@@ -3495,8 +3488,8 @@ function quiz(data) {
                   : 'Next, send a profile photo and a video note to the bot. Only a moderator sees your video. Feed access pauses during review.',
               )
             : tr(
-                'Фото по желанию. После теста вы сможете связаться с менеджером для оплаты подписки.',
-                'Photo optional. Contact the manager after this step to subscribe.',
+                'Фото по желанию. Для оплаты подписки отправьте код оплаты в поддержку Telegram.',
+                'Photo optional. Send your payment code to support on Telegram to subscribe.',
               )) +
         '</p>' +
         tick(
@@ -3544,130 +3537,105 @@ document.addEventListener('click', (ev) => {
     tg.openTelegramLink(a.href)
   }
 })
-function managerCard(u) {
-  if (browserMode)
-    return panel(
-      '<h2>' +
-        tr('Подписка', 'Subscription') +
-        '</h2>' +
-        '<strong class="entry-price">' +
-        money(V.basePrice) +
-        ' USDT <small> / ' +
-        tr('30 дней', '30 days') +
-        '</small></strong>' +
-        (u.managerMessage
-          ? '<div class="yf-reply"><strong>' +
-            tr('Ответ менеджера', 'Manager reply') +
-            '</strong><p>' +
-            e(u.managerMessage) +
-            '</p></div>'
-          : '') +
-        (u.managerRequest
-          ? '<p>' +
-            tr(
-              'Заявка отправлена. Ответ менеджера появится здесь. Можно закрыть страницу и вернуться позже.',
-              'Request sent. The reply will appear here. You can come back later.',
-            ) +
-            '</p>'
-          : u.managerReply &&
-              Date.now() - u.managerReply < 3600000 &&
-              u.managerMessage
-            ? ''
-            : '<p>' +
-              tr(
-                'Отправьте заявку на оплату. Менеджер ответит на этой странице и активирует доступ после оплаты.',
-                'Request payment instructions here. Your manager will reply on this page and activate access after payment.',
-              ) +
-              '</p>' +
-              b(
-                tr('Оставить заявку', 'Request subscription'),
-                'requestManager',
-                '',
-                'dark',
-              )) +
-        b(tr('Обновить статус', 'Check status'), 'refresh', '', 'outline'),
+function managerCard(
+  u,
+  plan = u.sex === 'w' ? 'premium' : 'base',
+  amount,
+  days = 30,
+) {
+  const premium = plan === 'premium'
+  const renewing = !!u[plan]
+  const code = u.paymentCode
+  const support = V.manager
+  const price = amount ?? (premium ? V.premiumPrice : V.basePrice)
+  const contact = (key, label) =>
+    telegramLink(
+      paymentLink(support, code, key, !!u[key], language === 'en'),
+      label,
     )
-
+  const title = premium
+    ? tr(
+        renewing ? 'Продлить Premium' : 'Подписка Premium',
+        renewing ? 'Renew Premium' : 'Premium subscription',
+      )
+    : tr(
+        renewing ? 'Продление подписки' : 'Оплата подписки',
+        renewing ? 'Renew subscription' : 'Subscription payment',
+      )
   return (
-    '<section class="next-card stack"><h2>' +
-    (V.entryStep === 'payment'
-      ? tr('Оплата подписки', 'Subscription payment')
-      : V.access
-        ? tr('Продление подписки', 'Renew subscription')
-        : tr('Подписка', 'Subscription')) +
+    '<section class="next-card stack payment-card"><h2>' +
+    title +
     '</h2>' +
-    (V.entryStep === 'payment'
-      ? '<strong class="entry-price">' +
-        money(V.basePrice) +
-        ' USDT <small> / ' +
-        tr('30 дней', '30 days') +
-        '</small></strong>'
-      : '') +
-    (V.manager
-      ? '<p>' +
-        tr(
-          V.access
-            ? 'Для продления подписки напишите менеджеру.'
-            : 'Напишите менеджеру, чтобы оформить подписку. После оплаты администратор откроет доступ.',
-          V.access
-            ? 'Contact the manager to renew.'
-            : 'Contact the manager to subscribe. An administrator will activate access after payment.',
-        ) +
-        '</p><small>Telegram ID · ' +
-        e(u.uid) +
+    '<strong class="entry-price">' +
+    money(price) +
+    ' USDT <small> / ' +
+    days +
+    tr(' дней', ' days') +
+    '</small></strong>' +
+    '<p>' +
+    tr(
+      'Скопируйте персональный код и отправьте его в поддержку @',
+      'Copy your personal payment code and send it to @',
+    ) +
+    e(support) +
+    tr(
+      ' в Telegram. Поддержка пришлёт инструкции по оплате.',
+      ' on Telegram for payment instructions.',
+    ) +
+    '</p>' +
+    '<div class="payment-reference"><span><small>' +
+    tr('Код оплаты', 'Payment code') +
+    '</small><strong dir="ltr">' +
+    e(code) +
+    '</strong></span>' +
+    b(
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="8" y="8" width="12" height="13" rx="3"/><path d="M15 5a2 2 0 0 0-2-2H6a3 3 0 0 0-3 3v8a2 2 0 0 0 2 2"/></svg>' +
+        tr('Скопировать', 'Copy'),
+      'copyPaymentCode',
+      '',
+      'outline',
+    ) +
+    '</div>' +
+    (demo
+      ? '<small>' +
+        tr('Демо · Оплата не требуется', 'Demo · No payment required') +
         '</small>' +
-        telegramLink(
-          'https://t.me/' +
-            V.manager +
-            '?text=' +
-            encodeURIComponent(
-              tr(
-                V.access
-                  ? 'Здравствуйте! Хочу продлить подписку You Found. Мой Telegram ID — '
-                  : 'Здравствуйте! Хочу оформить подписку You Found. Мой Telegram ID — ',
-                V.access
-                  ? 'Hello! I’d like to renew my You Found subscription. My Telegram ID is '
-                  : 'Hello! I’d like to subscribe to You Found. My Telegram ID is ',
-              ) + u.uid,
-            ),
-          tr('Написать ', 'Message ') + '@' + e(V.manager),
-        )
-      : u.managerReply && Date.now() - u.managerReply < 3600000
-        ? telegramLink(
-            'https://t.me/' + botName,
-            tr('Посмотреть ответ в боте', 'View reply in the bot'),
-          )
-        : u.managerRequest
-          ? '<p>' +
-            tr(
-              'Заявка принята. Менеджер ответит в чате с ботом.',
-              'Request received. The manager will reply in the bot chat.',
-            ) +
-            '</p>'
-          : '<p>' +
-            tr(
-              V.access
-                ? 'Менеджер пришлёт условия продления в чат с ботом. Текущий доступ остаётся активным.'
-                : 'Оставьте заявку на подписку. Менеджер ответит в чате с ботом. После оплаты администратор откроет доступ.',
-              V.access
-                ? 'The manager will send renewal details in the bot chat. Your current access stays active.'
-                : 'Request a subscription. The manager will reply in the bot chat and an administrator will activate access after payment.',
-            ) +
-            '</p>' +
-            b(
-              demo && V.entryStep === 'payment'
-                ? tr('Демо · Подтвердить оплату', 'Demo · Simulate payment')
-                : V.access
-                  ? tr('Запросить продление', 'Request renewal')
-                  : tr(
-                      'Запросить оплату у менеджера',
-                      'Request payment details',
-                    ),
+        (V.entryStep === 'payment'
+          ? b(
+              tr('Демо · Подтвердить оплату', 'Demo · Simulate payment'),
               'requestManager',
               '',
               'dark',
-            )) +
-    b(tr('Обновить статус', 'Refresh status'), 'refresh', '', 'outline') +
+            )
+          : '')
+      : contact(plan, tr('Написать @', 'Message @') + e(support)) +
+        (!premium && V.access
+          ? contact(
+              'premium',
+              tr(
+                u.premium ? 'Продлить Premium' : 'Подключить Premium',
+                u.premium ? 'Renew Premium' : 'Get Premium',
+              ) +
+                ' · ' +
+                money(V.premiumPrice) +
+                ' USDT / ' +
+                tr('30 дней', '30 days'),
+            )
+          : '')) +
+    '<small>' +
+    tr(
+      'После подтверждения оплаты администратор активирует подписку. Никому не передавайте код для входа.',
+      'An administrator activates your subscription after payment is confirmed. Never share a sign-in code.',
+    ) +
+    '</small>' +
+    (u.managerMessage
+      ? '<div class="yf-reply"><strong>' +
+        tr('Ответ поддержки', 'Support reply') +
+        '</strong><p>' +
+        e(u.managerMessage) +
+        '</p></div>'
+      : '') +
+    b(tr('Обновить статус', 'Check status'), 'refresh', '', 'outline') +
     '</section>'
   )
 }
@@ -4455,7 +4423,10 @@ function admin() {
         'lookup',
         inp(
           'q',
-          tr('Имя, ID или @username', 'Name, ID, or @username'),
+          tr(
+            'Код оплаты, имя, ID или @username',
+            'Payment code, name, ID, or @username',
+          ),
           lookup,
           'search',
           '',
@@ -4463,12 +4434,7 @@ function admin() {
         tr('Найти', 'Search'),
       ) +
       A.users
-        .filter((p) =>
-          [p.id, p.name, p.uid, p.username]
-            .join(' ')
-            .toLowerCase()
-            .includes(lookup.toLowerCase().replace(/^@/, '')),
-        )
+        .filter((p) => matchMember(p, lookup))
         .sort((a, b) => (b.managerRequest || 0) - (a.managerRequest || 0))
         .map((p) =>
           panel(
@@ -4489,6 +4455,7 @@ function admin() {
                 ? time(p.last)
                 : tr('Нет активности', 'No recent activity')) +
               '</small>' +
+              tag(tr('Код оплаты · ', 'Payment code · ') + e(p.paymentCode)) +
               (p.managerRequest
                 ? tag(tr('Заявка на подписку', 'Subscription request'))
                 : '') +
@@ -4532,8 +4499,8 @@ function admin() {
           inp(
             'manager',
             tr(
-              'Telegram менеджера по подписке',
-              'Subscription manager on Telegram',
+              'Telegram поддержки для оплаты подписки',
+              'Subscription support on Telegram',
             ),
             V.manager ? '@' + V.manager : '',
             'text',
@@ -4715,7 +4682,8 @@ function userPanel(p) {
     id = p.id
   modal(
     e(p.name || p.uid),
-    reviewShortcut(p) +
+    labeled(tr('Код оплаты', 'Payment code'), e(p.paymentCode)) +
+      reviewShortcut(p) +
       (p.managerRequest
         ? '<p class="next-note">' +
           (p.browserRequest
@@ -5137,6 +5105,33 @@ async function click(k, id, el) {
   if (k === 'listingTab' && ['active', 'review', 'archive'].includes(id)) {
     listingTab = id
     return render()
+  }
+  if (k === 'copyPaymentCode') {
+    try {
+      await navigator.clipboard.writeText(u.paymentCode)
+      toast(tr('Код оплаты скопирован', 'Payment code copied'))
+    } catch {
+      modal(
+        tr('Код оплаты', 'Payment code'),
+        '<p>' +
+          tr(
+            'Выделите и скопируйте код, затем отправьте его в поддержку @',
+            'Copy this code and send it to @',
+          ) +
+          e(V.manager) +
+          '</p>' +
+          '<input readonly dir="ltr" aria-label="' +
+          tr('Код оплаты', 'Payment code') +
+          '" value="' +
+          e(u.paymentCode) +
+          '">',
+      )
+      const field = D.querySelector('input')
+      field.focus()
+      field.select()
+      field.setSelectionRange(0, field.value.length)
+    }
+    return
   }
   if (k === 'copyAccountId') {
     await navigator.clipboard.writeText(String(u.uid))
@@ -5991,8 +5986,11 @@ async function submit(f) {
     return render()
   }
   if (op === 'lookup' || op === 'analytics') {
-    if (op === 'lookup') lookup = x.q
-    else adminFilter = x
+    if (op === 'lookup') {
+      lookup = x.q.trim()
+      return sync()
+    }
+    adminFilter = x
     close()
     return render()
   }
@@ -6013,13 +6011,8 @@ async function submit(f) {
     }
     if (!demo && !z.paymentReady && amount)
       return modal(
-        tr('Оплата недоступна', 'Payments unavailable'),
-        '<p>' +
-          tr(
-            'Приём платежей пока не подключён.',
-            'Payments are not set up yet.',
-          ) +
-          '</p>',
+        tr('Подписка', 'Subscription'),
+        managerCard(V.me, id, amount, days),
       )
     return modal(
       tr('Подтверждение', 'Confirmation'),

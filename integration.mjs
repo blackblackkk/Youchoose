@@ -463,7 +463,15 @@ try {
   await call(77, { op: "post" }, 400);
   await call(77, { op: "changeEntry" });
   await call(77, begin);
-  assert.match(await send(77, { text: "/status" }), /TestManager/);
+  const statusNotice = await send(77, { text: "/status" });
+  assert.match(statusNotice, /TestManager/);
+  assert(statusNotice.includes(payment.me.paymentCode));
+  assert(
+    (await call(99, { op: "read" })).admin.users.some(
+      (p) => p.paymentCode === payment.me.paymentCode && p.id === payment.me.id,
+    ),
+  );
+  assert.equal((await call(77, { op: "read" })).access, false);
   await call(99, { op: "grant", id: payment.me.id, plan: "base", days: 30 });
   await call(77, { op: "changeEntry" }, 400);
   const paidEntry = await call(77, { op: "read" });
@@ -848,6 +856,10 @@ try {
   await call(82, { op: "read" });
   await call(82, { ...credentials, op: "webConnect" });
   assert.equal((await call(82, { op: "read" })).me.id, wUser.id);
+  assert.equal(
+    (await call(82, { op: "read" })).me.paymentCode,
+    wUser.paymentCode,
+  );
   assert.equal((await webAction(one, { op: "read" })).me.uid, "82");
   await call(77, { ...credentials, op: "webConnect" }, 409);
   const mUser = (await call(77, { op: "read" })).me;
@@ -859,6 +871,10 @@ try {
     login: "EXISTING",
   });
   assert.equal((await webAction(two, { op: "read" })).me.id, mUser.id);
+  assert.equal(
+    (await webAction(two, { op: "read" })).me.paymentCode,
+    payment.me.paymentCode,
+  );
   await webAction(two, { op: "logout" });
   await webAction(two, { op: "read" }, 401);
   const { session: three } = await submitWeb({
@@ -866,6 +882,13 @@ try {
     login: "payments",
   });
   const manEntry = await webAction(three, begin);
+  assert(manEntry.me.paymentCode && !manEntry.access);
+  assert(
+    (await call(99, { op: "read" })).admin.users.some(
+      (p) =>
+        p.paymentCode === manEntry.me.paymentCode && p.id === manEntry.me.id,
+    ),
+  );
   await webAction(three, { op: "requestManager" });
   await call(99, { op: "direct", id: manEntry.me.id, text: "Инструкция" });
   assert.equal(
