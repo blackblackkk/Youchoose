@@ -11,6 +11,7 @@ import { startBot, reminders, channelAccess } from "./bot.mjs";
 import {
   person,
   ensurePaymentCode,
+  upgradeBaseTariffs,
   run,
   snapshot,
   rights,
@@ -122,6 +123,7 @@ function owner(s, uid) {
   return u;
 }
 await tx((s) => {
+  upgradeBaseTariffs(s.settings);
   ADMIN_IDS.split(",").forEach((uid) => owner(s, uid));
   const used = new Set(s.users.map((p) => p.paymentCode));
   for (const p of s.users) {

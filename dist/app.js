@@ -3548,9 +3548,12 @@ function managerCard(
   const code = u.paymentCode
   const support = V.manager
   const price = amount ?? (premium ? V.premiumPrice : V.basePrice)
-  const contact = (key, label) =>
+  const options = web && !premium && amount == null ? V.baseOptions : null
+  const termLabel = (t) =>
+    t.months === 1 ? tr('1 месяц', '1 month') : tr('3 месяца', '3 months')
+  const contact = (key, label, term) =>
     telegramLink(
-      paymentLink(support, code, key, !!u[key], language === 'en'),
+      paymentLink(support, code, key, !!u[key], language === 'en', term),
       label,
     )
   const title = premium
@@ -3566,12 +3569,18 @@ function managerCard(
     '<section class="next-card stack payment-card"><h2>' +
     title +
     '</h2>' +
-    '<strong class="entry-price">' +
-    money(price) +
-    ' USDT <small> / ' +
-    days +
-    tr(' дней', ' days') +
-    '</small></strong>' +
+    (options
+      ? '<div class="payment-terms">' +
+        options.map((term) =>
+          '<div class="payment-term"><span>' + termLabel(term) +
+          '</span><strong>$' + money(term.price) + '</strong></div>',
+        ).join('') + '</div>'
+      : premium || amount != null ? '<strong class="entry-price">' +
+        money(price) +
+        ' USDT <small> / ' +
+        days +
+        tr(' дней', ' days') +
+        '</small></strong>' : '') +
     '<p>' +
     tr(
       'Скопируйте персональный код и отправьте его в поддержку @',
@@ -3608,7 +3617,11 @@ function managerCard(
               'dark',
             )
           : '')
-      : contact(plan, tr('Написать @', 'Message @') + e(support)) +
+      : (options
+          ? options.map((term) =>
+              contact(plan, tr('Выбрать: ', 'Choose: ') + termLabel(term), term),
+            ).join('')
+          : contact(plan, tr('Написать @', 'Message @') + e(support))) +
         (!premium && V.access
           ? contact(
               'premium',
@@ -4520,12 +4533,18 @@ function admin() {
               'number',
             ),
             inp(
+              'baseQuarter',
+              tr('Мужчины · 90 дней, $', 'Men · 90 days, $'),
+              z.baseQuarter,
+              'number',
+            ),
+          ) +
+            inp(
               'premium',
               tr('Premium отдельно, $', 'Premium, separate, $'),
               z.premium,
               'number',
-            ),
-          ) +
+            ) +
             inp(
               'discount',
               tr('Общая скидка, %', 'Global discount, %'),
@@ -4747,11 +4766,12 @@ function userPanel(p) {
             'grant',
             pair(
               sel('plan', tr('Тариф', 'Plan'), plans),
-              inp('days', tr('Дней', 'Days'), 30, 'number'),
+              inp('days', tr('Дней', 'Days'), 30, 'number', 'required min="1" max="3650" list="grant-terms"'),
             ),
             tr('Выдать или продлить доступ', 'Grant or extend access'),
             id,
           ) +
+          '<datalist id="grant-terms"><option value="30"></option><option value="90"></option></datalist>' +
           form(
             'limits',
             limitFields(

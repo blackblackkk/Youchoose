@@ -3,6 +3,8 @@ import {
   fresh,
   matchMember,
   paymentLink,
+  upgradeBaseTariffs,
+  baseOptions,
   ensurePaymentCode,
   person,
   active,
@@ -83,6 +85,13 @@ assert(!matchMember({ ...w, name: code }, code))
 assert.throws(() =>
   run(s, support, { op: 'grant', id: m.id, plan: 'base', days: 30 }),
 )
+const priorTerms = { base: 50, premium: 65, discount: 10 }
+upgradeBaseTariffs(priorTerms)
+assert.deepEqual(priorTerms, { base: 70, baseQuarter: 120, premium: 65, discount: 10 })
+assert.deepEqual(baseOptions(priorTerms).map((t) => t.price), [63, 108])
+priorTerms.base = 75
+upgradeBaseTariffs(priorTerms)
+assert.equal(priorTerms.base, 75)
 const url = new URL(paymentLink(initial.manager, code, 'base', false))
 assert.equal(url.origin + url.pathname, 'https://t.me/YouFoundsupport')
 assert(url.searchParams.get('text').includes(code))

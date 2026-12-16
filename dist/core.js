@@ -156,6 +156,19 @@ const num = (v, min = 0, max = 100000) => {
   return v
 }
 const id = () => crypto.randomUUID()
+const baseTariffs = { base: 70, baseQuarter: 120 }
+
+export function upgradeBaseTariffs(settings) {
+  if (settings.baseQuarter === undefined) Object.assign(settings, baseTariffs)
+}
+export function baseOptions(settings) {
+  const price = (key) =>
+    Math.round((settings[key] ?? baseTariffs[key]) * (100 - settings.discount)) / 100
+  return [
+    { months: 1, days: 30, price: price('base') },
+    { months: 3, days: 90, price: price('baseQuarter') },
+  ]
+}
 export function fresh() {
   return {
     users: [],
@@ -168,7 +181,7 @@ export function fresh() {
     jobs: [],
     audit: [],
     settings: {
-      base: 50,
+      ...baseTariffs,
       premium: 50,
       discount: 0,
       w: [5, 1, 3, 14, 72],
@@ -198,11 +211,16 @@ export function ensurePaymentCode(s, u, used) {
 export function subscriptionSupport(s) {
   return s.subscriptionSupport || 'YouFoundsupport'
 }
-export function paymentLink(handle, code, plan, renewing, english = false) {
+export function paymentLink(handle, code, plan, renewing, english = false, term) {
   const name = plan === 'premium' ? 'Premium' : english ? 'Basic' : 'Основной'
+  const period = term
+    ? english
+      ? `, ${term.months} ${term.months === 1 ? 'month' : 'months'} (${term.days} days), $${term.price}`
+      : `, ${term.months} ${term.months === 1 ? 'месяц' : 'месяца'} (${term.days} дней), $${term.price}`
+    : ''
   const text = english
-    ? `Hello! I’d like to ${renewing ? 'renew' : 'pay for'} my You Found ${name} subscription. My payment code is ${code}.`
-    : `Здравствуйте! Хочу ${renewing ? 'продлить' : 'оплатить'} подписку You Found, тариф «${name}». Мой код оплаты — ${code}.`
+    ? `Hello! I’d like to ${renewing ? 'renew' : 'pay for'} my You Found ${name} subscription${period}. My payment code is ${code}.`
+    : `Здравствуйте! Хочу ${renewing ? 'продлить' : 'оплатить'} подписку You Found, тариф «${name}»${period}. Мой код оплаты — ${code}.`
   return 'https://t.me/' + handle + '?text=' + encodeURIComponent(text)
 }
 export function matchMember(p, query) {
@@ -1007,6 +1025,7 @@ export function run(s, u, x, web = true) {
     allowed(R.manage)
     s.settings = {
       base: num(x.base),
+      baseQuarter: num(x.baseQuarter ?? s.settings.baseQuarter ?? baseTariffs.baseQuarter),
       premium: num(x.premium),
       discount: num(x.discount, 0, 100),
       w: validLimits(x.w),
@@ -1323,7 +1342,8 @@ export function snapshot(s, u, web) {
         )
       : null,
     entryStep: entryStep(u),
-    basePrice: Math.round(s.settings.base * (100 - s.settings.discount)) / 100,
+    basePrice: baseOptions(s.settings)[0].price,
+    baseOptions: baseOptions(s.settings),
     manager: subscriptionSupport(s),
     premiumPrice:
       Math.round(s.settings.premium * (100 - s.settings.discount)) / 100,

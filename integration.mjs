@@ -197,7 +197,7 @@ globalThis.fetch = async (target, options) => {
         payment_amount: merchantPaid
           ? merchantWrongAmount
             ? "49.99"
-            : "50.00"
+            : "70.00"
           : "0.00",
       },
     });
@@ -458,7 +458,8 @@ try {
   const payment = await call(77, begin);
   assert.equal(payment.entryStep, "payment");
   assert(!payment.access && !payment.me.name && !payment.me.draft);
-  assert.equal(payment.basePrice, 50);
+  assert.equal(payment.basePrice, 70);
+  assert.deepEqual(payment.baseOptions, [{months:1,days:30,price:70},{months:3,days:90,price:120}]);
   await call(77, man, 400);
   await call(77, { op: "post" }, 400);
   await call(77, { op: "changeEntry" });
@@ -694,11 +695,11 @@ try {
     );
   });
   const price = await webCall({ op: "quote", plan: "base" });
-  assert.deepEqual(price, { amount: 50, days: 30 });
+  assert.deepEqual(price, { amount: 70, days: 30 });
   const created = await webCall({
     op: "invoice",
     plan: "base",
-    expected: 50,
+    expected: 70,
     days: 30,
   });
   assert.equal(created.billing.orders[0].status, "pending");
@@ -883,6 +884,7 @@ try {
   });
   const manEntry = await webAction(three, begin);
   assert(manEntry.me.paymentCode && !manEntry.access);
+  assert.deepEqual(manEntry.baseOptions, payment.baseOptions);
   assert(
     (await call(99, { op: "read" })).admin.users.some(
       (p) =>
@@ -895,7 +897,8 @@ try {
     (await webAction(three, { op: "read" })).me.managerMessage,
     "Инструкция",
   );
-  await call(99, { op: "grant", plan: "base", days: 30, id: manEntry.me.id });
+  await call(99, { op: "grant", plan: "base", days: 90, id: manEntry.me.id });
+  assert(Math.abs((await webAction(three, { op: "read" })).me.base - Date.now() - 90 * 86400000) < 5000);
   assert((await webAction(three, man)).access);
   assert(!JSON.stringify(await call(99, { op: "read" })).includes("verifier"));
   await webAction(three, { op: "delete" });
