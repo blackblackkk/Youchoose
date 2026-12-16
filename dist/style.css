@@ -4548,3 +4548,16 @@ dialog:has(#camera-review) [hidden],
 .payment-term strong {
   font-size: 21px;
 }
+
+/* Use the website's landing in the Telegram viewport without obscuring sign-in. */
+@media (max-width: 760px) and (max-height: 580px) {
+  .mini-campaign main {
+    justify-content: flex-start;
+  }
+  .mini-campaign .yf-art {
+    width: min(56vw, 27svh, 200px);
+  }
+  .mini-campaign .yf-hero h1 {
+    font-size: clamp(32px, 8.5vw, 49px);
+  }
+}

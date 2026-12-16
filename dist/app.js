@@ -134,6 +134,7 @@ const labelsEN = new Map(
     'Доступ приостановлен': 'Access suspended',
     'Нет доступа': 'Access denied',
     'Проверьте данные': 'Check the details',
+    'Неверный логин или пароль': 'Incorrect email, username or password',
     'Выберите допустимые настройки аватара': 'Choose valid avatar settings',
     'Приём оплаты не настроен': 'Payments are not configured',
     Недоступно: 'Unavailable',
@@ -1132,6 +1133,7 @@ async function request(x) {
     channelScreen(v.channel)
     throw Object.assign(new Error(v.error), { shown: true, channel: v.channel })
   }
+  if (!web && !r.ok && v.credentialError === true) throw Error(tr(v.error))
   if (r.status === 401) {
     close()
     signedOutView = web
@@ -1984,13 +1986,31 @@ function render() {
     u.status === 'new'
   const memberView =
     V.access && !['admin', 'staffPreview', 'subscribe'].includes(page)
+  const miniLanding =
+    mode === 'mini' && entry && !V.staffAccess
+      ? landing({
+          tr,
+          b,
+          picker: languagePicker(),
+          providers: document.documentElement.dataset.social,
+          mini: true,
+          canConnect: !u.webAccess && !u.sex,
+        })
+      : null
   const screen = JSON.stringify([u.id, page, V.access, entry, V.entryStep])
   const scroller = document.scrollingElement
   const keepScroll = screen === renderedScreen
   const top = scroller?.scrollTop ?? 0
   renderedScreen = screen
   const bodyClass =
-    (entry ? 'entry' : memberView ? 'member' : '') +
+    (miniLanding
+      ? 'entry campaign mini-campaign' +
+        (document.body.classList.contains('yf-moving') ? ' yf-moving' : '')
+      : entry
+        ? 'entry'
+        : memberView
+          ? 'member'
+          : '') +
     (memberView && page === 'post'
       ? choosingCategory
         ? ' compose choose'
@@ -1998,10 +2018,10 @@ function render() {
       : '')
   if (document.body.className !== bodyClass) document.body.className = bodyClass
   syncShell(memberView ? 'member' : entry ? 'entry' : 'light')
-  const header = withPortraitScope('header', () =>
-    renderHeader(u, n, entry, memberView),
-  )
-  const main = withPortraitScope('main', () => renderMain(u, entry))
+  const header = miniLanding?.header ??
+    withPortraitScope('header', () => renderHeader(u, n, entry, memberView))
+  const main = miniLanding?.main ??
+    withPortraitScope('main', () => renderMain(u, entry))
   const headerChanged = updateMarkup(H, header)
   const mainChanged = updateMarkup(M, main)
   if (keepScroll && scroller && (headerChanged || mainChanged)) {
@@ -6315,7 +6335,8 @@ else
     .then(() => {
       if (showcase && params.has('avatar')) openAvatar()
       if (params.get('create') === '1') {
-        if ($('.first-screen')) chooseSex()
+        if ($('.first-screen') || document.body.classList.contains('mini-campaign'))
+          chooseSex()
         else if (V?.access && !V.staffAccess) post()
       }
     })

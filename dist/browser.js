@@ -15,13 +15,20 @@ const mark = (k) =>
   '<svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor">' +
   marks[k] +
   '</svg>'
-export function landing({ tr, b, picker, providers = '' }) {
+export function landing({
+  tr,
+  b,
+  picker,
+  providers = '',
+  mini = false,
+  canConnect = true,
+}) {
   const available = providers.split(' ')
   const label = (provider) => tr('Войти через ', 'Sign in with ') + provider
   const socials = ['Google', 'Apple'].map((name) => {
     const key = name.toLowerCase(),
       content = mark(key) + label(name)
-    return available.includes(key)
+    return !mini && available.includes(key)
       ? {
           ready: true,
           html:
@@ -37,7 +44,9 @@ export function landing({ tr, b, picker, providers = '' }) {
             '<button type="button" class="yf-provider pending" disabled>' +
             content +
             '<small>' +
-            tr('Скоро', 'Soon') +
+            (mini && available.includes(key)
+              ? tr('На сайте', 'On website')
+              : tr('Скоро', 'Soon')) +
             '</small></button>',
         }
   })
@@ -45,19 +54,24 @@ export function landing({ tr, b, picker, providers = '' }) {
   const extra = socials.filter((s) => !s.ready).map((s) => s.html)
   const mail = b(
     mark('mail') + label('Email'),
-    'signin',
+    mini ? 'webConnect' : 'signin',
     '',
     'yf-provider yf-mail',
   )
   const tg = b(
-    mark('telegram') + label('Telegram'),
-    'telegramLogin',
+    mark('telegram') +
+      (mini
+        ? tr('Продолжить через Telegram', 'Continue with Telegram')
+        : label('Telegram')),
+    mini ? 'chooseSex' : 'telegramLogin',
     '',
     'yf-provider',
   )
   primary.push(tg)
-  if (primary.length < 3) primary.push(mail)
-  else extra.unshift(mail)
+  if (!mini || canConnect) {
+    if (primary.length < 3) primary.push(mail)
+    else extra.unshift(mail)
+  }
   const spark = '<i class="yf-spark" aria-hidden="true"></i>'
   const motion = tr('Анимация фона', 'Background motion')
   return {
@@ -134,9 +148,7 @@ export function browserForm(op, { tr, b, tick, form, inp, modal, botName }) {
     ? tr('Создать аккаунт', 'Create account')
     : setup
       ? tr('Вход на сайте', 'Website login')
-      : connect
-        ? tr('Связать с сайтом', 'Link website account')
-        : tr('С возвращением', 'Welcome back')
+      : tr('С возвращением', 'Welcome back')
   const caption = signup
     ? tr(
         'Email или логин виден только вам. Сохраните пароль. Восстановление по почте пока недоступно.',
@@ -203,11 +215,9 @@ export function browserForm(op, { tr, b, tick, form, inp, modal, botName }) {
 
   const button = setup
     ? tr('Сохранить', 'Save')
-    : connect
-      ? tr('Связать аккаунты', 'Link accounts')
-      : signup
-        ? tr('Продолжить', 'Continue')
-        : tr('Войти', 'Sign in')
+    : signup
+      ? tr('Продолжить', 'Continue')
+      : tr('Войти', 'Sign in')
   const telegram = b(
     mark('telegram') + tr('Войти через Telegram', 'Sign in with Telegram'),
     'telegramLogin',
