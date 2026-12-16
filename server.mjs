@@ -389,7 +389,6 @@ const assets = new Map(
   [
     "app.js",
     "lens.webp",
-    "together.webp",
     "browser.js",
     "core.js",
     "places.js",
@@ -417,8 +416,6 @@ const campaign = landing({
   tr: (ru) => ru,
   b: (label, action, id = "", cls = "") =>
     `<button type="button" class="${cls}" data-act="${action}">${label}</button>`,
-  ic: () =>
-    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M4 12h16m-6-6 6 6-6 6"/></svg>',
   picker: "",
 });
 const publicHtml = html
@@ -430,8 +427,8 @@ const publicHtml = html
   .replace(
     "<title>",
     '<meta property="og:image" content="' +
-      new URL("/together.webp", ORIGIN).href +
-      '"><link rel="preload" href="/together.webp" as="image"><title>',
+      new URL("/lens.webp", ORIGIN).href +
+      '"><link rel="preload" href="/lens.webp" as="image"><title>',
   );
 http
   .createServer(async (req, res) => {

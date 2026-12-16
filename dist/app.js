@@ -403,7 +403,6 @@ function showCampaign() {
   const view = landing({
     tr,
     b,
-    ic,
     picker: languagePicker(),
     providers: document.documentElement.dataset.social,
   })
@@ -4954,8 +4953,7 @@ async function click(k, id, el) {
           'Заполните анкету, опубликуйте объявление или откликнитесь на понравившееся. Переписка останется внутри You Found.',
           'Complete your profile, post a listing or reply to one you like. Chat inside You Found.',
         ) +
-        '</p>' +
-        b(tr('Начать', 'Get started'), 'signup', '', 'dark'),
+        '</p>',
       'browser-dialog',
     )
   if (!V) return

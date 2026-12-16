@@ -15,7 +15,7 @@ const mark = (k) =>
   '<svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor">' +
   marks[k] +
   '</svg>'
-export function landing({ tr, b, ic, picker, providers = '' }) {
+export function landing({ tr, b, picker, providers = '' }) {
   const available = providers.split(' ')
   const label = (provider) => tr('Войти через ', 'Sign in with ') + provider
   const socials = ['Google', 'Apple'].map((name) => {
@@ -43,12 +43,6 @@ export function landing({ tr, b, ic, picker, providers = '' }) {
   })
   const primary = socials.filter((s) => s.ready).map((s) => s.html)
   const extra = socials.filter((s) => !s.ready).map((s) => s.html)
-  const start = b(
-    tr('Начать', 'Get started') + ic('arrow'),
-    'signup',
-    '',
-    'yf-provider yf-start',
-  )
   const mail = b(
     mark('mail') + label('Email'),
     'signin',
@@ -61,17 +55,15 @@ export function landing({ tr, b, ic, picker, providers = '' }) {
     '',
     'yf-provider',
   )
-  if (!primary.length) primary.push(start)
-  else extra.unshift(start)
   primary.push(tg)
   if (primary.length < 3) primary.push(mail)
   else extra.unshift(mail)
+  const spark = '<i class="yf-spark" aria-hidden="true"></i>'
   const motion = tr('Анимация фона', 'Background motion')
   return {
     header: `<div><div class="yf-brand"><img src="/youfound-icon.svg" alt=""><div class="yf-word"><img src="/youfound.svg" alt="You Found"></div></div>
       <div class="header-tools">${picker}<button type="button" class="yf-motion" data-act="motion" aria-pressed="false" aria-label="${motion}">${mark('play')}${mark('pause')}</button></div></div>`,
-    main: `<div class="yf-cover" aria-hidden="true"><img src="/together.webp" alt="" fetchpriority="high"></div>
-    <section class="yf-hero">
+    main: `    <section class="yf-hero">
       <h1>${tr('Найдите', 'Find')}<span><em>${tr('своего', 'your')}</em> ${tr('человека', 'person')}</span></h1>
       <p>${tr('Знакомьтесь по объявлениям и общайтесь с людьми по всему миру.', 'Meet through personal listings and start conversations around the world.')}</p>
       <div class="yf-providers">${primary.join('')}
@@ -79,7 +71,12 @@ export function landing({ tr, b, ic, picker, providers = '' }) {
       </div>
       <button class="yf-more" data-act="moreLogins" aria-controls="more-logins" aria-expanded="false"><span>${tr('Ещё', 'More')}</span><span>${tr('Свернуть', 'Show less')}</span>${mark('down')}</button>
       <footer class="yf-foot">${b(tr('Как это работает', 'How it works'), 'webAbout')}<span>·</span>${b(tr('Конфиденциальность', 'Privacy'), 'webPrivacy')}<div>© 2026 You Found &nbsp;·&nbsp; 18+</div></footer>
-    </section>`,
+    </section>
+      <div class="yf-art" aria-hidden="true">
+        <div class="yf-orbit"></div><div class="yf-orbit second"></div>
+        <img src="/lens.webp" alt="" width="960" height="960" fetchpriority="high">
+        ${spark}${spark}${spark}
+      </div>`,
   }
 }
 export function telegramForm({ tr, modal, form, inp, botName, b }) {

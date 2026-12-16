@@ -259,7 +259,8 @@ async function call(id, x, status = 200) {
 try {
   const guestPage = await (await fetch(base + "/")).text();
   assert.match(guestPage, /data-guest="true"/);
-  assert.match(guestPage, /data-act="signup">Начать/);
+  assert.doesNotMatch(guestPage, /Начать|together\.webp|data-act="signup"/);
+  assert.match(guestPage, /src="\/lens\.webp"/);
   assert.match(guestPage, /Найдите/);
   assert.match(guestPage, /Войти через Google/);
   assert.match(guestPage, /Войти через Apple/);
@@ -268,7 +269,7 @@ try {
   assert.doesNotMatch(guestPage, /через TON/i);
   assert.match(guestPage, /id="more-logins" hidden/);
   assert.doesNotMatch(guestPage, /t.me\//);
-  for (const path of ["/browser.js", "/together.webp"])
+  for (const path of ["/browser.js", "/lens.webp"])
     assert.equal((await fetch(base + path)).status, 200);
   const places = await fetch(base + "/cities.txt");
   assert.equal(places.status, 200);
