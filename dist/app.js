@@ -1175,12 +1175,14 @@ const ago = (t) => {
         ? Math.floor(m / 60) + tr(' ч назад', ' h ago')
         : date(t)
 }
-const existing = (a) =>
-  V.threads.find((t) => t.ad === a.id && t.from === V.me.id)
-const respond = (a) =>
-  existing(a)
-    ? b(tr('Открыть чат', 'Open chat'), 'chat', existing(a).id, 'dark')
+const existing = (adId) =>
+  V.threads.find((t) => t.ad === adId && t.from === V.me.id)
+const respond = (a) => {
+  const chat = existing(a.id)
+  return chat
+    ? b(tr('Открыть чат', 'Open chat'), 'chat', chat.id, 'dark')
     : b(tr('Откликнуться ', 'Reply ') + ic('arrow'), 'reply', a.id, 'dark')
+}
 function card(a, readOnly = false) {
   const mock = readOnly === 'demo'
   const preview = readOnly === true || mock
@@ -5908,7 +5910,9 @@ async function submit(f) {
   if (op === 'reply') {
     page = 'chats'
     render()
-    drawChat(existing(ad(id)))
+    // The first message may have just hidden the listing from this viewer.
+    const chat = existing(id)
+    if (chat) drawChat(chat)
     return
   }
   if (op === 'post') {
