@@ -573,9 +573,17 @@ http
         }
       }
       if (!web && ["webSetup", "webConnect"].includes(x.op)) {
-        return res.end(
-          JSON.stringify(await credentials(req, res, tx, x, String(u.id))),
-        );
+        try {
+          return res.end(
+            JSON.stringify(await credentials(req, res, tx, x, String(u.id))),
+          );
+        } catch (error) {
+          if (![400, 401, 403, 409, 429].includes(error.status)) throw error;
+          res.statusCode = error.status;
+          return res.end(
+            JSON.stringify({ credentialError: true, error: error.message }),
+          );
+        }
       }
       if (u.personId)
         check(

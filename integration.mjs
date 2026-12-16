@@ -864,6 +864,19 @@ try {
     0,
   );
   await call(82, { op: "read" });
+  const deniedLink = await call(
+    82,
+    { ...credentials, op: "webConnect", password: "incorrect-pass" },
+    401,
+  );
+  assert.equal(deniedLink.credentialError, true);
+  assert.match(deniedLink.error, /Неверный логин или пароль/);
+  const expiredMini = await call(
+    null,
+    { ...credentials, op: "webConnect" },
+    401,
+  );
+  assert.equal(expiredMini.credentialError, undefined);
   await call(82, { ...credentials, op: "webConnect" });
   assert.equal((await call(82, { op: "read" })).me.id, wUser.id);
   assert.equal(
