@@ -14,6 +14,7 @@ import {
   active,
   entryStep,
   paymentLink,
+  baseOptions,
   subscriptionSupport,
   ensurePaymentCode,
   notify,
@@ -367,9 +368,15 @@ export async function handleUpdate(update, tx) {
       ) {
         const handle = subscriptionSupport(s)
         const code = ensurePaymentCode(s, u)
+        const prices = baseOptions(s.settings).map(({ months, price }) =>
+          (months === 1 ? '1 месяц' : '3 месяца') + ' · $' +
+          price.toLocaleString('ru-RU', { maximumFractionDigits: 2 }),
+        ).join('\n')
         return {
           text:
-            'You Found · Оплата подписки\n\nВаш персональный код\n' +
+            'You Found · Оплата подписки\n\n' +
+            prices +
+            '\n\nВаш персональный код\n' +
             code +
             '\n\nСкопируйте код и отправьте его в поддержку @' +
             handle +

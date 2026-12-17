@@ -496,6 +496,13 @@ try {
   const statusNotice = await send(77, { text: "/status" });
   assert.match(statusNotice, /TestManager/);
   assert(statusNotice.includes(payment.me.paymentCode));
+  assert.match(statusNotice, /1 месяц · \$70/);
+  assert.match(statusNotice, /3 месяца · \$120/);
+  await tx((s) => { s.settings.discount = 10; });
+  const discountedStatus = await send(77, { text: "/status" });
+  assert.match(discountedStatus, /1 месяц · \$63/);
+  assert.match(discountedStatus, /3 месяца · \$108/);
+  await tx((s) => { s.settings.discount = 0; });
   assert(
     (await call(99, { op: "read" })).admin.users.some(
       (p) => p.paymentCode === payment.me.paymentCode && p.id === payment.me.id,

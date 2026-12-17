@@ -3573,7 +3573,7 @@ function managerCard(
   const code = u.paymentCode
   const support = V.manager
   const price = amount ?? (premium ? V.premiumPrice : V.basePrice)
-  const options = web && !premium && amount == null ? V.baseOptions : null
+  const options = !premium && amount == null ? V.baseOptions : null
   const termLabel = (t) =>
     t.months === 1 ? tr('1 месяц', '1 month') : tr('3 месяца', '3 months')
   const contact = (key, label, term) =>
@@ -3643,7 +3643,7 @@ function managerCard(
               'dark',
             )
           : '')
-      : (options
+      : (web && options
           ? options.map((term) =>
               contact(plan, tr('Выбрать: ', 'Choose: ') + termLabel(term), term),
             ).join('')
