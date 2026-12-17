@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { fresh, person, run, registrationNotice } from './dist/core.js'
+import { fresh, person, run, registrationNotice, snapshot } from './dist/core.js'
 import { command, claimNotification } from './bot.mjs'
 
 const s = fresh(),
@@ -132,4 +132,47 @@ console.log(
   assert(s.jobs.filter((j) => j.uid === revoked.uid).every((j) => j.status === 'failed'))
   assert.throws(() => run(s, mod, { op: 'grant', id: requests[0][0].id, plan: 'base', days: 30 }))
   console.log('Male access requests: both entry points, role checks and no duplicate or automatic grants')
+}
+
+{
+  const s = fresh()
+  const owner = Object.assign(person(s, '601'), { role: 'owner' })
+  const admin = Object.assign(person(s, '602'), { role: 'admin' })
+  const mod = Object.assign(person(s, '603'), { role: 'mod' })
+  const user = person(s, '604')
+  const buyer = person(s, 'web-605')
+  const legacy = person(s, '606')
+  const blocked = person(s, '607')
+  const start = { op: 'beginEntry', sex: 'm', adult: true }
+  run(s, buyer, start)
+  assert.equal(snapshot(s, admin).admin.accessRequests.length, 0)
+  run(s, buyer, { op: 'requestManager' })
+  const at = buyer.accessRequestedAt
+  run(s, admin, { op: 'direct', id: buyer.id, text: 'Инструкция' })
+  assert.equal(buyer.managerRequest, undefined)
+  assert.equal(buyer.managerMessage, 'Инструкция')
+  assert.throws(() => run(s, buyer, { op: 'requestManager' }))
+  Object.assign(legacy, { sex: 'm', firstEntry: at, managerRequest: at - 1000 })
+  Object.assign(blocked, { sex: 'm', banned: true, managerRequest: at })
+  assert.deepEqual(snapshot(s, mod).admin.accessRequests.map((p) => p.id), [legacy.id, buyer.id])
+  assert.deepEqual(Object.keys(snapshot(s, mod).admin.accessRequests[1]), ['id', 'name', 'paymentCode', 'at', 'fromWeb'])
+  assert.equal(snapshot(s, user).admin?.accessRequests, undefined)
+  const app = { op: 'approveAccessRequest', id: buyer.id, requestAt: String(at), days: '90', paymentConfirmed: true }
+  assert.throws(() => run(s, mod, app), /Нет доступа/)
+  assert.throws(() => run(s, admin, { ...app, paymentConfirmed: false }), /получение оплаты/)
+  assert.throws(() => run(s, admin, { ...app, days: 999 }), /срок подписки/)
+  assert.throws(() => run(s, admin, { ...app, requestAt: at - 1 }), /уже обработана/)
+  assert.throws(() => run(s, admin, { ...app, id: blocked.id }), /уже обработана/)
+  assert.equal(buyer.base, 0)
+  run(s, admin, app)
+  const paidThrough = buyer.base
+  assert(Math.abs(paidThrough - Date.now() - 90 * 86400000) < 5000)
+  assert(buyer.referralPaymentAt && !buyer.accessRequestedAt)
+  assert.equal(snapshot(s, buyer).entryStep, 'details')
+  assert.throws(() => run(s, owner, app), /уже обработана/)
+  assert.equal(buyer.base, paidThrough)
+  assert(s.audit.some((a) => a.action === 'approveAccessRequest' && a.target === buyer.id))
+  run(s, owner, { ...app, id: legacy.id, requestAt: at - 1000, days: 30 })
+  assert.equal(snapshot(s, admin).admin.accessRequests.length, 0)
+  console.log('Approval queue: pending survives replies, least-privilege review, 30 and 90 days, no duplicate grant')
 }

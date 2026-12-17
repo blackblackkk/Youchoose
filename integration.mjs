@@ -505,7 +505,17 @@ try {
   const miniRequest = await call(77, { op: "requestManager" });
   assert(miniRequest.me.managerRequest && !miniRequest.access);
   await call(77, { op: "requestManager" }, 400);
-  await call(99, { op: "grant", id: payment.me.id, plan: "base", days: 30 });
+  const miniApproval = {
+    op: "approveAccessRequest",
+    id: payment.me.id,
+    requestAt: miniRequest.me.accessRequestedAt,
+    days: 30,
+    paymentConfirmed: true,
+  };
+  await call(77, miniApproval, 400);
+  await call(99, { ...miniApproval, paymentConfirmed: false }, 400);
+  await call(99, miniApproval);
+  await call(99, miniApproval, 400);
   await call(77, { op: "changeEntry" }, 400);
   const paidEntry = await call(77, { op: "read" });
   assert.equal(paidEntry.entryStep, "details");
@@ -1003,7 +1013,17 @@ try {
     "Инструкция",
   );
   await call(99, { op: "role", id: manEntry.me.id, role: "mod" }, 400);
-  await call(99, { op: "grant", plan: "base", days: 90, id: manEntry.me.id });
+  const queue = (await call(99, { op: "read" })).admin.accessRequests;
+  const queuedAccess = queue.find((item) => item.id === manEntry.me.id);
+  assert(queuedAccess && queuedAccess.fromWeb && queuedAccess.at === webRequest.me.accessRequestedAt);
+  await call(99, {
+    op: "approveAccessRequest",
+    id: queuedAccess.id,
+    requestAt: queuedAccess.at,
+    days: 90,
+    paymentConfirmed: true,
+  });
+  assert(!(await call(99, { op: "read" })).admin.accessRequests.some((item) => item.id === queuedAccess.id));
   assert(Math.abs((await webAction(three, { op: "read" })).me.base - Date.now() - 90 * 86400000) < 5000);
   assert((await webAction(three, man)).access);
   assert(!JSON.stringify(await call(99, { op: "read" })).includes("verifier"));

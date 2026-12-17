@@ -477,6 +477,9 @@ export function previewStaffFeed(s, actor, sex) {
 export const registrationNotice = 'staff-registration'
 export const paymentReviewNotice = 'staff-payment-review'
 export const accessRequestNotice = 'staff-access-request'
+const accessRequestAt = (u) => u?.accessRequestedAt || u?.managerRequest || 0
+const isAccessRequest = (u) =>
+  u?.role === 'user' && u.sex === 'm' && !u.banned && accessRequestAt(u) > 0
 export const isStaffNotice = (kind) =>
   [registrationNotice, paymentReviewNotice, accessRequestNotice].includes(kind)
 export function canNotify(u, kind) {
@@ -690,7 +693,7 @@ export function run(s, u, x, web = true) {
         !staffAccess(u) &&
         u.status === 'new' &&
         !u.revision &&
-        !u.managerRequest &&
+        !accessRequestAt(u) &&
         !u.managerReply &&
         !u.base &&
         !u.photo,
@@ -711,10 +714,10 @@ export function run(s, u, x, web = true) {
         (u.status === 'approved' || entryStep(u) === 'payment'),
     )
     check(
-      !u.managerRequest && (!u.managerReply || now - u.managerReply > 3600000),
+      !accessRequestAt(u) && (!u.managerReply || now - u.managerReply > 3600000),
       'Заявка уже принята',
     )
-    u.managerRequest = now
+    u.accessRequestedAt = u.managerRequest = now
     u.browserRequest = web
     delete u.managerMessage
     const code = ensurePaymentCode(s, u)
@@ -728,10 +731,21 @@ export function run(s, u, x, web = true) {
           ' Код: ' + code + '. ' +
           (m.role === 'mod'
             ? 'Оплату проверяет администратор.'
-            : 'Проверьте оплату: «Управление» → «Участники».'),
+            : 'Проверьте оплату: «Управление» → «Проверки» → «Заявки мужчин».'),
         accessRequestNotice,
         accessRequestNotice + ':' + u.id + ':' + now + ':' + m.id,
       )
+  } else if (op === 'approveAccessRequest') {
+    allowed(R.manage && v && v !== u)
+    check(
+      isAccessRequest(v) && String(accessRequestAt(v)) === String(x.requestAt),
+      'Заявка уже обработана. Обновите список.',
+    )
+    check(x.paymentConfirmed === true, 'Подтвердите получение оплаты.')
+    const days = Number(x.days)
+    check([30, 90].includes(days), 'Выберите срок подписки.')
+    run(s, u, { op: 'grant', id: v.id, plan: 'base', days, paymentConfirmed: true }, web)
+    log()
   } else if (op === 'manager' || op === 'conciergeContact') {
     allowed(R.manage)
     const handle = str(x[op], 80)
@@ -1298,6 +1312,7 @@ export function run(s, u, x, web = true) {
     if (op === 'grant') {
       allowed(['base', 'premium'].includes(x.plan))
       if (x.plan === 'base') {
+        delete v.accessRequestedAt
         delete v.managerRequest
         delete v.managerMessage
         delete v.browserRequest
@@ -1326,6 +1341,7 @@ export function run(s, u, x, web = true) {
     if (op === 'direct') {
       const text = str(x.text, 1000)
       if (v.managerRequest || v.browserRequest) {
+        if (isAccessRequest(v)) v.accessRequestedAt ||= v.managerRequest
         v.managerReply = now
         delete v.managerRequest
         if (v.browserRequest) v.managerMessage = text
@@ -1494,6 +1510,16 @@ export function snapshot(s, u, web) {
       }),
     )
   if (R.review) {
+    admin.accessRequests = s.users
+      .filter((p) => p !== u && isAccessRequest(p))
+      .map((p) => ({
+        id: p.id,
+        name: p.name || '',
+        paymentCode: ensurePaymentCode(s, p),
+        at: accessRequestAt(p),
+        fromWeb: p.browserRequest === true,
+      }))
+      .sort((a, b) => a.at - b.at)
     admin.profiles = s.users
       .filter((p) => p.status === 'pending' && p !== u)
       .map((p) => ({ ...publicUser(p), revision: p.revision, task: p.task }))

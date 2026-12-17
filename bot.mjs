@@ -20,6 +20,7 @@ import {
   day,
   canNotify,
   isStaffNotice,
+  accessRequestNotice,
 } from './dist/core.js'
 const welcome =
   'You Found · 18+\n\nРазмещайте объявления и знакомьтесь по всему миру.'
@@ -431,7 +432,9 @@ export function welcomeMessage(uid, create = false) {
 async function deliver(j) {
   if (j.welcome) return api('sendPhoto', welcomeMessage(j.uid, j.create))
   const media = { photo: 'photo', video: 'video', gif: 'animation' }[j.type],
-    buttons = [[button]]
+    buttons = [[j.kind === accessRequestNotice
+      ? { text: 'Открыть заявки', web_app: { url: url + '?review=access' } }
+      : button]]
   if (j.link) buttons.unshift([{ text: j.label || 'Подробнее', url: j.link }])
   if (j.paymentCode)
     buttons.unshift([

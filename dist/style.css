@@ -5224,3 +5224,30 @@ nav .nav-unread {
     margin-inline-start: -4px;
   }
 }
+
+.access-queue-heading,
+.access-request-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.access-queue-heading h2 {
+  margin: 0;
+  font-size: clamp(20px, 3vw, 26px);
+}
+.access-request-info {
+  min-width: 0;
+  display: grid;
+  gap: 4px;
+  overflow-wrap: anywhere;
+}
+.access-request-info > small[dir="ltr"] {
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}
+.access-queue-empty {
+  color: var(--muted);
+  margin: 0 0 8px;
+}

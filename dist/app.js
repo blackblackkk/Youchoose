@@ -95,6 +95,8 @@ const labelsEN = new Map(
     Рассылки: 'Broadcasts',
     Обзор: 'Overview',
     Проверки: 'Reviews',
+    'Подтвердите получение оплаты.': 'Confirm receipt of payment.',
+    'Выберите срок подписки.': 'Choose a subscription period.',
     Жалобы: 'Reports',
     Участники: 'Members',
     Тарифы: 'Plans',
@@ -634,6 +636,7 @@ function entryProgress(u) {
     accountActions(u) +
     (u.status === 'new' &&
     !u.revision &&
+    !u.accessRequestedAt &&
     !u.managerRequest &&
     !u.managerReply &&
     !u.base &&
@@ -3631,7 +3634,7 @@ function managerCard(
           : '')) +
     (!demo && !premium && u.sex === 'm' && !V.access &&
     (V.entryStep === 'payment' || u.status === 'approved')
-      ? (u.managerRequest
+      ? (u.accessRequestedAt || u.managerRequest
           ? '<p role="status">' +
             tr('Заявка на доступ отправлена.', 'Access request sent.') +
             '</p>'
@@ -4213,6 +4216,7 @@ function adminNav(tabs) {
 }
 function adminHeading(A) {
   const hasPreview = !demo && V.staffAccess
+  const pending = (A.profiles?.length || 0) + (A.accessRequests?.length || 0)
   return (
     '<div class="admin-hero"><div class="admin-hero-top">' +
     '<span class="admin-eyebrow">' +
@@ -4236,12 +4240,12 @@ function adminHeading(A) {
         ) +
         '</div>'
       : '') +
-    (V.rights.review && section !== 'Проверки' && A.profiles.length
+    (V.rights.review && section !== 'Проверки' && pending
       ? b(
           ic('camera') +
-            tr('Видеопроверки', 'Video reviews') +
+            tr('Заявки на проверку', 'Pending reviews') +
             '<span class="admin-review-count">' +
-            A.profiles.length +
+            pending +
             '</span>',
           'section',
           'Проверки',
@@ -4250,6 +4254,24 @@ function adminHeading(A) {
       : '') +
     '</div>'
   )
+}
+function accessReviewQueue(requests) {
+  return `<section class="stack access-queue" aria-label="${tr('Заявки мужчин', 'Men’s access requests')}">
+    <div class="access-queue-heading"><h2>${tr('Заявки мужчин', 'Men’s access requests')}</h2>${tag(requests.length)}</div>` +
+    (requests.length
+      ? requests.map((r) => panel(
+          '<div class="access-request-row"><div class="access-request-info"><strong>' +
+          e(r.name || tr('Новый участник', 'New member')) +
+          '</strong><small>' + (r.fromWeb ? tr('Сайт', 'Website') : 'Telegram') +
+          ' · ' + time(r.at) + '</small><small dir="ltr">' + e(r.paymentCode) + '</small></div>' +
+          (V.rights.manage
+            ? b(tr('Открыть заявку', 'Open request'), 'openAccessRequest', r.id, 'dark')
+            : tag(tr('Ждёт администратора', 'Awaiting admin'))) +
+          '</div>',
+        )).join('')
+      : '<p class="access-queue-empty">' +
+        tr('Нет заявок на доступ.', 'No access requests.') + '</p>') +
+    '</section>'
 }
 function admin() {
   const A = V.admin,
@@ -4342,9 +4364,11 @@ function admin() {
   if (section === 'Проверки')
     body =
       wrap(
-        b(tr('Обновить заявки', 'Refresh requests'), 'refresh') +
-          tag(tr('На проверке: ', 'Under review: ') + A.profiles.length),
+        b(tr('Обновить заявки', 'Refresh requests'), 'refresh'),
       ) +
+      accessReviewQueue(A.accessRequests || []) +
+      '<div class="access-queue-heading"><h2>' +
+      tr('Видеопроверки', 'Video reviews') + '</h2>' + tag(A.profiles.length) + '</div>' +
       (V.staffAccess
         ? ''
         : V.me.status === 'pending'
@@ -4481,7 +4505,7 @@ function admin() {
       ) +
       A.users
         .filter((p) => matchMember(p, lookup))
-        .sort((a, b) => (b.managerRequest || 0) - (a.managerRequest || 0))
+        .sort((a, b) => (b.accessRequestedAt || b.managerRequest || 0) - (a.accessRequestedAt || a.managerRequest || 0))
         .map((p) =>
           panel(
             '<div class="bar"><div class="person">' +
@@ -4502,7 +4526,7 @@ function admin() {
                 : tr('Нет активности', 'No recent activity')) +
               '</small>' +
               tag(tr('Код оплаты · ', 'Payment code · ') + e(p.paymentCode)) +
-              (p.managerRequest
+              (p.accessRequestedAt || p.managerRequest
                 ? tag(tr('Заявка на подписку', 'Subscription request'))
                 : '') +
               reviewShortcut(p),
@@ -5706,6 +5730,27 @@ async function click(k, id, el) {
         tr('Применить', 'Apply'),
       ),
     )
+  if (k === 'openAccessRequest' && V.rights.manage) {
+    const r = A.accessRequests?.find((p) => p.id === id)
+    check(r, tr('Заявка уже обработана. Обновите список.', 'This request has already been processed. Refresh the list.'))
+    return modal(
+      tr('Заявка на доступ', 'Access request'),
+      (r.name ? '<strong>' + e(r.name) + '</strong>' : '') +
+        labeled(tr('Код оплаты', 'Payment code'), e(r.paymentCode)) +
+        '<p>' + tr('Сверьте оплату по коду, затем выберите оплаченный срок.', 'Check the payment using the code, then choose the paid term.') + '</p>' +
+        form(
+          'approveAccessRequest',
+          '<input type="hidden" name="requestAt" value="' + e(r.at) + '">' +
+            sel('days', tr('Срок подписки', 'Subscription term'), {
+              '30': tr('30 дней', '30 days'),
+              '90': tr('90 дней', '90 days'),
+            }, '30') +
+            tick('paymentConfirmed', tr('Оплата получена', 'Payment received'), false, '1', 'required'),
+          tr('Подтвердить и выдать доступ', 'Approve and grant access'),
+          id,
+        ),
+    )
+  }
   if (k === 'user') return userPanel(A.users.find((p) => p.id === id))
   if (k === 'resetLimits') {
     await sync({ op: 'limits', id, limits: null })
@@ -6231,7 +6276,7 @@ async function submit(f) {
     close()
     return
   }
-  if (op === 'grant') x.paymentConfirmed = data.has('paymentConfirmed')
+  if (op === 'grant' || op === 'approveAccessRequest') x.paymentConfirmed = data.has('paymentConfirmed')
   if (op === 'partner') x.onSubscription = data.has('onSubscription')
   if (op === 'post') {
     const d = listingDraft
@@ -6296,7 +6341,9 @@ async function submit(f) {
       ? x.accept
         ? tr('Верификация подтверждена', 'Verification approved')
         : tr('Заявка отклонена', 'Request rejected')
-      : op === 'post'
+      : op === 'approveAccessRequest'
+        ? tr('Доступ выдан', 'Access granted')
+        : op === 'post'
         ? tr('Отправлено на проверку', 'Submitted for review')
         : tr('Сохранено', 'Saved'),
   )
@@ -6387,6 +6434,11 @@ if (browserMode && document.documentElement.dataset.guest === 'true')
 else
   sync()
     .then(() => {
+      if (params.get('review') === 'access' && V?.rights.review) {
+        page = 'admin'
+        section = 'Проверки'
+        render()
+      }
       if (showcase && params.has('avatar')) openAvatar()
       if (params.get('create') === '1') {
         if ($('.first-screen') || document.body.classList.contains('mini-campaign'))
