@@ -2004,8 +2004,7 @@ function render() {
   renderedScreen = screen
   const bodyClass =
     (miniLanding
-      ? 'entry campaign mini-campaign' +
-        (document.body.classList.contains('yf-moving') ? ' yf-moving' : '')
+      ? 'entry campaign mini-campaign'
       : entry
         ? 'entry'
         : memberView
@@ -4929,11 +4928,6 @@ async function click(k, id, el) {
     return browserForm(k, { tr, b, tick, form, inp, modal, botName })
   if (k === 'telegramLogin')
     return telegramForm({ tr, modal, form, inp, botName, b })
-  if (k === 'motion') {
-    const on = document.body.classList.toggle('yf-moving')
-    el.setAttribute('aria-pressed', String(on))
-    return
-  }
   if (k === 'moreLogins') {
     const extra = $('#more-logins')
     extra.hidden = !extra.hidden

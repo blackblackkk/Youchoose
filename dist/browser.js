@@ -7,9 +7,6 @@ const marks = {
     '<path d="M21.87 2.92 1.95 10.6c-1.34.53-1.33 1.26-.24 1.6l5.08 1.59L18.6 6.34c.55-.35 1-.16.6.21l-9.57 8.66-.37 5.3c.54 0 .78-.24 1.07-.52l2.5-2.43 5.17 3.82c.95.53 1.63.25 1.87-.88l3.4-16.05c.35-1.4-.55-1.88-1.4-1.53Z"/>',
   mail: '<g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="2.5" y="4.5" width="19" height="15" rx="3"/><path d="m3.3 6.5 8.7 6.4 8.7-6.4"/></g>',
   down: '<path fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" d="m6 9 6 6 6-6"/>',
-  play: '<path d="M7 4.9a1 1 0 0 1 1.55-.84l11 7.1a1 1 0 0 1 0 1.68l-11 7.1A1 1 0 0 1 7 19Z"/>',
-  pause:
-    '<rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/>',
 }
 const mark = (k) =>
   '<svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor">' +
@@ -73,10 +70,9 @@ export function landing({
     else extra.unshift(mail)
   }
   const spark = '<i class="yf-spark" aria-hidden="true"></i>'
-  const motion = tr('Анимация фона', 'Background motion')
   return {
     header: `<div><div class="yf-brand"><img src="/youfound-icon.svg" alt=""><div class="yf-word"><img src="/youfound.svg" alt="You Found"></div></div>
-      <div class="header-tools">${picker}<button type="button" class="yf-motion" data-act="motion" aria-pressed="false" aria-label="${motion}">${mark('play')}${mark('pause')}</button></div></div>`,
+      <div class="header-tools">${picker}</div></div>`,
     main: `    <section class="yf-hero">
       <h1>${tr('Найдите', 'Find')}<span><em>${tr('своего', 'your')}</em> ${tr('человека', 'person')}</span></h1>
       <p>${tr('Знакомьтесь по объявлениям и общайтесь с людьми по всему миру.', 'Meet through personal listings and start conversations around the world.')}</p>
