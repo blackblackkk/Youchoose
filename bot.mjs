@@ -13,6 +13,8 @@ import {
   attachReferral,
   active,
   entryStep,
+  entryReminder,
+  entryDelay,
   paymentLink,
   baseOptions,
   subscriptionSupport,
@@ -475,7 +477,13 @@ export function welcomeMessage(uid, create = false) {
   form.set('reply_markup', JSON.stringify({ inline_keyboard: [[open]] }))
   return form
 }
-async function deliver(j) {
+export async function deliver(j) {
+  if (j.kind === entryReminder)
+    return api('sendMessage', {
+      chat_id: j.uid,
+      text: j.text,
+      reply_markup: { inline_keyboard: [[{ text: j.label, url: j.link }]] },
+    })
   if (j.welcome) return api('sendPhoto', welcomeMessage(j.uid, j.create))
   const media = { photo: 'photo', video: 'video', gif: 'animation' }[j.type],
     buttons = [[
@@ -533,6 +541,9 @@ export function claimNotification(
   const u = s.users.find((u) => u.uid === claimed.uid)
   if (
     !canNotify(u, claimed.kind) ||
+    (claimed.kind === entryReminder &&
+      (claimed.status === 'sending' || claimed.subject !== u.id ||
+        claimed.step !== unfinishedStep(s, u) || claimed.startedAt !== u.firstEntry)) ||
     (claimed.kind === accessRequestNotice && claimed.accessRequestId &&
       !s.users.some((p) =>
         p.id === claimed.accessRequestId && !p.banned && p.role === 'user' &&
@@ -556,6 +567,16 @@ export function claimNotification(
   }
   claimed.started = now
   claimed.status = 'sending'
+  if (claimed.kind === entryReminder) {
+    // Resolve the live support contact and personal code only at dispatch.
+    if (claimed.step === 'media')
+      return { ...claimed, label: 'Продолжить верификацию', link: 'https://t.me/' + connectedBotName + '?start=verify' }
+    return {
+      ...claimed,
+      label: 'Написать менеджеру',
+      link: paymentLink(subscriptionSupport(s), ensurePaymentCode(s, u), 'base', false),
+    }
+  }
   const subject = claimed.accessRequestId || claimed.profileRequestId
   if (subject && (u.role !== 'owner' || owners.has(u.uid))) {
     const p = reviewApplicant(s, u, subject)
@@ -756,8 +777,41 @@ export async function startBot(tx) {
       await wait(3000)
     }
 }
-export function reminders(s) {
-  for (const u of s.users)
+function unfinishedStep(s, u) {
+  if (u.status === 'new' && validDraft(u)) return 'media'
+  if (u.sex !== 'm' || u.base || u.referralPaymentAt) return
+  if (u.firstEntry ? entryStep(u) !== 'payment' || u.status !== 'new' : u.status !== 'approved') return
+  if (s.orders.some(o => o.uid === u.uid && o.plan === 'base' && o.status === 'paid')) return
+  return 'payment'
+}
+
+// Include registrations already in progress, without sending a backlog on rollout.
+export function initializeEntryReminders(s, now = Date.now()) {
+  if (s.entryRemindersEnabled) return
+  for (const u of s.users) {
+    if (!u.firstEntry || u.entryReminderAt || !unfinishedStep(s, u)) continue
+    const due = u.firstEntry + entryDelay(u.sex)
+    if (due > now) u.entryReminderAt = due
+  }
+  s.entryRemindersEnabled = true
+}
+
+function queueEntryReminder(s, u, now) {
+  if (!u.entryReminderAt || u.entryReminderAt > now) return
+  delete u.entryReminderAt
+  const step = unfinishedStep(s, u)
+  if (!step) return
+  const text = step === 'media'
+    ? 'Твоя регистрация почти завершена!\n\nОстался последний шаг — пройди верификацию.'
+    : 'Твоя регистрация почти завершена!\n\nЧтобы продолжить, оплати подписку у менеджера.'
+  notify(s, u, text, entryReminder, entryReminder + ':' + u.id + ':' + step, {
+    step, subject: u.id, startedAt: u.firstEntry, at: now,
+  })
+}
+
+export function reminders(s, now = Date.now()) {
+  for (const u of s.users) {
+    queueEntryReminder(s, u, now)
     for (const plan of ['base', 'premium']) {
       const left = Math.ceil((u[plan] - Date.now()) / day)
       if ([1, 3].includes(left))
@@ -771,6 +825,7 @@ export function reminders(s) {
           u.id + plan + u[plan] + left,
         )
     }
+  }
   for (const a of s.ads)
     if (a.status === 'approved' && a.until < Date.now())
       notify(

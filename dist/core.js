@@ -474,6 +474,8 @@ export function previewStaffFeed(s, actor, sex) {
       }
     })
 }
+export const entryReminder = 'entry-reminder'
+export const entryDelay = (sex) => sex === 'w' ? 10 * 60000 : day
 export const registrationNotice = 'staff-registration'
 export const paymentReviewNotice = 'staff-payment-review'
 export const accessRequestNotice = 'staff-access-request'
@@ -510,6 +512,8 @@ export const isStaffNotice = (kind) =>
   [registrationNotice, paymentReviewNotice, accessRequestNotice, listingReviewNotice].includes(kind)
 export function canNotify(u, kind) {
   if (!u || u.banned || u.uid?.startsWith('web-')) return false
+  if (kind === entryReminder)
+    return u.role === 'user' && u.alerts !== false && /^[1-9]\d+$/.test(u.uid)
   if (kind === 'manager-reply')
     return Boolean(u.managerReply && u.managerReply >= Date.now() - day)
   if (kind === accessRequestNotice || kind === listingReviewNotice)
@@ -704,6 +708,7 @@ export function run(s, u, x, web = true) {
     )
     check(x.adult === true && ['m', 'w'].includes(x.sex))
     if (x.sex === 'w') check(x.consent === true, 'Подтвердите согласие')
+    if (!retry) u.entryReminderAt = now + entryDelay(x.sex)
     u.firstEntry ||= now
     u.sex = x.sex
     if (u.sex === 'm') {
@@ -726,6 +731,7 @@ export function run(s, u, x, web = true) {
     )
     for (const key of [
       'firstEntry',
+      'entryReminderAt',
       'sex',
       'privacyAt',
       'draft',
@@ -840,6 +846,10 @@ export function run(s, u, x, web = true) {
     }
     u.draft.answers = answers
     u.draft.ticket = id()
+    // Older clients may submit a questionnaire before the payment/media step.
+    if (!completing && !u.revision && !u.base)
+      u.entryReminderAt ||= now + entryDelay(u.draft.sex)
+    if (completing) delete u.entryReminderAt
     if (u.draft.sex === 'm' || completing) {
       if (u.draft.sex === 'm') u.managed = true
       delete u.firstEntry
@@ -919,6 +929,7 @@ export function run(s, u, x, web = true) {
       reason: '',
       task: str(x.task, 200),
     })
+    delete u.entryReminderAt
     delete u.draft
     delete u.ticket
     delete u.challenge
@@ -1360,6 +1371,7 @@ export function run(s, u, x, web = true) {
     if (op === 'grant') {
       allowed(['base', 'premium'].includes(x.plan))
       if (x.plan === 'base') {
+        delete v.entryReminderAt
         delete v.accessRequestedAt
         delete v.autoAccessRequested
         delete v.managerRequest

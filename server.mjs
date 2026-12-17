@@ -10,6 +10,7 @@ import { parseBotToken, verifyTelegramSignature } from "./telegram-auth.mjs";
 import {
   startBot,
   reminders,
+  initializeEntryReminders,
   channelAccess,
   connectedBotName,
 } from "./bot.mjs";
@@ -141,6 +142,7 @@ function owner(s, uid) {
 }
 await tx((s) => {
   upgradeBaseTariffs(s.settings);
+  initializeEntryReminders(s);
   ADMIN_IDS.split(",").forEach((uid) => owner(s, uid));
   const used = new Set(s.users.map((p) => p.paymentCode));
   for (const p of s.users) {
