@@ -694,7 +694,7 @@ export function run(s, u, x, web = true) {
         !staffAccess(u) &&
         u.status === 'new' &&
         !u.revision &&
-        !accessRequestAt(u) &&
+        (!accessRequestAt(u) || u.autoAccessRequested === true) &&
         !u.managerReply &&
         !u.base &&
         !u.photo,
@@ -706,19 +706,26 @@ export function run(s, u, x, web = true) {
       'draft',
       'challenge',
       'managed',
+      'accessRequestedAt',
+      'managerRequest',
+      'autoAccessRequested',
+      'browserRequest',
+      'managerMessage',
     ])
       delete u[key]
-  } else if (op === 'requestManager') {
+  } else if (op === 'requestManager' || op === 'paymentOpened') {
+    const automatic = op === 'paymentOpened'
     allowed(
       !staffAccess(u) &&
         u.sex === 'm' &&
-        (u.status === 'approved' || entryStep(u) === 'payment'),
+        (u.status === 'approved' || entryStep(u) === 'payment') &&
+        (!automatic || (u.role === 'user' && !(u.base > now))),
     )
-    check(
-      !accessRequestAt(u) && (!u.managerReply || now - u.managerReply > 3600000),
-      'Заявка уже принята',
-    )
+    const already = accessRequestAt(u) || (u.managerReply && now - u.managerReply <= 3600000)
+    if (automatic && already) return
+    check(!already, 'Заявка уже принята')
     u.accessRequestedAt = u.managerRequest = now
+    u.autoAccessRequested = automatic
     u.browserRequest = web
     delete u.managerMessage
     const code = ensurePaymentCode(s, u)
@@ -728,13 +735,16 @@ export function run(s, u, x, web = true) {
         m,
         (active(u)
           ? 'Новая заявка на продление подписки You Found.'
-          : 'Новая заявка мужчины на одобрение доступа в You Found.') +
-          ' Код: ' + code + '. ' +
+          : automatic
+            ? 'Мужчина открыл страницу оплаты You Found. Оплата ещё не подтверждена.'
+            : 'Новая заявка мужчины на одобрение доступа в You Found.') +
+          ' Код оплаты: ' + code + '. ' +
           (m.role === 'mod'
             ? 'Оплату проверяет администратор.'
             : 'Проверьте оплату: «Управление» → «Проверки» → «Заявки мужчин».'),
         accessRequestNotice,
         accessRequestNotice + ':' + u.id + ':' + now + ':' + m.id,
+        { accessRequestId: u.id, accessRequestAt: now },
       )
   } else if (op === 'approveAccessRequest') {
     allowed(R.manage && v && v !== u)
@@ -1323,6 +1333,7 @@ export function run(s, u, x, web = true) {
       allowed(['base', 'premium'].includes(x.plan))
       if (x.plan === 'base') {
         delete v.accessRequestedAt
+        delete v.autoAccessRequested
         delete v.managerRequest
         delete v.managerMessage
         delete v.browserRequest

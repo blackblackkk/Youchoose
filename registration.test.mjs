@@ -176,3 +176,36 @@ console.log(
   assert.equal(snapshot(s, admin).admin.accessRequests.length, 0)
   console.log('Approval queue: pending survives replies, least-privilege review, 30 and 90 days, no duplicate grant')
 }
+
+{
+  const { accessRequestNotice } = await import('./dist/core.js')
+  const s = fresh()
+  const owner = Object.assign(person(s, '801'), { role: 'owner' })
+  const moderator = Object.assign(person(s, '802'), { role: 'mod' })
+  const applicants = [[person(s, '811'), false], [person(s, 'web-812'), true]]
+  for (const [u, viaWeb] of applicants) {
+    run(s, u, { op: 'beginEntry', adult: true, sex: 'm' }, viaWeb)
+    const n = s.jobs.length
+    run(s, u, { op: 'paymentOpened' }, viaWeb)
+    run(s, u, { op: 'paymentOpened' }, viaWeb)
+    assert.throws(() => run(s, u, { op: 'requestManager' }, viaWeb))
+    assert(u.accessRequestedAt && u.autoAccessRequested)
+    assert.equal(u.base, 0)
+    const jobs = s.jobs.slice(n)
+    assert.deepEqual(jobs.map((j) => j.uid), [owner.uid, moderator.uid])
+    assert(jobs.every((j) => j.kind === accessRequestNotice && j.text.includes(u.paymentCode) &&
+      j.accessRequestId === u.id && j.accessRequestAt === u.accessRequestedAt))
+  }
+  assert.equal(snapshot(s, owner).admin.accessRequests.length, 2)
+  const [leaving] = applicants[0]
+  run(s, leaving, { op: 'changeEntry' }, false)
+  assert(!leaving.accessRequestedAt && !leaving.sex)
+  assert.equal(snapshot(s, owner).admin.accessRequests.length, 1)
+  assert(!claimNotification(s, Date.now() + 1000, new Set([owner.uid])))
+  assert.equal(s.jobs[0].status, 'failed')
+  const [buyer] = applicants[1]
+  run(s, owner, { op: 'approveAccessRequest', id: buyer.id, requestAt: buyer.accessRequestedAt, paymentConfirmed: true, days: 30 })
+  assert(buyer.base > Date.now() && !buyer.autoAccessRequested)
+  assert.throws(() => run(s, buyer, { op: 'paymentOpened' }, true))
+  console.log('First visible payment creates one request, supports cancel, and does not record an unverified payment')
+}

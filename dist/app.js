@@ -636,8 +636,7 @@ function entryProgress(u) {
     accountActions(u) +
     (u.status === 'new' &&
     !u.revision &&
-    !u.accessRequestedAt &&
-    !u.managerRequest &&
+    ((!u.accessRequestedAt && !u.managerRequest) || u.autoAccessRequested === true) &&
     !u.managerReply &&
     !u.base &&
     !u.photo
@@ -1079,6 +1078,7 @@ function modal(title, body, variant = '') {
   D.querySelector('h2').id = 'dialog-heading'
   D.showModal()
   D.scrollTop = 0
+  queuePaymentArrival()
 }
 function channelScreen(state) {
   close()
@@ -2065,7 +2065,30 @@ function render() {
     )
     if (scroller.scrollTop !== target) scroller.scrollTop = target
   }
+  queuePaymentArrival()
 }
+const visitedPaymentCards = new WeakSet()
+const paymentArrivalInFlight = new Set()
+function queuePaymentArrival() {
+  const card = (D.open && D.querySelector('[data-payment-arrival]')) ||
+    M.querySelector('[data-payment-arrival]')
+  const personId = V?.me.id
+  if (demo || document.hidden || !card || !personId ||
+      visitedPaymentCards.has(card) || paymentArrivalInFlight.has(personId)) return
+  visitedPaymentCards.add(card)
+  paymentArrivalInFlight.add(personId)
+  queueMicrotask(async () => {
+    try {
+      if (card.isConnected && !document.hidden && V?.me.id === personId)
+        await sync({ op: 'paymentOpened' })
+    } catch {
+      // The manual submission button stays available if the automatic request fails.
+    } finally {
+      paymentArrivalInFlight.delete(personId)
+    }
+  })
+}
+document.addEventListener('visibilitychange', queuePaymentArrival)
 function renderHeader(u, n, entry, memberView) {
   return (
     '<div>' +
@@ -3541,6 +3564,11 @@ function managerCard(
   days = 30,
 ) {
   const premium = plan === 'premium'
+  const awaitingAccess = !demo && !premium && u.role === 'user' &&
+    u.sex === 'm' && !V.access && !(u.base > Date.now()) &&
+    (V.entryStep === 'payment' || u.status === 'approved')
+  const autoArrival = awaitingAccess && !u.accessRequestedAt && !u.managerRequest &&
+    !(u.managerReply && Date.now() - u.managerReply <= 3600000)
   const renewing = !!u[plan]
   const code = u.paymentCode
   const support = V.manager
@@ -3563,7 +3591,8 @@ function managerCard(
         renewing ? 'Renew subscription' : 'Subscription payment',
       )
   return (
-    '<section class="next-card stack payment-card"><h2>' +
+    '<section class="next-card stack payment-card"' +
+    (autoArrival ? ' data-payment-arrival' : '') + '><h2>' +
     title +
     '</h2>' +
     (options
@@ -3632,11 +3661,10 @@ function managerCard(
                 tr('30 дней', '30 days'),
             )
           : '')) +
-    (!demo && !premium && u.sex === 'm' && !V.access &&
-    (V.entryStep === 'payment' || u.status === 'approved')
+    (awaitingAccess
       ? (u.accessRequestedAt || u.managerRequest
           ? '<p role="status">' +
-            tr('Заявка на доступ отправлена.', 'Access request sent.') +
+            tr('Заявка отправлена. Оплату проверит администратор.', 'Request sent. An admin will check your payment.') +
             '</p>'
           : u.managerReply && Date.now() - u.managerReply <= 3600000
             ? ''
@@ -6439,6 +6467,12 @@ else
         page = 'admin'
         section = review === 'listings' ? 'Объявления' : 'Проверки'
         render()
+        if (review === 'access' && V.rights.manage) {
+          const request = V.admin.accessRequests?.find((r) =>
+            r.id === params.get('request') && String(r.at) === params.get('at')
+          )
+          if (request) return click('openAccessRequest', request.id)
+        }
       }
       if (showcase && params.has('avatar')) openAvatar()
       if (params.get('create') === '1') {

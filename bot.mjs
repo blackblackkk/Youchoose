@@ -435,7 +435,13 @@ async function deliver(j) {
   const media = { photo: 'photo', video: 'video', gif: 'animation' }[j.type],
     buttons = [[
       j.kind === accessRequestNotice
-        ? { text: 'Открыть заявки', web_app: { url: url + '?review=access' } }
+        ? {
+            text: j.accessRequestId ? 'Открыть заявку' : 'Открыть заявки',
+            web_app: { url: url + '?' + new URLSearchParams({
+              review: 'access',
+              ...(j.accessRequestId ? { request: j.accessRequestId, at: j.accessRequestAt } : {}),
+            }) },
+          }
         : j.kind === listingReviewNotice
           ? { text: 'Открыть объявления', web_app: { url: url + '?review=listings' } }
           : button,
@@ -469,6 +475,12 @@ export function claimNotification(
   const u = s.users.find((u) => u.uid === claimed.uid)
   if (
     !canNotify(u, claimed.kind) ||
+    (claimed.kind === accessRequestNotice && claimed.accessRequestId &&
+      !s.users.some((p) =>
+        p.id === claimed.accessRequestId && !p.banned && p.role === 'user' &&
+        p.sex === 'm' &&
+        (p.accessRequestedAt || p.managerRequest) === claimed.accessRequestAt
+      )) ||
     (claimed.kind === listingReviewNotice &&
       !s.ads.some((ad) =>
         ad.id === claimed.listingId &&
