@@ -313,6 +313,7 @@ try {
   ]) {
     const html = await (await fetch(base + path)).text();
     assert(html.includes('data-mode="' + mode + '"'));
+    assert(html.includes('data-bot="Youfoundappbot"'));
   }
   for (const asset of [
     "youfound.svg",

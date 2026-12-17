@@ -7,7 +7,7 @@ import { normalizeMedia, savePhoto, dropPhoto } from "./media.mjs";
 import { fileURLToPath } from "node:url";
 import { storage } from "./store.mjs";
 import { verifyTelegramSignature } from "./telegram-auth.mjs";
-import { startBot, reminders, channelAccess } from "./bot.mjs";
+import { startBot, reminders, channelAccess, connectedBotName } from "./bot.mjs";
 import {
   person,
   ensurePaymentCode,
@@ -501,6 +501,7 @@ http
                 'data-mode="' +
                   (path === "/mini" ? "mini" : "web") +
                   '"' +
+                  ' data-bot="' + connectedBotName + '"' +
                   ' data-social="' +
                   socialOptions +
                   '"' +

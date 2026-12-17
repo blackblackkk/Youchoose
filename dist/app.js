@@ -19,7 +19,7 @@ import {
   fresh,
   interests,
   questions,
-  botName,
+  botName as defaultBotName,
   channel,
   channelUrl,
   searchAds,
@@ -43,6 +43,7 @@ import {
   partnerOfferDescription,
 } from './core.js'
 const mode = document.documentElement.dataset.mode,
+  botName = document.documentElement.dataset.bot || defaultBotName,
   demo = mode === 'demo',
   web = mode !== 'mini',
   tg = window.Telegram?.WebApp,

@@ -28,7 +28,18 @@ const logo = new Blob(
   { type: 'image/jpeg' },
 )
 const wait = (ms) => new Promise((r) => setTimeout(r, ms))
-const url = process.env.ORIGIN + '/mini',
+const previousBot = 'YouChooseAp_bot'
+// Keep links pointing at the server's actual bot during the token change.
+export let connectedBotName = botName
+export function resolveBotName(username) {
+  return [botName, previousBot].find(
+    name => name.toLowerCase() === username?.toLowerCase(),
+  )
+}
+const publicOrigin = process.env.ORIGIN === 'https://youchoose-club.onrender.com'
+  ? 'https://youfound.in'
+  : process.env.ORIGIN
+const url = publicOrigin + '/mini',
   button = { text: 'Открыть', web_app: { url } }
 const commands = Object.entries({
   start: 'Открыть You Found',
@@ -193,6 +204,7 @@ async function reviewMedia(tx, uid, m) {
       u.challenge = {
         task,
         at: Date.now(),
+        bot: connectedBotName,
         photo: { file_id: photo.file_id, file_size: photo.file_size },
         token: randomUUID(),
         messageId: m.message_id,
@@ -205,7 +217,7 @@ async function reviewMedia(tx, uid, m) {
     )
   }
   const c = prior.challenge
-  if (!c?.photo || Date.now() - c.at > 600000) return photoPrompt
+  if (!currentPhoto(c)) return photoPrompt
   if (
     !Number.isInteger(m.video_note?.duration) ||
     m.video_note.duration < 4 ||
@@ -234,6 +246,13 @@ async function reviewMedia(tx, uid, m) {
     run(s, u, { op: 'profile', consent: true, task: c.task })
   })
   return 'Фото и кружок получены. Анкета отправлена на ручную проверку. Статус можно посмотреть в приложении.'
+}
+
+// Telegram file IDs are scoped to one bot. Finished reviews are stored in PostgreSQL.
+function currentPhoto(challenge) {
+  return challenge?.photo &&
+    (challenge.bot || previousBot) === connectedBotName &&
+    Date.now() - challenge.at < 600000
 }
 
 export async function handleUpdate(update, tx) {
@@ -306,7 +325,7 @@ export async function handleUpdate(update, tx) {
         ? 'Код для входа в You Found\n\n<code>' +
           issueCode(uid) +
           '</code>\n\nВведите его только на ' +
-          new URL(process.env.ORIGIN).hostname +
+          new URL(publicOrigin).hostname +
           ' в течение 5 минут. Никому не пересылайте код. Если вы не запрашивали вход, проигнорируйте сообщение.'
         : 'Для этого аккаунта вход по коду недоступен. Откройте Mini App.',
     })
@@ -325,7 +344,7 @@ export async function handleUpdate(update, tx) {
       if (validDraft(u))
         return {
           text:
-            u.challenge?.photo && Date.now() - u.challenge.at < 600000
+            currentPhoto(u.challenge)
               ? 'Запишите кружок на 5 секунд. ' +
                 u.challenge.task +
                 '. Для замены аватара отправьте новое фото.'
@@ -538,6 +557,7 @@ export async function applyBrand(me, tx) {
           const current = info[field]
           if (!current) continue
           const next = current
+            .replace(/\bYouChooseAp_bot\b/gi, botName)
             .replace(/\bYouChooseone\b/gi, channel.slice(1))
             .replace(/(?<![@/])\bYouChoose\b(?!-|\.[a-z])/gi, brand)
           if (current !== next)
@@ -569,8 +589,13 @@ export async function applyBrand(me, tx) {
 
 export async function startBot(tx) {
   const me = await configure('getMe', {})
-  if (/^[A-Za-z0-9_]{5,32}$/.test(me?.username || ''))
-    console.info('You Found is connected to Telegram bot @' + me.username)
+  const verified = resolveBotName(me?.username)
+  if (!verified) {
+    console.error('You Found Telegram setup: unexpected bot, check BOT_TOKEN')
+    return
+  }
+  connectedBotName = verified
+  console.info('You Found is connected to Telegram bot @' + verified)
   void checkChannelSetup(me.id)
   void applyBrand(me, tx).catch(() =>
     console.warn('You Found branding: storage unavailable'),
