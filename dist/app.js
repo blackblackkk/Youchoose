@@ -2052,7 +2052,8 @@ function renderHeader(u, n, entry, memberView) {
           .map(([icon, dest, label]) => {
             const active =
               page === dest ||
-              (dest === 'me' && profileMenu.some(([id]) => id === page))
+              (dest === 'me' &&
+                (page === 'partners' || profileMenu.some(([id]) => id === page)))
             return b(
               ic(page === 'post' && dest === 'post' ? 'add' : icon) +
                 '<span>' +
@@ -2675,6 +2676,12 @@ function profile() {
                 profileRow(icon, tr(ru, en), 'go', id),
               )
               .join('') +
+            (start === 0
+              ? profileRow(
+                  'partners', tr('Пригласить друзей', 'Invite friends'),
+                  'go', 'partners', tr('Реферальная программа', 'Referral program'),
+                )
+              : '') +
             '</div></section>',
         )
         .join('') +
@@ -3960,13 +3967,12 @@ function partnersPage() {
   const reward = V.referralReward || { target: 5, days: 30, earned: false }
   const progress = reward.earned ? reward.target : Math.min(V.referrals, reward.target)
   return (
-    '<div class="narrow stack"><h1>' +
-    tr('Партнёры', 'Partners') +
+    '<div class="narrow stack profile-center">' +
+    profileBack() + '<h1>' +
+    tr('Пригласить друзей', 'Invite friends') +
     '</h1><section class="invite-panel stack">' +
     ic('partners') +
-    '<h2>' +
-    tr('Пригласите друзей', 'Invite friends') +
-    '</h2><p>' +
+    '<h2>Premium</h2><p>' +
     tr(
       'Пригласите 5 новых участников и получите 30 дней Premium бесплатно. Приглашённый засчитывается один раз: после одобрения верификации или подтверждения оплаты подписки.',
       'Invite 5 new members to get 30 days of Premium free. Each referral counts once, after verification is approved or subscription payment is confirmed.',
