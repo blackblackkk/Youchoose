@@ -705,6 +705,20 @@ try {
   assert.equal(callback.status, 303);
   assert.equal(callback.headers.get("location"), "/subscribe");
   const cookie = callback.headers.get("set-cookie").split(";")[0];
+  const freshlyLoadedWeb = await import("./web.mjs?restart-fixture");
+  const persistedAuth = await freshlyLoadedWeb.webUser({
+    headers: {
+      cookie,
+      origin: "https://example.org",
+      "content-type": "application/json",
+    },
+  }, tx);
+  assert.equal(persistedAuth.id, String(webBuyer));
+  assert(persistedAuth.telegramPersonId && !persistedAuth.personId);
+  const storedSessions = (await tx.query("SELECT token FROM yf_telegram_sessions")).rows;
+  assert.equal(storedSessions.length, 1);
+  assert.notEqual(storedSessions[0].token, cookie.split("=")[1]);
+
   const webCall = async (x, status = 200) => {
     const r = await fetch(base + "/web/api", {
       method: "POST",
@@ -778,6 +792,9 @@ try {
     (await webCall({ op: "read" })).billing.orders[0].review,
     "granted",
   );
+  await webCall({ op: "logout" });
+  await webCall({ op: "read" }, 401);
+  assert.equal((await tx.query("SELECT token FROM yf_telegram_sessions WHERE telegram_uid=$1", [String(webBuyer)])).rows.length, 0);
   console.log(
     "Website login return, synthetic provider confirmation, staff payment notifications and one-time manual access verified",
   );
@@ -1056,6 +1073,19 @@ try {
   const { session: tgSession } = await submitWeb({ op: "telegramCode", code });
   assert(tgSession);
   assert.equal((await webAction(tgSession, { op: "read" })).me.id, telegram.id);
+  const persistedCode = await freshlyLoadedWeb.webUser({
+    headers: {
+      cookie: tgSession,
+      origin: "https://example.org",
+      "content-type": "application/json",
+    },
+  }, tx);
+  assert.equal(persistedCode.personId, telegram.id);
+  assert.equal(persistedCode.telegramPersonId, undefined);
+  await tx.query("UPDATE yf_telegram_sessions SET expires=now()-interval '1 second' WHERE telegram_uid=$1", ["4517"]);
+  await webAction(tgSession, { op: "read" }, 401);
+  console.log("Website Telegram sessions survive module reload; expiry and logout verified");
+
   await submitWeb({ op: "telegramCode", code }, "", 401);
   assert.doesNotMatch(await send(99, { text: "/start website" }), /<code>/);
   const { issueCode, redeemCode } = await import("./login-code.mjs");

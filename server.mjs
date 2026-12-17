@@ -204,9 +204,17 @@ setInterval(() => {
   for (const [k, until] of typingUntil)
     if (until <= Date.now()) typingUntil.delete(k);
 }, 10000).unref();
-async function handle(uid, x, web, username, personId) {
+async function handle(uid, x, web, username, personId, telegramPersonId) {
   const current = (s) => {
-    if (!personId) return owner(s, uid);
+    if (!personId) {
+      if (telegramPersonId)
+        check(
+          s.users.some((u) => u.id === telegramPersonId && u.uid === uid),
+          "Войдите заново",
+          401,
+        );
+      return owner(s, uid);
+    }
     const p = s.users.find((p) => p.id === personId);
     check(
       p && p.uid === uid && p.role === "user" && !p.banned,
@@ -434,8 +442,10 @@ async function handle(uid, x, web, username, personId) {
       await db.query("DELETE FROM recordings WHERE id=$1", [
         x.op === "delete" ? u.id : x.id,
       ]);
-    if (["delete", "erase"].includes(x.op) && target)
+    if (["delete", "erase"].includes(x.op) && target) {
       await db.query("DELETE FROM yf_accounts WHERE person_id=$1", [target.id]);
+      await db.query("DELETE FROM yf_telegram_sessions WHERE person_id=$1", [target.id]);
+    }
     if (x.op === "delete") return { deleted: true };
     const view = snapshot(s, u, web);
     if (view.billing) view.billing.paymentReady = paymentReady;
@@ -510,7 +520,7 @@ http
         if (/^\/auth\/(google|apple)(\/callback)?$/.test(path))
           return await social(req, res, url, tx);
         if (["/login", "/callback"].includes(path))
-          return await login(req, res, url);
+          return await login(req, res, url, tx);
         if (path === "/cities.txt") {
           res.setHeader("Content-Type", "text/plain; charset=utf-8");
           res.setHeader("Cache-Control", "public, max-age=86400");
@@ -589,7 +599,7 @@ http
         : web
           ? cookie(req, "browser")
             ? await account(req, tx)
-            : webUser(req)
+            : await webUser(req, tx)
           : auth(req.headers.authorization);
       let size = 0,
         chunks = [];
@@ -608,7 +618,7 @@ http
       }
       if (web && x.op === "logout") {
         await endAccount(req, res, tx);
-        return logout(req, res);
+        return await logout(req, res, tx);
       }
       res.setHeader("Content-Type", "application/json");
       if (!web) {
@@ -654,7 +664,7 @@ http
         );
       res.end(
         JSON.stringify(
-          await handle(String(u.id), x, web, u.username, u.personId),
+          await handle(String(u.id), x, web, u.username, u.personId, u.telegramPersonId),
         ),
       );
     } catch (e) {

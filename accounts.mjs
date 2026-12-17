@@ -222,7 +222,7 @@ export async function telegramCode(req, res, tx, x) {
     ensure(!u.banned && u.role === 'user', 'Вход недоступен', 403)
     return u.id
   })
-  telegramSession(req, res, { id: uid, personId })
+  await telegramSession(req, res, tx, { id: uid, personId })
   return { ok: true }
 }
 

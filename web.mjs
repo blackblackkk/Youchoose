@@ -1,4 +1,5 @@
 import { randomBytes, createHash, verify, createPublicKey } from 'node:crypto'
+import { person } from './dist/core.js'
 const { ORIGIN, TG_CLIENT_SECRET, BOT_TOKEN, MERCHANT, PAY_KEY } = process.env
 const client_id = BOT_TOKEN.split(':')[0],
   issuer = 'https://oauth.telegram.org'
@@ -13,8 +14,11 @@ export function siteOrigin(req) {
 }
 const random = () => randomBytes(32).toString('base64url')
 const digest = (s) => createHash('sha256').update(s).digest('base64url')
-const sessions = new Map(),
-  flows = new Map()
+const flows = new Map()
+const sessionToken = (req) => {
+  const sid = cookie(req, 'sid')
+  return /^[A-Za-z0-9_-]{43}$/.test(sid || '') ? digest(sid) : null
+}
 export const cookie = (req, k) =>
   req.headers.cookie
     ?.split(/; */)
@@ -40,8 +44,7 @@ const redirect = (res, url) => {
   res.end()
 }
 setInterval(() => {
-  for (const map of [sessions, flows])
-    for (const [k, v] of map) if (v.until < Date.now()) map.delete(k)
+  for (const [k, v] of flows) if (v.until < Date.now()) flows.delete(k)
 }, 60000).unref()
 export function sameOrigin(req) {
   ensure(
@@ -49,11 +52,20 @@ export function sameOrigin(req) {
       req.headers['content-type'] === 'application/json',
   )
 }
-export function webUser(req) {
+export async function webUser(req, tx) {
   sameOrigin(req)
-  const s = sessions.get(digest(cookie(req, 'sid') || ''))
-  ensure(s && s.until > Date.now())
-  return s.user
+  const token = sessionToken(req)
+  ensure(token)
+  const { rows: [s] } = await tx.query(
+    'SELECT person_id, telegram_uid, username, account_only FROM yf_telegram_sessions WHERE token=$1 AND expires>now()',
+    [token],
+  )
+  ensure(s)
+  return {
+    id: s.telegram_uid,
+    username: s.username,
+    ...(s.account_only ? { personId: s.person_id } : { telegramPersonId: s.person_id }),
+  }
 }
 export async function identity(jwt, keys) {
   const parts = jwt.split('.')
@@ -95,7 +107,7 @@ export async function identity(jwt, keys) {
   )
   return { id, username: p.preferred_username }
 }
-export async function login(req, res, url) {
+export async function login(req, res, url, tx) {
   const redirect_uri = siteOrigin(req) + '/callback'
   if (url.pathname === '/login') {
     ensure(
@@ -166,18 +178,33 @@ export async function login(req, res, url) {
       signal: AbortSignal.timeout(10000),
     })
   ).json()
-  telegramSession(req, res, await identity(id_token, keys))
+  await telegramSession(req, res, tx, await identity(id_token, keys))
   redirect(res, f.destination)
 }
-export function telegramSession(req, res, user) {
+export async function telegramSession(req, res, tx, user) {
   const sid = random()
-  sessions.delete(digest(cookie(req, 'sid') || ''))
-  sessions.set(digest(sid), { user, until: Date.now() + 3600000 })
-  set(res, 'sid', sid, 3600)
+  const uid = String(user.id)
+  const seconds = await tx(async (s, db) => {
+    const accountOnly = !!user.personId
+    const u = accountOnly
+      ? s.users.find((p) => p.id === user.personId && p.uid === uid)
+      : person(s, uid)
+    ensure(u && !u.banned && (!accountOnly || u.role === 'user'))
+    // Preserve the shorter limit for staff. Ordinary member sessions last a day.
+    const age = u.role !== 'user' || (process.env.ADMIN_IDS || '').split(',').includes(uid) ? 3600 : 86400
+    await db.query('DELETE FROM yf_telegram_sessions WHERE expires<=now() OR token=$1', [sessionToken(req)])
+    await db.query(
+      "INSERT INTO yf_telegram_sessions(token,person_id,telegram_uid,username,account_only,expires) VALUES($1,$2,$3,$4,$5,now()+($6::integer * interval '1 second'))",
+      [digest(sid), u.id, uid, user.username ?? null, accountOnly, age],
+    )
+    return age
+  })
+  set(res, 'sid', sid, seconds)
   set(res, 'browser', '', 0)
 }
-export function logout(req, res) {
-  sessions.delete(digest(cookie(req, 'sid') || ''))
+export async function logout(req, res, tx) {
+  const token = sessionToken(req)
+  if (token) await tx.query('DELETE FROM yf_telegram_sessions WHERE token=$1', [token])
   set(res, 'sid', '', 0)
   res.end('{}')
 }

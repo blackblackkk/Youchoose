@@ -17,6 +17,10 @@ export async function storage(client) {
     await client.query(
       "CREATE TABLE IF NOT EXISTS yf_sessions(token text PRIMARY KEY, person_id text NOT NULL REFERENCES yf_accounts(person_id) ON DELETE CASCADE, expires timestamptz NOT NULL)",
     );
+    await client.query(
+      "CREATE TABLE IF NOT EXISTS yf_telegram_sessions(token text PRIMARY KEY, person_id text NOT NULL, telegram_uid text NOT NULL, username text, account_only boolean NOT NULL, expires timestamptz NOT NULL)",
+    );
+    await client.query("ALTER TABLE yf_telegram_sessions ENABLE ROW LEVEL SECURITY");
     await client.query("ALTER TABLE yf_accounts ENABLE ROW LEVEL SECURITY");
     await client.query("ALTER TABLE yf_sessions ENABLE ROW LEVEL SECURITY");
     await client.query("ALTER TABLE portraits ENABLE ROW LEVEL SECURITY");
@@ -32,8 +36,13 @@ export async function storage(client) {
     throw error;
   }
   let tail = Promise.resolve();
-  return (fn) => {
-    const task = tail.then(async () => {
+  const schedule = (fn) => {
+    const task = tail.then(fn);
+    tail = task.catch(() => {});
+    return task;
+  };
+  const transaction = (fn) =>
+    schedule(async () => {
       await client.query("BEGIN");
       try {
         const s = (
@@ -51,7 +60,7 @@ export async function storage(client) {
         throw e;
       }
     });
-    tail = task.catch(() => {});
-    return task;
-  };
+  // Share the connection queue without loading or locking the application state.
+  transaction.query = (sql, params) => schedule(() => client.query(sql, params));
+  return transaction;
 }
