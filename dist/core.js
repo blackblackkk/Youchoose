@@ -299,6 +299,41 @@ export const active = (u) =>
       (u.sex === 'w'
         ? !!u.photo || u.illustratedDemo === true
         : u.sex === 'm' && u.base > Date.now())))
+const referralTarget = 5
+const referralDays = 30
+function referralCount(s, inviter) {
+  const paid = new Map()
+  for (const o of s.orders)
+    if (o.status === 'paid' && o.amount > 0 && o.paid)
+      paid.set(o.uid, Math.max(o.paid, paid.get(o.uid) || 0))
+  return s.users.filter(
+    (p) =>
+      p !== inviter &&
+      p.invitedBy === inviter.id &&
+      p.role === 'user' &&
+      !p.banned &&
+      !p.illustratedDemo &&
+      (p.referralVerifiedAt ||
+        (p.sex === 'w' && p.photo && p.revision && p.status === 'approved') ||
+        p.referralPaymentAt ||
+        paid.get(p.uid) >= p.created),
+  ).length
+}
+function awardReferral(s, inviter, now = Date.now()) {
+  if (
+    !inviter ||
+    inviter.role !== 'user' ||
+    inviter.banned ||
+    inviter.referralRewardAt ||
+    referralCount(s, inviter) < referralTarget
+  )
+    return
+  inviter.premium = Math.max(now, inviter.premium || 0) + referralDays * day
+  inviter.referralRewardAt = now
+}
+function awardInviter(s, member, now) {
+  if (member?.invitedBy) awardReferral(s, by(s, member.invitedBy), now)
+}
 const hasPremium = (u) => u.premium > Date.now()
 const plus = (u) => staffAccess(u) || hasPremium(u)
 function limits(s, u) {
@@ -475,6 +510,7 @@ export function run(s, u, x, web = true) {
   check(!u.banned, 'Доступ приостановлен')
   if (op === 'read' || op === 'activity') {
     u.last = now
+    if (op === 'read') awardReferral(s, u, now)
     // Keep an account excluded if it later changes its Telegram handle.
     if (u.username)
       for (const ad of s.ads) {
@@ -729,6 +765,10 @@ export function run(s, u, x, web = true) {
 
     v.status = x.accept ? 'approved' : 'rejected'
     v.reason = x.accept ? '' : str(x.reason, 250)
+    if (x.accept && v.sex === 'w' && v.photo && v.role === 'user') {
+      v.referralVerifiedAt ||= now
+      awardInviter(s, v, now)
+    }
     delete v.task
     notify(
       s,
@@ -1094,6 +1134,11 @@ export function run(s, u, x, web = true) {
         delete v.browserRequest
       }
       v[x.plan] = Math.max(now, v[x.plan]) + num(x.days, 1, 3650) * day
+      if (x.paymentConfirmed === true && v.role === 'user' && !v.banned) {
+        v.referralPaymentAt ||= now
+        staff(s, u, 'confirmSubscriptionPayment', v.id)
+        awardInviter(s, v, now)
+      }
       notify(
         s,
         v,
@@ -1234,7 +1279,10 @@ export function snapshot(s, u, web) {
     })
     .sort((a, b) => b.messages.at(-1).at - a.messages.at(-1).at)
   ensurePaymentCode(s, u)
-  const { note, challenge, staffProfile, invitedBy, saved, ...me } = u
+  const {
+    note, challenge, staffProfile, invitedBy, saved,
+    referralVerifiedAt, referralPaymentAt, referralRewardAt, ...me
+  } = u
   me.rating = rating(u.id)
   const available = new Set(
     ads.filter((a) => a.owner !== u.id).map((a) => a.id),
@@ -1265,6 +1313,9 @@ export function snapshot(s, u, web) {
         task,
         invitedBy,
         refCode,
+        referralVerifiedAt,
+        referralPaymentAt,
+        referralRewardAt,
         ...p
       }) => ({
         ...p,
@@ -1350,15 +1401,12 @@ export function snapshot(s, u, web) {
     conciergeContact: s.conciergeContact || 'YouFoundsupport',
     activeListings: Math.min(mine.filter(published).length, limits(s, u)[1]),
     partners: active(u) || R.marketing ? s.partners || [] : [],
-    referrals: active(u)
-      ? s.users.filter(
-          (p) =>
-            p.invitedBy === u.id &&
-            p.status === 'approved' &&
-            !p.firstEntry &&
-            !p.banned,
-        ).length
-      : 0,
+    referrals: active(u) ? referralCount(s, u) : 0,
+    referralReward: {
+      target: referralTarget,
+      days: referralDays,
+      earned: Boolean(referralRewardAt),
+    },
     paymentReviewPending: s.orders.some(
       (o) => o.uid === u.uid && o.status === 'paid' && o.review === 'pending',
     ),
@@ -1472,6 +1520,7 @@ export function settle(s, o) {
       paymentReviewNotice + ':' + o.id + ':' + recipient.id,
     )
   const buyer = s.users.find((p) => p.uid === o.uid)
+  if (o.amount > 0) awardInviter(s, buyer, o.paid)
   notify(
     s,
     buyer,
