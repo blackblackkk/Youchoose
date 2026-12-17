@@ -476,12 +476,15 @@ export function previewStaffFeed(s, actor, sex) {
 }
 export const registrationNotice = 'staff-registration'
 export const paymentReviewNotice = 'staff-payment-review'
+export const accessRequestNotice = 'staff-access-request'
 export const isStaffNotice = (kind) =>
-  [registrationNotice, paymentReviewNotice].includes(kind)
+  [registrationNotice, paymentReviewNotice, accessRequestNotice].includes(kind)
 export function canNotify(u, kind) {
   if (!u || u.banned || u.uid?.startsWith('web-')) return false
   if (kind === 'manager-reply')
     return Boolean(u.managerReply && u.managerReply >= Date.now() - day)
+  if (kind === accessRequestNotice)
+    return rights(u).review && u.alerts !== false
   if (isStaffNotice(kind))
     return ['owner', 'admin'].includes(u.role) && u.alerts !== false
   return !!(kind === 'promo' ? u.promo : u.alerts)
@@ -705,8 +708,7 @@ export function run(s, u, x, web = true) {
     allowed(
       !staffAccess(u) &&
         u.sex === 'm' &&
-        (u.status === 'approved' || entryStep(u) === 'payment') &&
-        (!s.manager || web),
+        (u.status === 'approved' || entryStep(u) === 'payment'),
     )
     check(
       !u.managerRequest && (!u.managerReply || now - u.managerReply > 3600000),
@@ -715,16 +717,20 @@ export function run(s, u, x, web = true) {
     u.managerRequest = now
     u.browserRequest = web
     delete u.managerMessage
-    for (const m of s.users.filter(staffAccess))
+    const code = ensurePaymentCode(s, u)
+    for (const m of s.users.filter((p) => p !== u && rights(p).review))
       notify(
         s,
         m,
         (active(u)
-          ? 'Запрос на продление подписки. '
-          : 'Запрос на оформление подписки. ') +
-          'Ответьте через «Участники» → ID ' +
-          u.uid,
-        registrationNotice,
+          ? 'Новая заявка на продление подписки You Found.'
+          : 'Новая заявка мужчины на одобрение доступа в You Found.') +
+          ' Код: ' + code + '. ' +
+          (m.role === 'mod'
+            ? 'Оплату проверяет администратор.'
+            : 'Проверьте оплату: «Управление» → «Участники».'),
+        accessRequestNotice,
+        accessRequestNotice + ':' + u.id + ':' + now + ':' + m.id,
       )
   } else if (op === 'manager' || op === 'conciergeContact') {
     allowed(R.manage)

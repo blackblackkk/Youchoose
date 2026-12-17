@@ -502,6 +502,9 @@ try {
     ),
   );
   assert.equal((await call(77, { op: "read" })).access, false);
+  const miniRequest = await call(77, { op: "requestManager" });
+  assert(miniRequest.me.managerRequest && !miniRequest.access);
+  await call(77, { op: "requestManager" }, 400);
   await call(99, { op: "grant", id: payment.me.id, plan: "base", days: 30 });
   await call(77, { op: "changeEntry" }, 400);
   const paidEntry = await call(77, { op: "read" });
@@ -991,7 +994,9 @@ try {
         p.paymentCode === manEntry.me.paymentCode && p.id === manEntry.me.id,
     ),
   );
-  await webAction(three, { op: "requestManager" });
+  const webRequest = await webAction(three, { op: "requestManager" });
+  assert(webRequest.me.managerRequest && !webRequest.access);
+  await webAction(three, { op: "requestManager" }, 400);
   await call(99, { op: "direct", id: manEntry.me.id, text: "Инструкция" });
   assert.equal(
     (await webAction(three, { op: "read" })).me.managerMessage,

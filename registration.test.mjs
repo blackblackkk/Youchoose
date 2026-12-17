@@ -81,3 +81,55 @@ assert.equal(s.jobs.at(-1).text, 'Новая анкета на проверку.
 console.log(
   'First submitted registration, privacy, moderation, recipient re-check, and no duplicates passed',
 )
+
+{
+  const { accessRequestNotice } = await import('./dist/core.js')
+  const s = fresh()
+  s.manager = 'SupportConfigured'
+  const member = (uid, role, fields) =>
+    Object.assign(person(s, uid), { role, ...fields })
+  const owner = member('201', 'owner')
+  const admin = member('202', 'admin')
+  const mod = member('203', 'mod')
+  const revoked = member('204', 'mod')
+  member('205', 'mod', { alerts: false })
+  member('206', 'mod', { banned: true })
+  member('207', 'support')
+  member('208', 'finance')
+  member('web-admin', 'admin')
+  const requests = [
+    [person(s, '221'), false], // authenticated Telegram Mini App
+    [person(s, 'web-222'), true], // standalone website
+  ]
+  for (const [applicant, web] of requests) {
+    const start = s.jobs.length
+    run(s, applicant, { op: 'beginEntry', adult: true, sex: 'm' }, web)
+    assert.equal(s.jobs.length, start)
+    run(s, applicant, { op: 'requestManager' }, web)
+    assert(applicant.managerRequest)
+    assert.equal(applicant.base, 0)
+    assert.equal(applicant.status, 'new')
+    assert.throws(() => run(s, applicant, { op: 'requestManager' }, web))
+    const notices = s.jobs.slice(start)
+    assert.deepEqual(notices.map((j) => j.uid), [owner.uid, admin.uid, mod.uid, revoked.uid])
+    for (const notice of notices) {
+      assert.equal(notice.kind, accessRequestNotice)
+      assert.match(notice.text, /на одобрение доступа/)
+      assert(notice.text.includes(applicant.paymentCode))
+      assert(!notice.text.includes(applicant.uid))
+    }
+  }
+  revoked.role = 'user' // Recheck actual moderator rights when the bot claims the job.
+  const delivered = []
+  for (let i = 0; i < s.jobs.length; i++) {
+    const claimed = claimNotification(s, Date.now() + 1000, new Set([owner.uid]))
+    if (claimed) {
+      delivered.push(claimed.uid)
+      claimed.status = 'sent'
+    }
+  }
+  assert.deepEqual(delivered, [owner.uid, admin.uid, mod.uid, owner.uid, admin.uid, mod.uid])
+  assert(s.jobs.filter((j) => j.uid === revoked.uid).every((j) => j.status === 'failed'))
+  assert.throws(() => run(s, mod, { op: 'grant', id: requests[0][0].id, plan: 'base', days: 30 }))
+  console.log('Male access requests: both entry points, role checks and no duplicate or automatic grants')
+}

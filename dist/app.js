@@ -3627,6 +3627,21 @@ function managerCard(
                 tr('30 дней', '30 days'),
             )
           : '')) +
+    (!demo && !premium && u.sex === 'm' && !V.access &&
+    (V.entryStep === 'payment' || u.status === 'approved')
+      ? (u.managerRequest
+          ? '<p role="status">' +
+            tr('Заявка на доступ отправлена.', 'Access request sent.') +
+            '</p>'
+          : u.managerReply && Date.now() - u.managerReply <= 3600000
+            ? ''
+            : b(
+                tr('Отправить заявку на одобрение', 'Submit for approval'),
+                'requestManager',
+                '',
+                'outline',
+              ))
+      : '') +
     '<small>' +
     tr(
       'После подтверждения оплаты администратор активирует подписку. Никому не передавайте код для входа.',
@@ -5371,7 +5386,7 @@ async function click(k, id, el) {
   }
   if (k === 'requestManager') {
     await sync({ op: k })
-    return toast(tr('Заявка на подписку принята', 'Request received'))
+    return toast(tr('Заявка на одобрение отправлена', 'Access request sent'))
   }
   if (k === 'copyInvite') {
     try {
