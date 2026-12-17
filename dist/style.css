@@ -4534,3 +4534,9 @@ dialog:has(#camera-review) [hidden],
     font-size: clamp(32px, 8.5vw, 49px);
   }
 }
+
+.invite-progress {
+  width: 100%;
+  height: 8px;
+  accent-color: #b6a28d;
+}

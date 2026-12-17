@@ -89,22 +89,29 @@ export function landing({
       </div>`,
   }
 }
-export function telegramForm({ tr, modal, form, inp, botName, b }) {
-  if (document.documentElement.dataset.webLogin !== 'off') {
+export function telegramForm({ tr, modal, form, inp, botName, b, ref }) {
+  const referral = /^[0-9a-f-]{36}$/.test(ref || '')
+  if (!referral && document.documentElement.dataset.webLogin !== 'off') {
     location.assign('/login')
     return
   }
   modal(
     tr('Вход через Telegram', 'Telegram sign-in'),
     '<p>' +
-      tr(
-        'Откройте бота и нажмите «Запустить». Если вы уже подписаны на канал, бот сразу пришлёт одноразовый код. Иначе подпишитесь и отправьте /website.',
-        'Open the bot and tap Start. If you have not joined the channel, join and send /website to get your code.',
-      ) +
+      (referral
+        ? tr(
+            'Откройте бота по кнопке ниже, нажмите «Запустить», затем отправьте /website, чтобы получить код. Если бот попросит, подпишитесь на канал.',
+            'Open the bot using the button below, tap Start, then send /website to get your code. Join the channel if the bot asks you to.',
+          )
+        : tr(
+            'Откройте бота и нажмите «Запустить». Если вы уже подписаны на канал, бот сразу пришлёт одноразовый код. Иначе подпишитесь и отправьте /website.',
+            'Open the bot and tap Start. If you have not joined the channel, join and send /website to get your code.',
+          )) +
       '</p>' +
       '<a class="outline" href="https://t.me/' +
       botName +
-      '?start=website" target="_blank" rel="noopener noreferrer">' +
+      (referral ? '?start=ref_' + ref : '?start=website') +
+      '" target="_blank" rel="noopener noreferrer">' +
       mark('telegram') +
       tr('Получить код', 'Get code') +
       '</a>' +

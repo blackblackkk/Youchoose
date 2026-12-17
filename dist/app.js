@@ -3927,6 +3927,8 @@ function offer(p) {
 }
 function partnersPage() {
   const link = referralLink()
+  const reward = V.referralReward || { target: 5, days: 30, earned: false }
+  const progress = reward.earned ? reward.target : Math.min(V.referrals, reward.target)
   return (
     '<div class="narrow stack"><h1>' +
     tr('Партнёры', 'Partners') +
@@ -3936,13 +3938,17 @@ function partnersPage() {
     tr('Пригласите друзей', 'Invite friends') +
     '</h2><p>' +
     tr(
-      'Поделитесь личной ссылкой. Здесь видно, сколько друзей завершили регистрацию.',
-      'Share your link to see how many friends complete registration.',
+      'Пригласите 5 новых участников и получите 30 дней Premium бесплатно. Приглашённый засчитывается один раз: после одобрения верификации или подтверждения оплаты подписки.',
+      'Invite 5 new members to get 30 days of Premium free. Each referral counts once, after verification is approved or subscription payment is confirmed.',
     ) +
     '</p><strong>' +
-    tr('Зарегистрировались · ', 'Joined · ') +
-    V.referrals +
-    '</strong>' +
+    (reward.earned
+      ? tr('Награда начислена: 30 дней Premium', 'Reward added: 30 days of Premium')
+      : tr('Подтверждённые приглашения: ', 'Confirmed referrals: ') +
+        progress + ' / ' + reward.target) +
+    '</strong><progress class="invite-progress" max="' + reward.target +
+    '" value="' + progress + '" aria-label="' +
+    tr('Прогресс до Premium', 'Progress towards Premium') + '"></progress>' +
     (demo
       ? '<small>' +
         tr('Демо · ссылка не активна', 'Demo · link disabled') +
@@ -4786,7 +4792,12 @@ function userPanel(p) {
             pair(
               sel('plan', tr('Тариф', 'Plan'), plans),
               inp('days', tr('Дней', 'Days'), 30, 'number', 'required min="1" max="3650" list="grant-terms"'),
-            ),
+            ) +
+              tick(
+                'paymentConfirmed',
+                tr('Подтверждаю получение оплаты за подписку', 'I confirm receipt of subscription payment'),
+                false,
+              ),
             tr('Выдать или продлить доступ', 'Grant or extend access'),
             id,
           ) +
@@ -4927,7 +4938,7 @@ async function click(k, id, el) {
   if (['signin', 'signup', 'webSetup', 'webConnect'].includes(k))
     return browserForm(k, { tr, b, tick, form, inp, modal, botName })
   if (k === 'telegramLogin')
-    return telegramForm({ tr, modal, form, inp, botName, b })
+    return telegramForm({ tr, modal, form, inp, botName, b, ref: params.get('ref') })
   if (k === 'moreLogins') {
     const extra = $('#more-logins')
     extra.hidden = !extra.hidden
@@ -6167,6 +6178,7 @@ async function submit(f) {
     close()
     return
   }
+  if (op === 'grant') x.paymentConfirmed = data.has('paymentConfirmed')
   if (op === 'partner') x.onSubscription = data.has('onSubscription')
   if (op === 'post') {
     const d = listingDraft
