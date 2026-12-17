@@ -477,16 +477,17 @@ export function previewStaffFeed(s, actor, sex) {
 export const registrationNotice = 'staff-registration'
 export const paymentReviewNotice = 'staff-payment-review'
 export const accessRequestNotice = 'staff-access-request'
+export const listingReviewNotice = 'staff-listing-review'
 const accessRequestAt = (u) => u?.accessRequestedAt || u?.managerRequest || 0
 const isAccessRequest = (u) =>
   u?.role === 'user' && u.sex === 'm' && !u.banned && accessRequestAt(u) > 0
 export const isStaffNotice = (kind) =>
-  [registrationNotice, paymentReviewNotice, accessRequestNotice].includes(kind)
+  [registrationNotice, paymentReviewNotice, accessRequestNotice, listingReviewNotice].includes(kind)
 export function canNotify(u, kind) {
   if (!u || u.banned || u.uid?.startsWith('web-')) return false
   if (kind === 'manager-reply')
     return Boolean(u.managerReply && u.managerReply >= Date.now() - day)
-  if (kind === accessRequestNotice)
+  if (kind === accessRequestNotice || kind === listingReviewNotice)
     return rights(u).review && u.alerts !== false
   if (isStaffNotice(kind))
     return ['owner', 'admin'].includes(u.role) && u.alerts !== false
@@ -1053,7 +1054,16 @@ export function run(s, u, x, web = true) {
     })
     if (!a) s.ads.push(ad)
     for (const m of s.users.filter((m) => rights(m).review && m !== u))
-      notify(s, m, 'Новое объявление на проверку.')
+      notify(
+        s,
+        m,
+        a
+          ? 'Объявление обновлено и ждёт повторной проверки в You Found.'
+          : 'Новое объявление ждёт проверки в You Found.',
+        listingReviewNotice,
+        listingReviewNotice + ':' + ad.id + ':' + ad.revision + ':' + m.id,
+        { listingId: ad.id, listingRevision: ad.revision },
+      )
   } else if (op === 'moderate') {
     allowed(
       R.review &&

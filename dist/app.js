@@ -6434,9 +6434,10 @@ if (browserMode && document.documentElement.dataset.guest === 'true')
 else
   sync()
     .then(() => {
-      if (params.get('review') === 'access' && V?.rights.review) {
+      const review = params.get('review')
+      if ((review === 'access' || review === 'listings') && V?.rights.review) {
         page = 'admin'
-        section = 'Проверки'
+        section = review === 'listings' ? 'Объявления' : 'Проверки'
         render()
       }
       if (showcase && params.has('avatar')) openAvatar()

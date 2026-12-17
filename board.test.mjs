@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { makeShowcase } from './dist/showcase.js'
-import { run, snapshot, searchAds, person, day } from './dist/core.js'
+import { run, snapshot, searchAds, person, day, listingReviewNotice } from './dist/core.js'
+import { claimNotification } from './bot.mjs'
 
 const { state: s, viewer: user } = makeShowcase()
 const view = (u = user) => snapshot(s, u, false)
@@ -323,3 +324,50 @@ console.log(
 console.log(
   'Member profile: notification preferences, private saved service, read-only payment history passed',
 )
+
+{
+  const { state, viewer } = makeShowcase()
+  const member = (uid, role, fields) =>
+    Object.assign(person(state, uid), { role, ...fields })
+  const owner = member('911', 'owner')
+  const admin = member('912', 'admin')
+  const moderator = member('913', 'mod')
+  const demoted = member('914', 'mod')
+  member('915', 'user')
+  member('916', 'mod', { alerts: false })
+  member('917', 'admin', { banned: true })
+  member('web-918', 'mod')
+  const post = {
+    op: 'post',
+    title: 'Private draft headline',
+    body: 'Private draft body',
+    goals: ['Общение'],
+    country: 'Россия',
+    city: 'Москва',
+  }
+
+  run(state, viewer, post, false)
+  const ad = state.ads.at(-1)
+  assert.equal(ad.status, 'pending')
+  const first = state.jobs.filter((j) => j.kind === listingReviewNotice)
+  assert.deepEqual(first.map((j) => j.uid), [owner.uid, admin.uid, moderator.uid, demoted.uid])
+  assert(first.every((j) => j.listingId === ad.id && !j.text.includes('Private')))
+  assert(first.every((j) => j.listingRevision === ad.revision))
+  assert.equal(new Set(first.map((j) => j.key)).size, first.length)
+
+  // A queued notification for a replaced listing is not sent.
+  run(state, viewer, { ...post, id: ad.id, title: 'Updated' }, true)
+  demoted.role = 'user'
+  const delivered = []
+  while (state.jobs.some((j) => j.status === 'waiting')) {
+    const job = claimNotification(state, Date.now() + 1000, new Set([owner.uid]))
+    if (job) {
+      delivered.push(job)
+      job.status = 'sent'
+    }
+  }
+  assert(first.every((j) => j.status === 'failed'))
+  assert.deepEqual(delivered.map((j) => j.uid), [owner.uid, admin.uid, moderator.uid])
+  assert(delivered.every((j) => j.listingRevision === ad.revision && j.text.includes('повторной')))
+  console.log('Pending listing notifications only reach current admins and moderators')
+}

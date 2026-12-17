@@ -21,6 +21,7 @@ import {
   canNotify,
   isStaffNotice,
   accessRequestNotice,
+  listingReviewNotice,
 } from './dist/core.js'
 const welcome =
   'You Found · 18+\n\nРазмещайте объявления и знакомьтесь по всему миру.'
@@ -432,9 +433,13 @@ export function welcomeMessage(uid, create = false) {
 async function deliver(j) {
   if (j.welcome) return api('sendPhoto', welcomeMessage(j.uid, j.create))
   const media = { photo: 'photo', video: 'video', gif: 'animation' }[j.type],
-    buttons = [[j.kind === accessRequestNotice
-      ? { text: 'Открыть заявки', web_app: { url: url + '?review=access' } }
-      : button]]
+    buttons = [[
+      j.kind === accessRequestNotice
+        ? { text: 'Открыть заявки', web_app: { url: url + '?review=access' } }
+        : j.kind === listingReviewNotice
+          ? { text: 'Открыть объявления', web_app: { url: url + '?review=listings' } }
+          : button,
+    ]]
   if (j.link) buttons.unshift([{ text: j.label || 'Подробнее', url: j.link }])
   if (j.paymentCode)
     buttons.unshift([
@@ -464,6 +469,12 @@ export function claimNotification(
   const u = s.users.find((u) => u.uid === claimed.uid)
   if (
     !canNotify(u, claimed.kind) ||
+    (claimed.kind === listingReviewNotice &&
+      !s.ads.some((ad) =>
+        ad.id === claimed.listingId &&
+        ad.revision === claimed.listingRevision &&
+        ad.status === 'pending'
+      )) ||
     (isStaffNotice(claimed.kind) &&
       ((u.role === 'owner' && !owners.has(u.uid)) ||
         claimed.status === 'sending'))
