@@ -89,6 +89,8 @@ const labelsEN = new Map(
     Общение: 'Conversation',
     'Проверьте @username. Можно указать до 50 имён.':
       'Check the usernames. Enter up to 50 names.',
+    'Для назначения роли участник должен привязать Telegram.':
+      'The member must link Telegram before you can assign a team role.',
     Партнёры: 'Partners',
     Рассылки: 'Broadcasts',
     Обзор: 'Overview',
@@ -4840,8 +4842,15 @@ function userPanel(p) {
               b(tr('Удалить', 'Delete'), 'erase', id, 'danger'),
           )
         : '') +
-      (R.team && p.role !== 'owner'
-        ? form(
+      (R.team && p.role !== 'owner' && p.id !== V.me.id
+        ? p.uid.startsWith('web-')
+          ? '<p class="next-note">' +
+            tr(
+              'Роль в команде можно назначить после привязки Telegram. Доступ по подписке можно выдать и без привязки.',
+              'Link Telegram before assigning a team role. Subscription access can be granted without linking it.',
+            ) +
+            '</p>'
+          : form(
             'role',
             sel(
               'role',

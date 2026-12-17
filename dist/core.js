@@ -1280,11 +1280,14 @@ export function run(s, u, x, web = true) {
     if (op === 'role') {
       allowed(
         R.team &&
-          !v.uid.startsWith('web-') &&
           v !== u &&
           v.role !== 'owner' &&
           Object.hasOwn(roles, x.role) &&
           x.role !== 'owner',
+      )
+      check(
+        !v.uid.startsWith('web-'),
+        'Для назначения роли участник должен привязать Telegram.',
       )
       v.role = x.role
     }

@@ -1002,6 +1002,7 @@ try {
     (await webAction(three, { op: "read" })).me.managerMessage,
     "Инструкция",
   );
+  await call(99, { op: "role", id: manEntry.me.id, role: "mod" }, 400);
   await call(99, { op: "grant", plan: "base", days: 90, id: manEntry.me.id });
   assert(Math.abs((await webAction(three, { op: "read" })).me.base - Date.now() - 90 * 86400000) < 5000);
   assert((await webAction(three, man)).access);
