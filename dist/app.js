@@ -39,6 +39,8 @@ import {
   settle,
   check,
   previewStaffFeed,
+  uniquePartnerOffers,
+  partnerOfferDescription,
 } from './core.js'
 const mode = document.documentElement.dataset.mode,
   demo = mode === 'demo',
@@ -134,6 +136,10 @@ const labelsEN = new Map(
     'Доступ приостановлен': 'Access suspended',
     'Нет доступа': 'Access denied',
     'Проверьте данные': 'Check the details',
+    'Предложение с таким названием или описанием уже есть.':
+      'An offer with this title or description already exists.',
+    'В описании укажите детали, не повторяйте название.':
+      'Add details instead of repeating the offer title.',
     'Неверный логин или пароль': 'Incorrect email, username or password',
     'Выберите допустимые настройки аватара': 'Choose valid avatar settings',
     'Приём оплаты не настроен': 'Payments are not configured',
@@ -1611,7 +1617,7 @@ function subscriptionPage() {
       : until
         ? tr('Истекла ', 'Expired ') + date(until)
         : tr('Не подключена', 'Inactive')
-  const slots = V.partners.filter((p) => p.onSubscription)
+  const slots = uniquePartnerOffers(V.partners.filter((p) => p.onSubscription))
   return (
     '<div class="narrow stack">' +
     profileBack() +
@@ -1647,7 +1653,7 @@ function subscriptionPage() {
     ) +
     managerBanner() +
     slots.map(offer).join('') +
-    b(tr('Все партнёры', 'All partners'), 'go', 'partners', 'outline') +
+    b(tr('Все предложения партнёров', 'All partner offers'), 'goPartnerOffers', '', 'outline') +
     '</div>'
   )
 }
@@ -2409,56 +2415,15 @@ function profileContent(key) {
           ? b(tr('Удалить аккаунт', 'Delete account'), 'delete', '', 'danger')
           : ''),
     )
-  } else if (key === 'services' || key === 'savedServices') {
-    body =
-      key === 'savedServices' && !u.savedMatchmaker
-        ? panel(
-            empty(
-              tr('Пока нет избранных услуг', 'No favorite services yet'),
-              'heart',
-            ) +
-              b(
-                tr('Перейти к услугам', 'Browse services'),
-                'go',
-                'services',
-                'dark',
-              ),
-          )
-        : managerBanner() +
-          panel(
-            b(
-              u.savedMatchmaker
-                ? tr(
-                    'Убрать персональный подбор из избранного',
-                    'Remove matchmaking from favorites',
-                  )
-                : tr(
-                    'Сохранить персональный подбор в избранное',
-                    'Save matchmaking to favorites',
-                  ),
-              'saveMatchmaker',
-            ),
-          )
-    if (key === 'services')
-      body += panel(
-        profileRow(
-          'sort',
-          tr('Продвижение объявлений', 'Promote a listing'),
-          'go',
-          'mine',
-          tr('Поднять опубликованное объявление', 'Bump a published listing'),
-        ) +
-          supportLink(
-            tr('Реклама на платформе', 'Advertise on You Found'),
-            'Здравствуйте! Хочу уточнить условия размещения рекламы в You Found.',
-            'Hello! I’d like to ask about advertising on You Found.',
-          ) +
-          supportLink(
-            tr('Персональная консультация', 'Personal consultation'),
-            'Здравствуйте! Хочу уточнить условия персональной консультации в You Found.',
-            'Hello! I’d like to ask about a personal consultation on You Found.',
-          ),
-      )
+  } else if (key === 'services') {
+    body = servicesCatalog(u)
+  } else if (key === 'savedServices') {
+    body = u.savedMatchmaker
+      ? conciergeService(u)
+      : panel(
+          empty(tr('Пока нет избранных услуг', 'No favorite services yet'), 'heart') +
+            b(tr('Перейти к услугам', 'Browse services'), 'go', 'services', 'dark'),
+        )
   } else if (key === 'rating') {
     const r = u.rating
     body =
@@ -3909,15 +3874,80 @@ function referralLink() {
     return location.origin + '/?ref=' + encodeURIComponent(V.me.refCode)
   return 'https://t.me/' + botName + '?start=ref_' + V.me.refCode
 }
+function conciergeService(u) {
+  const saved = Boolean(u.savedMatchmaker)
+  return (
+    '<article class="service-feature">' +
+    b(
+      crown +
+        '<span class="service-feature-copy"><strong>' +
+        tr('Персональный менеджер', 'Personal matchmaker') +
+        '</strong><span>' +
+        tr('Индивидуальный подбор партнёра', 'Individual matchmaking') +
+        '</span><small>' +
+        tr('Условия · от $2 000', 'Details · from $2,000') +
+        '</small></span>' + ic('next'),
+      'conciergeTerms',
+      '',
+      'service-feature-main',
+    ) +
+    '<button type="button" class="service-save" data-act="saveMatchmaker" aria-pressed="' +
+    saved + '" aria-label="' +
+    tr('Персональный менеджер в избранном', 'Personal matchmaker in favorites') +
+    '" title="' + (saved ? tr('Убрать из избранного', 'Remove from favorites') : tr('В избранное', 'Save to favorites')) +
+    '">' + ic('heart') + '</button></article>'
+  )
+}
+function serviceSupportRow(icon, label, detail, ru, en) {
+  return (
+    '<a class="profile-row" data-telegram target="_blank" rel="noopener noreferrer" href="' +
+    e('https://t.me/' + V.conciergeContact + '?text=' + encodeURIComponent(tr(ru, en))) +
+    '">' + ic(icon) + '<span><strong>' + label + '</strong><small>' + detail +
+    '</small></span>' + ic('next') + '</a>'
+  )
+}
+function servicesCatalog(u) {
+  const offers = uniquePartnerOffers(V.partners)
+  return (
+    '<section class="service-group" aria-labelledby="own-services"><h2 id="own-services">' +
+    tr('От You Found', 'From You Found') + '</h2>' +
+    conciergeService(u) +
+    '<div class="service-list">' +
+    profileRow(
+      'sort', tr('Поднять объявление', 'Bump a listing'), 'go', 'mine',
+      tr('Для опубликованных объявлений', 'For published listings'),
+    ) +
+    serviceSupportRow(
+      'plane', tr('Разместить рекламу', 'Advertise'),
+      tr('Форматы и условия размещения', 'Ad formats and placement terms'),
+      'Здравствуйте! Хочу уточнить условия размещения рекламы в You Found.',
+      'Hello! I’d like to ask about advertising on You Found.',
+    ) +
+    serviceSupportRow(
+      'chat', tr('Консультация по знакомствам', 'Dating consultation'),
+      tr('Советы по анкете и поиску', 'Advice on your profile and search'),
+      'Здравствуйте! Хочу уточнить условия персональной консультации в You Found.',
+      'Hello! I’d like to ask about a personal consultation on You Found.',
+    ) +
+    '</div></section><section class="service-group" aria-labelledby="partner-offers"><h2 id="partner-offers" tabindex="-1">' +
+    tr('Предложения партнёров', 'Partner offers') + '</h2>' +
+    (offers.length
+      ? '<div class="service-offers">' + offers.map(offer).join('') + '</div>'
+      : '<p class="service-no-offers">' +
+        tr('Активных предложений пока нет.', 'No active offers yet.') + '</p>') +
+    '</section>'
+  )
+}
 function offer(p) {
+  const description = partnerOfferDescription(p)
   return panel(
     '<small>' +
       tr('Реклама', 'Ad') +
       '</small><h3>' +
       e(p.title) +
-      '</h3><p>' +
-      e(p.body) +
-      '</p><a class="outline" rel="sponsored noopener noreferrer" target="_blank" href="' +
+      '</h3>' +
+      (description ? '<p>' + e(description) + '</p>' : '') +
+      '<a class="outline" rel="sponsored noopener noreferrer" target="_blank" href="' +
       e(p.link) +
       '">' +
       tr('Подробнее', 'Learn more') +
@@ -3968,15 +3998,7 @@ function partnersPage() {
             'outline',
           )) +
     '</section>' +
-    '<h2>' +
-    tr('Предложения партнёров', 'Partner offers') +
-    '</h2>' +
-    (V.partners.map(offer).join('') ||
-      panel(
-        '<p>' +
-          tr('Пока нет активных предложений.', 'No active offers yet.') +
-          '</p>',
-      )) +
+    b(tr('Посмотреть предложения партнёров', 'Browse partner offers'), 'goPartnerOffers', '', 'outline') +
     '</div>'
   )
 }
@@ -3985,12 +4007,12 @@ function partnerForm(p = {}) {
     'partner',
     inp(
       'title',
-      tr('Партнёр', 'Partner'),
+      tr('Название предложения', 'Offer title'),
       p.title,
       'text',
       'required maxlength="60"',
     ) +
-      area('body', tr('Предложение', 'Offer'), p.body, 300) +
+      area('body', tr('Описание и условия', 'Description and terms'), p.body, 300) +
       inp('link', tr('Ссылка HTTPS', 'HTTPS URL'), p.link, 'url') +
       tick(
         'onSubscription',
@@ -5213,6 +5235,15 @@ async function click(k, id, el) {
         ) +
         '</p>',
     )
+  if (k === 'goPartnerOffers') {
+    close()
+    page = 'services'
+    render()
+    const heading = $('#partner-offers')
+    heading?.focus({ preventScroll: true })
+    heading?.scrollIntoView({ block: 'nearest' })
+    return sync()
+  }
   if (k === 'go') {
     close()
     if (page !== id) {

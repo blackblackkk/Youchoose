@@ -4540,3 +4540,65 @@ dialog:has(#camera-review) [hidden],
   height: 8px;
   accent-color: #b6a28d;
 }
+
+/* Services catalog: platform services and distinct third-party offers. */
+.service-group { display: grid; gap: 12px; }
+.service-group h2 { margin: 0; font-size: 1.08rem; }
+.service-group + .service-group { margin-top: 6px; }
+.service-feature {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 44px;
+  gap: 8px;
+  align-items: start;
+  padding: 11px;
+  border: 1px solid #6b537b;
+  border-radius: 17px;
+  background: linear-gradient(130deg, #30223b, #1d1825 72%);
+  color: #fff;
+}
+.service-feature .service-feature-main {
+  display: grid;
+  grid-template-columns: 35px minmax(0, 1fr) 14px;
+  align-items: center;
+  gap: 10px;
+  min-height: 82px;
+  padding: 6px 2px;
+  text-align: start;
+  color: inherit;
+  background: transparent;
+  border: 0;
+  border-radius: 8px;
+}
+.service-feature-main > svg:first-child { width: 35px; height: auto; }
+.service-feature-main > svg:last-child { width: 14px; opacity: .7; }
+.service-feature-copy { display: grid; gap: 3px; overflow-wrap: anywhere; }
+.service-feature-copy strong { font-size: .99rem; }
+.service-feature-copy span { color: #e2dce7; font-size: .84rem; }
+.service-feature-copy small { color: #d3b6ea; font-size: .77rem; }
+.service-feature .service-save {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  min-height: 44px;
+  padding: 0;
+  color: #f0e2fb;
+  background: #ffffff0c;
+  border: 1px solid #ffffff27;
+}
+.service-save[aria-pressed='true'] svg { fill: currentColor; }
+.service-list { display: grid; gap: 7px; }
+.member .service-list .profile-row { width: 100%; }
+.service-list .profile-row strong,
+.service-list .profile-row small { display: block; }
+.service-list .profile-row small { margin-top: 3px; }
+.service-group #partner-offers { scroll-margin-block: 5rem 2rem; }
+.service-offers { display: grid; gap: 11px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); }
+.service-offers > section { overflow-wrap: anywhere; }
+.service-no-offers {
+  margin: 0;
+  border: 1px dashed var(--line);
+  padding: 14px;
+  border-radius: 13px;
+  font-size: .9rem;
+  color: #bfbac6;
+}

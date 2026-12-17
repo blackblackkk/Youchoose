@@ -112,6 +112,30 @@ export function attachReferral(s, uid, start) {
   const inviter = s.users.find((p) => p.refCode === ref && active(p))
   if (inviter && inviter.uid !== uid) person(s, uid).invitedBy = inviter.id
 }
+const offerText = (value) =>
+  String(value ?? '')
+    .normalize('NFKC')
+    .toLowerCase()
+    .replaceAll('ё', 'е')
+    .replace(/[^\p{L}\p{N}]+/gu, '')
+
+export const partnerOfferDescription = (offer) =>
+  offerText(offer.title) === offerText(offer.body) ? '' : offer.body
+
+const offerDuplicates = (a, b) =>
+  Boolean(
+    (offerText(a.title) && offerText(a.title) === offerText(b.title)) ||
+    (offerText(a.body) && offerText(a.body) === offerText(b.body)),
+  )
+
+// Keep stored records editable while hiding legacy duplicates in member views.
+export function uniquePartnerOffers(offers) {
+  const unique = []
+  for (const offer of offers)
+    if (!unique.some((existing) => offerDuplicates(existing, offer)))
+      unique.push(offer)
+  return unique
+}
 export function searchAds(ads, me, goal, f = {}) {
   const norm = (v) =>
     String(v || '')
@@ -641,6 +665,14 @@ export function run(s, u, x, web = true) {
       link: url.href,
       onSubscription: x.onSubscription === true,
     }
+    check(
+      partnerOfferDescription(partner),
+      'В описании укажите детали, не повторяйте название.',
+    )
+    check(
+      !s.partners.some((p) => p !== existing && offerDuplicates(p, partner)),
+      'Предложение с таким названием или описанием уже есть.',
+    )
     if (existing) Object.assign(existing, partner)
     else s.partners.push(partner)
     log()
