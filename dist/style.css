@@ -4621,6 +4621,30 @@ dialog:has(#camera-review) [hidden],
   width: 100%;
   margin-inline: auto;
 }
+.member .dm-inbox > .empty {
+  display: grid;
+  justify-items: center;
+  gap: 14px;
+  max-width: min(100%, 340px);
+  padding: clamp(26px, 8vw, 46px) 12px 20px;
+}
+.dm-inbox > .empty > svg {
+  box-sizing: content-box;
+  width: 23px;
+  height: 23px;
+  padding: 13px;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: #ffffff0a;
+  color: #d7d3df;
+}
+.dm-inbox > .empty > p {
+  margin: 0;
+  line-height: 1.5;
+}
+.dm-inbox > .empty > button {
+  margin-block-start: 4px;
+}
 .dm-heading,
 .dm-find,
 .dm-row,
