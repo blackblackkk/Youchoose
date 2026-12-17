@@ -887,7 +887,6 @@ try {
   assert(wUser.uid.startsWith("web-") && wUser.role === "user");
   assert.equal((await webAction(one, verify)).entryStep, "media");
   await webAction(one, { op: "profile", consent: true, task: "fake" }, 400);
-  const step = await webAction(one, { op: "webChallenge" });
   const encoded = execFileSync("ffmpeg", [
     "-loglevel",
     "error",
@@ -905,6 +904,8 @@ try {
     "webm",
     "pipe:1",
   ]);
+  // Generate the fixture before starting the four-second capture timer.
+  const step = await webAction(one, { op: "webChallenge" });
   const videoInput = {
     op: "webVideo",
     token: step.token,
@@ -1071,6 +1072,72 @@ try {
   assert.notEqual(googleId, await socialFlow("apple"));
   console.log(
     "Email, Telegram code, expiry, replay, simulated Google and Apple callbacks passed",
+  );
+  // Isolated fixture with two users, an assigned moderator and an unrelated account.
+  const { person } = await import("./dist/core.js");
+  const moderator = await tx((fixture) => {
+    const left = Object.assign(person(fixture, "711"), {
+      name: "A",
+      sex: "m",
+      base: Date.now() + 86400000,
+      status: "approved",
+    });
+    const right = Object.assign(person(fixture, "712"), {
+      name: "B",
+      sex: "w",
+      photo: "fixture",
+      status: "approved",
+    });
+    const moderator = Object.assign(person(fixture, "713"), { role: "mod" });
+    fixture.threads.push({
+      id: "pair",
+      from: left.id,
+      to: right.id,
+      title: "Pair",
+      ad: "demo",
+      created: Date.now(),
+      messages: [{ from: left.id, text: "Private", at: Date.now() }],
+    });
+    return moderator;
+  });
+  const poll = { op: "chatPoll", id: "pair", through: -1 };
+  await call(713, poll, 400);
+  await call(712, { ...poll, typing: true });
+  assert.equal((await call(711, poll)).typing, true);
+  await call(712, {
+    op: "send",
+    id: "pair",
+    text: "Answer",
+    replyTo: 0,
+    nonce: "sent",
+  });
+  const now = await call(711, poll);
+  assert.equal(now.typing, false);
+  assert.equal(now.messages[1].replyTo, 0);
+  assert.equal(
+    (await call(711, { ...poll, version: now.version, count: 2 })).messages,
+    undefined,
+  );
+  await call(711, { op: "reportChat", id: "pair", reason: "Help", message: 1 });
+  const ticket = (await call(713, { op: "read" })).admin.reports[0];
+  const review = { op: "reviewChat", id: ticket.id };
+  await call(711, review, 403);
+  const history = await call(713, review);
+  assert.deepEqual(
+    history.messages.map((m) => m.text),
+    ["Private", "Answer"],
+  );
+  assert(!history.threads && !history.admin && !history.typing);
+  assert.equal(
+    (await call(711, poll)).messages.some((m) => m.seen),
+    false,
+  );
+  await call(99, { op: "role", id: moderator.id, role: "support" });
+  await call(713, review, 403);
+  await call(99, { op: "resolve", id: ticket.id });
+  await call(99, review, 400);
+  console.log(
+    "HTTP typing, read state, report-only access, demotion and resolution OK",
   );
   process.exit(0);
 } catch (e) {

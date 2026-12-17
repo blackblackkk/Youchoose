@@ -15,6 +15,8 @@ import {
 } from "./bot.mjs";
 import {
   person,
+  reviewChat,
+  participantThread,
   ensurePaymentCode,
   upgradeBaseTariffs,
   run,
@@ -196,6 +198,12 @@ async function sync(o) {
   locks.set(o.id, job);
   return job;
 }
+// Short-lived typing hints never enter the database, notifications or staff responses.
+const typingUntil = new Map();
+setInterval(() => {
+  for (const [k, until] of typingUntil)
+    if (until <= Date.now()) typingUntil.delete(k);
+}, 10000).unref();
 async function handle(uid, x, web, username, personId) {
   const current = (s) => {
     if (!personId) return owner(s, uid);
@@ -302,6 +310,34 @@ async function handle(uid, x, web, username, personId) {
     const u = current(s);
     if (username) u.username = username;
     check(!u.banned, "Доступ приостановлен", 403);
+    if (x.op === "reviewChat") {
+      check(rights(u).review, "Нет доступа", 403);
+      return reviewChat(s, u, x);
+    }
+    if (x.op === "chatPoll") {
+      const { t, peer } = participantThread(s, u, x.id);
+      if (x.through != null)
+        run(s, u, { op: "seen", id: t.id, through: x.through }, web);
+      const now = Date.now();
+      if (!u.last || now - u.last > 60000) u.last = now;
+      const key = t.id + ":" + u.id;
+      if (
+        x.typing === true &&
+        (u.id === t.to || t.messages.some((m) => m.from === t.to))
+      )
+        typingUntil.set(key, now + 4200);
+      else typingUntil.delete(key);
+      const version = t.version || 0;
+      return {
+        version,
+        online: peer.last > now - 300000,
+        typing: typingUntil.get(t.id + ":" + peer.id) > now,
+        messages:
+          version === x.version && t.messages.length === x.count
+            ? undefined
+            : t.messages,
+      };
+    }
     if (x.op === "photos") {
       check(
         Array.isArray(x.keys) &&
@@ -386,6 +422,7 @@ async function handle(uid, x, web, username, personId) {
     const replaceLegacy =
       x.op === "register" && u.status === "pending" && !u.photo;
     run(s, u, x, web);
+    if (x.op === "send") typingUntil.delete(x.id + ":" + u.id);
     if (replaceLegacy)
       await db.query("DELETE FROM recordings WHERE id=$1", [u.id]);
     if (
@@ -408,6 +445,7 @@ async function handle(uid, x, web, username, personId) {
 const assets = new Map(
   [
     "app.js",
+    "chat.js",
     "lens.webp",
     "browser.js",
     "core.js",
@@ -576,7 +614,9 @@ http
       if (!web) {
         const state = await channelAccess(
           u.id,
-          ["activity", "seen", "photos"].includes(x.op),
+          ["activity", "seen", "photos", "chatPoll", "reviewChat"].includes(
+            x.op,
+          ),
         );
         if (state !== "member") {
           res.statusCode = state === "required" ? 403 : 503;

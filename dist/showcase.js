@@ -254,3 +254,56 @@ export function makeShowcase(viewerSex = 'm') {
   })
   return { state, viewer }
 }
+
+// Opt-in sandbox for testing both sides of a report without touching production chats.
+export function makeChatShowcase(state, viewer, review) {
+  const conversations = [
+    [
+      'Хочешь встретиться в субботу у метро «Горьковская»?',
+      'Давай! Знаю там кофейню с отличными завтраками.',
+      'Тогда в одиннадцать? После кофе можно пройтись до набережной.',
+      'Мне подходит ☕',
+      'Какой выход тебе удобнее?',
+    ],
+    ['Ты уже выбрала маршрут?', 'Пока думаю. Давай вечером сверим планы?'],
+    [
+      'Есть два билета на выставку. Составишь компанию?',
+      'С удовольствием! Во сколько начало?',
+      'В семь. У входа в 18:45?',
+    ],
+  ]
+  conversations.forEach((texts, i) => {
+    const ad = state.ads[i],
+      author = state.users.find((u) => u.id === ad.owner)
+    const start = Date.now() - [20, 85, 1550][i] * 60000
+    const thread = {
+      id: crypto.randomUUID(),
+      ad: ad.id,
+      from: viewer.id,
+      to: author.id,
+      title: ad.title,
+      created: start,
+      messages: texts.map((text, j) => ({
+        from: j % 2 ? author.id : viewer.id,
+        text,
+        at: start + j * 180000,
+        seen: i !== 1 && j < texts.length - 1,
+      })),
+    }
+    state.threads.push(thread)
+  })
+  const t = state.threads[0]
+  t.messages[2].replyTo = 1
+  t.messages[3].reactions = { [viewer.id]: '❤️' }
+  if (!review) return viewer
+  run(state, viewer, {
+    op: 'reportChat',
+    id: t.id,
+    message: 1,
+    reason: 'Проверка жалобы в демоверсии',
+  })
+  return Object.assign(person(state, 'demo-moderator'), {
+    role: 'mod',
+    name: 'Модератор',
+  })
+}

@@ -523,6 +523,98 @@ function audience(s, x) {
         }[x.segment]),
   )
 }
+// Messages are append-only. A zero-based position is stable even for older conversations.
+export const reactions = ['❤️', '👍', '😂', '🔥', '😮', '😢']
+function messageIndex(t, index) {
+  check(
+    Number.isSafeInteger(index) && index >= 0 && index < t.messages.length,
+    'Сообщение не найдено',
+  )
+  return index
+}
+function reportThread(s, r) {
+  if (!r?.open || !r.threadId) return
+  return s.threads.find(
+    (t) =>
+      t.id === r.threadId &&
+      t.ad === r.ad &&
+      ((t.from === r.from && t.to === r.owner) ||
+        (t.from === r.owner && t.to === r.from)),
+  )
+}
+
+// Review is separate from participant APIs. A listing report never grants chat access.
+export function reviewChat(s, actor, x) {
+  const r = s.reports.find((item) => item.id === x.id)
+  const t = reportThread(s, r)
+  check(
+    actor &&
+      !actor.banned &&
+      rights(actor).review &&
+      t &&
+      ![t.from, t.to].includes(actor.id),
+    'Просмотр переписки недоступен',
+  )
+  const label = (id) => {
+    const user = by(s, id)
+    return (user && profileFor(user)?.name) || 'Участник'
+  }
+  const last =
+    x.refresh === true &&
+    s.audit.find(
+      (a) =>
+        a.action === 'reviewChat' && a.who === actor.uid && a.target === r.id,
+    )
+  if (!last || Date.now() - last.at >= 60000)
+    staff(s, actor, 'reviewChat', r.id)
+  const version = t.version || 0
+  if (
+    x.refresh === true &&
+    x.count === t.messages.length &&
+    x.version === version
+  )
+    return { unchanged: true }
+  return {
+    title: t.title,
+    reason: r.reason,
+    at: r.at,
+    message: r.message,
+    version,
+    reporter: label(r.from),
+    reported: label(r.owner),
+    messages: t.messages.map(({ from, text, at, replyTo, reactions }) => ({
+      reporter: from === r.from,
+      text,
+      at,
+      replyTo,
+      reactions: reactions ? Object.values(reactions) : undefined,
+    })),
+  }
+}
+
+export function participantThread(s, u, id) {
+  const t = s.threads.find((item) => item.id === id)
+  check(t && [t.from, t.to].includes(u.id), 'Нет доступа')
+  const peer = by(s, t.from === u.id ? t.to : t.from)
+  check(connected(u, peer), 'Нет доступа')
+  return { t, peer }
+}
+
+function markRead(t, u, through) {
+  if (through === undefined) through = t.messages.length - 1
+  if (through === -1) return
+  messageIndex(t, through)
+  let changed = false
+  for (let i = through; i >= 0; i--) {
+    const m = t.messages[i]
+    if (m.from === u.id) continue
+    if (m.seen) break
+    m.seen = true
+    changed = true
+  }
+  if (changed) t.version = (t.version || 0) + 1
+}
+
 export function run(s, u, x, web = true) {
   const now = Date.now(),
     op = x.op,
@@ -1045,49 +1137,85 @@ export function run(s, u, x, web = true) {
       })
       notify(s, by(s, a.owner), 'Новый отклик на ваше объявление.')
     }
-  } else if (['send', 'seen', 'blockChat', 'reportChat'].includes(op)) {
-    need()
-    allowed(t && [t.from, t.to].includes(u.id))
-    const other = by(s, t.from === u.id ? t.to : t.from)
-    allowed(connected(u, other))
+  } else if (
+    ['send', 'seen', 'react', 'blockChat', 'reportChat'].includes(op)
+  ) {
+    const { peer: other } = participantThread(s, u, x.id)
     if (op === 'blockChat') u.blocked.push(other.id)
-    if (op === 'reportChat')
+    if (op === 'reportChat') {
+      const reason = str(x.reason, 400)
+      const message = x.message == null ? undefined : messageIndex(t, x.message)
+      check(
+        !s.reports.some(
+          (r) =>
+            r.open &&
+            r.threadId === t.id &&
+            r.from === u.id &&
+            r.message === message,
+        ),
+        'Жалоба уже на рассмотрении',
+      )
       s.reports.unshift({
         id: id(),
         from: u.id,
         ad: t.ad,
         owner: other.id,
-        reason: str(x.reason, 400),
+        threadId: t.id,
+        message,
+        reason,
         at: now,
         open: true,
       })
-    if (op === 'seen')
-      for (const m of t.messages) if (m.from !== u.id) m.seen = true
+    }
+    if (op === 'seen') markRead(t, u, x.through)
+    if (op === 'react') {
+      const m = t.messages[messageIndex(t, x.message)]
+      check(x.reaction === '' || reactions.includes(x.reaction))
+      m.reactions ||= {}
+      if (x.reaction) m.reactions[u.id] = x.reaction
+      else delete m.reactions[u.id]
+      t.version = (t.version || 0) + 1
+    }
     if (op === 'send') {
       check(
         t.to === u.id || t.messages.some((m) => m.from === t.to),
         'Дождитесь ответа на первое сообщение',
       )
+      const text = str(x.text, 2000)
+      const replyTo = x.replyTo == null ? undefined : messageIndex(t, x.replyTo)
+      if (x.nonce !== undefined) {
+        check(
+          typeof x.nonce === 'string' &&
+            x.nonce.length > 0 &&
+            x.nonce.length <= 96,
+        )
+        const sent = t.messages.find(
+          (m) => m.from === u.id && m.nonce === x.nonce,
+        )
+        if (sent) {
+          check(
+            sent.text === text && sent.replyTo === replyTo,
+            'Повторите отправку',
+          )
+          return
+        }
+      }
       check(
         t.messages.filter((m) => m.from === u.id && m.at > now - 60000).length <
           30,
         'Подождите минуту',
       )
-      if (
-        !t.messages.some(
-          (m) => m.nonce === x.nonce && m.from === u.id && x.nonce,
-        )
-      ) {
-        const text = str(x.text, 2000)
-        if (!t.messages.some((m) => m.from === u.id && !m.seen))
-          notify(s, other, 'Новое сообщение в You Found.')
-        t.messages.push({ from: u.id, text, at: now, nonce: x.nonce })
-      }
+      if (!t.messages.some((m) => m.from === u.id && !m.seen))
+        notify(s, other, 'Новое сообщение в You Found.')
+      t.messages.push({ from: u.id, text, at: now, nonce: x.nonce, replyTo })
+      t.version = (t.version || 0) + 1
     }
   } else if (op === 'unblock') u.blocked = u.blocked.filter((k) => k !== x.id)
   else if (op === 'resolve') {
     allowed(R.review)
-    s.reports.find((i) => i.id === x.id).open = false
+    const report = s.reports.find((i) => i.id === x.id)
+    check(report?.open, 'Жалоба уже закрыта')
+    report.open = false
     log()
   } else if (op === 'removeAd') {
     allowed(R.review && a)
@@ -1376,7 +1504,14 @@ export function snapshot(s, u, web) {
           author: member(by(s, a.owner)),
         }),
       )
-    admin.reports = s.reports
+    admin.reports = s.reports.map(({ threadId, ...r }) => ({
+      ...r,
+      chat: !!threadId,
+      canReview:
+        !!threadId &&
+        ![r.from, r.owner].includes(u.id) &&
+        !!reportThread(s, { ...r, threadId }),
+    }))
   }
   if (R.manage) {
     admin.settings = s.settings

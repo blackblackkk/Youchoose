@@ -1,3 +1,4 @@
+import { createChats } from './chat.js'
 import {
   landing,
   telegramForm,
@@ -6,7 +7,7 @@ import {
   reviewDialog,
 } from './browser.js'
 import { setupPlaces } from './suggest.js'
-import { makeShowcase } from './showcase.js'
+import { makeShowcase, makeChatShowcase } from './showcase.js'
 import {
   avatarArt,
   avatarGroupsFor,
@@ -39,6 +40,7 @@ import {
   settle,
   check,
   previewStaffFeed,
+  reviewChat,
   uniquePartnerOffers,
   partnerOfferDescription,
 } from './core.js'
@@ -217,6 +219,12 @@ const e = (x) =>
     }),
   money = (n) => Number(n).toLocaleString(language === 'en' ? 'en-GB' : 'ru-RU')
 const icons = {
+  search: 'M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0ZM16 16l6 6',
+  read: 'm2 12 4 4L16 6m-6 8 2 2L22 6',
+  reply: 'M9 5 2 12l7 7v-4c7-1 10 1 13 5 0-8-4-12-13-12Z',
+  flag: 'M5 22V3m0 1c6-4 9 4 16 0v10c-7 4-10-4-16 0',
+  copy: 'M8 8h13v13H8zM4 16H3V3h13v1',
+  send: 'M12 20V4m-7 7 7-7 7 7',
   flight:
     'M2 6.5 4 5l9 3 5-5c3-2.5 5 .3 3 3L16 11l3 9-1.6 1.5-5-7.5-5.3 4.5.2 3L6 22l-1.5-3L2 17.8l1-1.4 2.8.2 4.4-5.1Z',
   glass: 'M3 4h18l-9 10ZM12 14v7M8 21h8M7 8h10',
@@ -901,7 +909,6 @@ let S,
   section = 'Обзор',
   filter = {},
   goal = '',
-  thread = '',
   notice,
   lookup = '',
   period = 30,
@@ -917,6 +924,12 @@ function seed() {
     const { state, viewer } = makeShowcase(params.has('woman') ? 'w' : 'm')
     S = state
     U = viewer
+    if (params.has('chats') || params.has('reviewChat')) {
+      const review = params.has('reviewChat')
+      U = makeChatShowcase(S, U, review)
+      page = review ? 'admin' : 'chats'
+      if (review) section = 'Жалобы'
+    }
     return
   }
   S = fresh()
@@ -1023,14 +1036,14 @@ function toast(text) {
 }
 let stopReview
 window.addEventListener('pagehide', () => {
-  if (stopReview) close()
+  if (stopReview || D.classList.contains('dm-room')) close()
 })
 function close() {
   stopReview?.()
   stopReview = null
   D.classList.remove('browser-dialog')
 
-  thread = ''
+  chats.stop()
   document.body.append($('output'))
   D.close()
   D.classList.remove('avatar-dialog')
@@ -1108,6 +1121,7 @@ function channelScreen(state) {
 }
 async function request(x) {
   if (demo) {
+    if (x.op === 'reviewChat') return reviewChat(S, U, x)
     if (x.op === 'previewStaffFeed')
       return { ads: previewStaffFeed(S, U, x.sex) }
     if (x.op === 'uploadPhoto') {
@@ -1178,7 +1192,7 @@ async function request(x) {
     }
     signedOutView()
   }
-  if (!r.ok) throw Error(tr(v.error))
+  if (!r.ok) throw Object.assign(Error(tr(v.error)), { status: r.status })
   return v
 }
 let seq = 0,
@@ -1193,6 +1207,7 @@ async function sync(x = { op: 'read' }) {
       return false
     }
     if (n !== seq) return false
+    if (V && V.me.id !== v.me.id) chats.reset()
     V = v
     signedOutView = null
     render()
@@ -2026,10 +2041,18 @@ function render() {
   syncShell(memberView ? 'member' : entry ? 'entry' : 'light')
   const header = miniLanding?.header ??
     withPortraitScope('header', () => renderHeader(u, n, entry, memberView))
-  const main = miniLanding?.main ??
-    withPortraitScope('main', () => renderMain(u, entry))
+  const main =
+    miniLanding?.main ?? withPortraitScope('main', () => renderMain(u, entry))
   const headerChanged = updateMarkup(H, header)
+  const focusedSearch = document.activeElement?.matches('.dm-find input')
+    ? document.activeElement.selectionStart
+    : null
   const mainChanged = updateMarkup(M, main)
+  if (mainChanged && focusedSearch != null && !D.open) {
+    const search = M.querySelector('.dm-find input')
+    search?.focus({ preventScroll: true })
+    search?.setSelectionRange(focusedSearch, focusedSearch)
+  }
   if (keepScroll && scroller && (headerChanged || mainChanged)) {
     const target = Math.min(
       top,
@@ -2145,39 +2168,7 @@ function renderMain(u, entry) {
       myListings() +
       '</div>'
   else if (page === 'partners') main = partnersPage()
-  else if (page === 'chats')
-    main =
-      tr(
-        '<div class="narrow stack"><h1>Сообщения</h1>',
-        '<div class="narrow stack"><h1>Messages</h1>',
-      ) +
-      (V.threads
-        .map((t) =>
-          b(
-            '<span class="bar">' +
-              author(t.peer) +
-              (unread(t)
-                ? tag(unread(t), 'gold')
-                : '<time>' + ago(t.messages.at(-1).at) + '</time>') +
-              '</span><strong class="truncate">' +
-              e(t.title) +
-              '</strong><span class="truncate">' +
-              e(t.messages.at(-1).text) +
-              '</span>',
-            'chat',
-            t.id,
-            'conversation panel',
-          ),
-        )
-        .join('') ||
-        empty(
-          tr(
-            'Откликнитесь на объявление, чтобы начать диалог.',
-            'Reply to a listing to start a chat.',
-          ),
-          'chat',
-        ) + b(tr('К объявлениям', 'Browse listings'), 'go', 'feed', 'dark')) +
-      '</div>'
+  else if (page === 'chats') main = chats.list()
   else main = feed()
   return main
 }
@@ -4098,82 +4089,25 @@ function edit(previous = null) {
   if (previous?.answers)
     D.querySelector('form').previousAnswers = previous.answers
 }
-function bubbles(t) {
-  return t.messages
-    .map(
-      (m) =>
-        '<div class="bubble ' +
-        (m.from === V.me.id ? 'mine' : '') +
-        '">' +
-        e(m.text) +
-        '<small>' +
-        time(m.at) +
-        (m.seen ? tr(' · Прочитано', ' · Read') : '') +
-        '</small></div>',
-    )
-    .join('')
-}
+const chats = createChats({
+  D,
+  tr,
+  e,
+  ic,
+  b,
+  avatar,
+  view: () => V,
+  request,
+  close,
+  toast,
+  render,
+  sync,
+  demo,
+  updateMarkup,
+  unread,
+})
 function drawChat(t) {
-  modal(
-    avatar(t.peer) + e(t.peer.name),
-    '<small>' +
-      e(t.title) +
-      '</small><div id="chat-rating"></div><div class="history">' +
-      bubbles(t) +
-      '</div><div id="composer"></div>' +
-      wrap(
-        b(tr('Пожаловаться', 'Report'), 'reportChat', t.id) +
-          b(tr('Заблокировать', 'Block'), 'blockChat', t.id, 'danger'),
-      ),
-  )
-  thread = t.id
-  updateChat(t, true)
-}
-function updateChat(t, bottom = false) {
-  if (!t) {
-    close()
-    return
-  }
-  const ratingBox = $('#chat-rating')
-  const ratingMarkup = t.messages.some((m) => m.from === t.to)
-    ? b(
-        star +
-          (t.myScore
-            ? tr(' Ваша оценка · ', ' Your rating · ') + t.myScore
-            : tr(' Оценить общение', ' Rate conversation')),
-        'rate',
-        t.id,
-        'rate-chat',
-      )
-    : ''
-  updateMarkup(ratingBox, ratingMarkup)
-  const el = $('.history'),
-    top = el.scrollTop,
-    was = el.scrollHeight - top - el.clientHeight < 60
-  const changed = updateMarkup(el, bubbles(t))
-  if (bottom || (was && changed)) el.scrollTop = el.scrollHeight
-  else if (changed && el.scrollTop !== top) el.scrollTop = top
-  const can = t.to === V.me.id || t.messages.some((m) => m.from !== V.me.id)
-  if (!can)
-    $('#composer').innerHTML =
-      tr(
-        '<small>Отклик отправлен. Дождитесь ответа автора.</small>',
-        '<small>Reply sent. Wait for the author to respond.</small>',
-      ) +
-      (demo
-        ? b(tr('Имитировать ответ', 'Simulate reply'), 'mockAnswer', t.id)
-        : '')
-  else if (!$('#composer form'))
-    $('#composer').innerHTML = form(
-      'send',
-      tr(
-        '<textarea aria-label="Сообщение" name="text" placeholder="Сообщение…" required maxlength="2000"></textarea>',
-        '<textarea aria-label="Message" name="text" placeholder="Message…" required maxlength="2000"></textarea>',
-      ),
-      ic('plane') +
-        tr('<span class="sr">Отправить</span>', '<span class="sr">Send</span>'),
-      t.id,
-    )
+  chats.show(t)
 }
 const sections = () =>
   [
@@ -4460,10 +4394,17 @@ function admin() {
       )
       .join('')
   if (section === 'Жалобы')
-    body = A.reports
+    body = [...A.reports]
+      .sort((a, b) => Number(b.open) - Number(a.open) || b.at - a.at)
       .map((r) =>
         panel(
-          '<strong>' +
+          tag(
+            r.chat
+              ? tr('Жалоба на чат', 'Chat report')
+              : tr('Жалоба', 'Report'),
+            r.open ? 'gold' : '',
+          ) +
+            '<strong>' +
             e(
               A.ads.find((a) => a.id === r.ad)?.title ||
                 tr('Объявление удалено', 'Listing deleted'),
@@ -4478,6 +4419,18 @@ function admin() {
             '</small><p>' +
             e(r.reason) +
             '</p>' +
+            (r.canReview
+              ? b(
+                  ic('chat') + tr('Открыть переписку', 'View chat'),
+                  'reviewChat',
+                  r.id,
+                  'dark',
+                )
+              : r.chat && r.open
+                ? '<small>' +
+                  tr('Переписка недоступна', 'Conversation unavailable') +
+                  '</small>'
+                : '') +
             (r.open
               ? b(tr('Закрыть жалобу', 'Close report'), 'resolve', r.id)
               : tr('Закрыто', 'Closed')),
@@ -4717,7 +4670,9 @@ function admin() {
             ' · ' +
             e(a.who) +
             ' · ' +
-            e(a.action) +
+            (a.action === 'reviewChat'
+              ? tr('Просмотр чата по жалобе', 'Reported chat viewed')
+              : e(a.action)) +
             ' ' +
             e(a.target),
         ),
@@ -4961,9 +4916,48 @@ function campaign() {
     ),
   )
 }
+function reportForm(k, id, index) {
+  const chat = k === 'reportChat'
+  const m = V.threads.find((t) => t.id === id)?.messages[index]
+  return modal(
+    chat
+      ? tr('Жалоба на чат', 'Report chat')
+      : tr('Жалоба на объявление', 'Report listing'),
+    (chat
+      ? '<p>' +
+        tr(
+          'Пока жалоба открыта, модераторы и администраторы смогут прочитать всю переписку в этом чате.',
+          'While the report is open, moderators and admins can read this entire conversation.',
+        ) +
+        '</p>'
+      : '') +
+      form(
+        k,
+        (m
+          ? '<blockquote>' +
+            e(m.text.slice(0, 160)) +
+            '</blockquote><input type="hidden" name="message" value="' +
+            index +
+            '">'
+          : '') +
+          area('reason', tr('Что произошло?', 'What happened?'), '', 400),
+        tr('Отправить модератору', 'Send to moderator'),
+        id,
+      ) +
+      (chat ? b(tr('Вернуться в чат', 'Back to chat'), 'chat', id) : ''),
+  )
+}
 let pendingCampaign, quote
 async function click(k, id, el) {
   if (k === 'close') return close()
+  if (k === 'reviewChat') return chats.review(id)
+  if (k === 'dmFlag') {
+    const index = Number(id)
+    id = D.querySelector('form[data-op="send"]')?.dataset.id || D.dataset.thread
+    if (!id) return
+    return reportForm('reportChat', id, index)
+  }
+  if (k.startsWith('dm')) return chats.act(k, id, el)
   if (['signin', 'signup', 'webSetup', 'webConnect'].includes(k))
     return browserForm(k, { tr, b, tick, form, inp, modal, botName })
   if (k === 'telegramLogin')
@@ -5609,7 +5603,7 @@ async function click(k, id, el) {
         ),
     )
   if (k === 'chat') {
-    await sync({ op: 'seen', id })
+    if (!V.threads.some((t) => t.id === id)) await sync()
     return drawChat(V.threads.find((t) => t.id === id))
   }
   if (k === 'mockAnswer' && demo) {
@@ -5620,21 +5614,9 @@ async function click(k, id, el) {
       at: Date.now(),
     })
     await sync()
-    return updateChat(
-      V.threads.find((t) => t.id === id),
-      true,
-    )
+    return chats.update(id, true)
   }
-  if (['report', 'reportChat'].includes(k))
-    return modal(
-      tr('Жалоба', 'Report'),
-      form(
-        k,
-        area('reason', tr('Что произошло?', 'What happened?'), '', 400),
-        tr('Отправить модератору', 'Send to moderator'),
-        id,
-      ),
-    )
+  if (['report', 'reportChat'].includes(k)) return reportForm(k, id)
   if (k === 'billing') return billing()
   if (k === 'refreshBill') {
     await sync({ op: 'checkPayment' })
@@ -6253,18 +6235,13 @@ async function submit(f) {
       tr('Укажите причину отказа', 'Enter a reason for rejection'),
     )
   }
-  if (op === 'send') {
-    f.dataset.nonce ||= crypto.randomUUID()
-    x.nonce = f.dataset.nonce
-  }
+  if (op === 'send') return chats.send(f)
+  if (op === 'reportChat' && x.message != null) x.message = Number(x.message)
   await sync(x)
-  if (op === 'send') {
-    f.reset()
-    delete f.dataset.nonce
-    return updateChat(
-      V.threads.find((t) => t.id === id),
-      true,
-    )
+  if (op === 'reportChat' || op === 'report') {
+    close()
+    toast(tr('Жалоба отправлена', 'Report submitted'))
+    return
   }
   close()
   if (op === 'reply') {
@@ -6408,17 +6385,13 @@ if (!demo)
       M.querySelector('.admin-more[open]') ||
       page === 'staffPreview' ||
       page === 'post' ||
-      (D.open && !thread) ||
+      D.open ||
       (page === 'admin' && document.querySelector('main form'))
     )
       return
-    const id = thread
     try {
-      const applied = await sync(id ? { op: 'seen', id } : { op: 'activity' })
-      if (applied && id && id === thread)
-        updateChat(V.threads.find((t) => t.id === id))
+      await sync({ op: 'activity' })
     } catch (err) {
-      if (id) close()
       if (!err.shown) toast(err.message)
     }
   }, 5000)
