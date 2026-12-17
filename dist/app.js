@@ -2071,6 +2071,7 @@ function renderHeader(u, n, entry, memberView) {
           ['home', 'feed', tr('Главная', 'Home')],
           ['create', 'post', tr('Создать', 'Create')],
           ['heart', 'favorites', tr('Избранное', 'Favorites')],
+          ['chat', 'chats', tr('Чаты', 'Chats')],
           ['me', 'me', tr('Профиль', 'Profile')],
         ]
           .map(([icon, dest, label]) => {
@@ -2082,7 +2083,15 @@ function renderHeader(u, n, entry, memberView) {
               ic(page === 'post' && dest === 'post' ? 'add' : icon) +
                 '<span>' +
                 label +
-                '</span>',
+                '</span>' +
+                (dest === 'chats' && n
+                  ? '<i class="nav-unread" aria-hidden="true">' +
+                    (n > 99 ? '99+' : n) +
+                    '</i><span class="sr">' +
+                    tr('Непрочитанных сообщений: ', 'Unread messages: ') +
+                    n +
+                    '</span>'
+                  : ''),
               dest === 'post' ? 'post' : 'go',
               dest,
               active ? 'on' : '',

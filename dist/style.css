@@ -5197,3 +5197,30 @@ dialog.dm-room::before,
     padding-inline: 10px;
   }
 }
+
+/* Keep the unread count beside the chat icon, without widening the tab. */
+nav button[data-id='chats'] {
+  position: relative;
+}
+nav .nav-unread {
+  position: absolute;
+  top: 1px;
+  inset-inline-start: calc(50% + 6px);
+  display: grid;
+  place-items: center;
+  min-width: 16px;
+  height: 16px;
+  padding-inline: 3px;
+  border-radius: 999px;
+  background: #e4d7ff;
+  color: #201332;
+  border: 1px solid #19191c;
+  font: normal 800 9px/1 Manrope, Arial, sans-serif;
+  pointer-events: none;
+}
+@container signedin (min-width: 841px) {
+  nav .nav-unread {
+    position: static;
+    margin-inline-start: -4px;
+  }
+}
