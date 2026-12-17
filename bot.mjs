@@ -22,6 +22,7 @@ import {
   canNotify,
   isStaffNotice,
   accessRequestNotice,
+  reviewApplicant,
   listingReviewNotice,
 } from './dist/core.js'
 const welcome =
@@ -258,6 +259,34 @@ function currentPhoto(challenge) {
     Date.now() - challenge.at < 600000
 }
 
+// tg://user links only work inside Telegram Bot API buttons. Never accept
+// the target Telegram ID or the recipient from a deep-link payload.
+function applicantProfileButton(applicant) {
+  return { text: 'Профиль Telegram', url: 'tg://user?id=' + applicant.uid }
+}
+async function applicantCard(tx, uid, id) {
+  const profile = await tx((s) => {
+    const actor = s.users.find((p) => p.uid === uid)
+    if (actor?.role === 'owner' && !process.env.ADMIN_IDS?.split(',').includes(uid)) return
+    const applicant = reviewApplicant(s, actor, id)
+    if (applicant) return applicantProfileButton(applicant)
+  })
+  const data = { chat_id: uid, protect_content: true }
+  if (!profile)
+    return api('sendMessage', { ...data, text: 'Заявка недоступна или уже обработана.' })
+  try {
+    return await api('sendMessage', {
+      ...data,
+      text: 'Профиль автора заявки',
+      reply_markup: { inline_keyboard: [[profile]] },
+    })
+  } catch (error) {
+    if (error.code !== 400) throw error
+    return api('sendMessage', {
+      ...data, text: 'Telegram не разрешил открыть профиль. Попросите участника написать в поддержку.',
+    })
+  }
+}
 export async function handleUpdate(update, tx) {
   const change = update.chat_member || update.my_chat_member
   if (change) {
@@ -311,6 +340,15 @@ export async function handleUpdate(update, tx) {
     if (state !== 'member') return
   }
   if (state !== 'member') return invite(uid, state)
+  const applicant = /^\/start applicant_([a-f0-9-]{36})$/i.exec(text)
+  if (applicant) return applicantCard(tx, uid, applicant[1])
+  if (media || cmd === '/start' || cmd === '/website')
+    await tx((s) => {
+      const account = s.users.find((p) => p.uid === uid)
+      if (!account) return
+      if (from.username) account.username = from.username
+      else delete account.username
+    })
   if (text === '/start website' || text === '/website') {
     const allowed = await tx((s) => {
       const user = s.users.find((p) => p.uid === uid)
@@ -459,6 +497,19 @@ async function deliver(j) {
       { text: 'Скопировать код', copy_text: { text: j.paymentCode } },
     ])
   const data = { chat_id: j.uid, reply_markup: { inline_keyboard: buttons } }
+  if (j.applicantButton) {
+    try {
+      return await api('sendMessage', {
+        ...data,
+        text: j.text,
+        protect_content: true,
+        reply_markup: { inline_keyboard: [...buttons, [j.applicantButton]] },
+      })
+    } catch (error) {
+      // A privacy restriction must not suppress the original review notice.
+      if (error.code !== 400) throw error
+    }
+  }
   if (j.media && media)
     return api('send' + media[0].toUpperCase() + media.slice(1), {
       ...data,
@@ -505,6 +556,12 @@ export function claimNotification(
   }
   claimed.started = now
   claimed.status = 'sending'
+  const subject = claimed.accessRequestId || claimed.profileRequestId
+  if (subject && (u.role !== 'owner' || owners.has(u.uid))) {
+    const p = reviewApplicant(s, u, subject)
+    if (p && (claimed.accessRequestId || p.revision === claimed.profileRevision))
+      return { ...claimed, applicantButton: applicantProfileButton(p) }
+  }
   return claimed
 }
 async function configure(method, body) {

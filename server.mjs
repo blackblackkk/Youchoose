@@ -316,7 +316,11 @@ async function handle(uid, x, web, username, personId, telegramPersonId) {
   }
   return tx(async (s, db) => {
     const u = current(s);
-    if (username) u.username = username;
+    // A cached web session may still have the applicant's previous handle.
+    if (!web) {
+      if (username) u.username = username;
+      else delete u.username;
+    }
     check(!u.banned, "Доступ приостановлен", 403);
     if (x.op === "reviewChat") {
       check(rights(u).review, "Нет доступа", 403);

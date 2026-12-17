@@ -481,6 +481,31 @@ export const listingReviewNotice = 'staff-listing-review'
 const accessRequestAt = (u) => u?.accessRequestedAt || u?.managerRequest || 0
 const isAccessRequest = (u) =>
   u?.role === 'user' && u.sex === 'm' && !u.banned && accessRequestAt(u) > 0
+// Account IDs and payment codes must never become public Telegram links.
+export function applicantTelegram(p) {
+  if (!p || p.banned || !/^[1-9]\d{0,15}$/.test(p.uid) || !Number.isSafeInteger(Number(p.uid)))
+    return
+  const name = typeof p.username === 'string' ? p.username.replace(/^@/, '') : ''
+  return { username: /^[a-zA-Z][a-zA-Z0-9_]{0,31}$/.test(name) ? name : '' }
+}
+export function applicantLink(p, bot) {
+  if (!p.telegram) return
+  if (p.telegram.username)
+    return 'https://t.me/' + encodeURIComponent(p.telegram.username) + '?profile'
+  // Only a bot can create a Telegram mention by ID. Pass the internal request
+  // subject to the bot and authorize the staff member again on /start.
+  return 'https://t.me/' + bot + '?start=applicant_' + encodeURIComponent(p.id)
+}
+export function reviewApplicant(s, actor, id) {
+  if (!actor || actor.banned || !rights(actor).review) return
+  const p = by(s, id)
+  if (p && p !== actor && (isAccessRequest(p) || p.status === 'pending') && applicantTelegram(p))
+    return p
+}
+const reviewContact = (p) => {
+  const telegram = applicantTelegram(p)
+  return telegram ? { telegram } : {}
+}
 export const isStaffNotice = (kind) =>
   [registrationNotice, paymentReviewNotice, accessRequestNotice, listingReviewNotice].includes(kind)
 export function canNotify(u, kind) {
@@ -905,8 +930,11 @@ export function run(s, u, x, web = true) {
           'В You Found новый участник. Анкета ждёт видеопроверки в панели управления.',
           registrationNotice,
           registrationNotice + ':' + u.id + ':' + m.id,
+          { profileRequestId: u.id, profileRevision: u.revision },
         )
-      } else notify(s, m, 'Новая анкета на проверку.')
+      } else notify(s, m, 'Новая анкета на проверку.', 'service', '', {
+        profileRequestId: u.id, profileRevision: u.revision,
+      })
     }
   } else if (op === 'verify') {
     check(typeof x.accept === 'boolean')
@@ -1539,11 +1567,12 @@ export function snapshot(s, u, web) {
         paymentCode: ensurePaymentCode(s, p),
         at: accessRequestAt(p),
         fromWeb: p.browserRequest === true,
+        ...reviewContact(p),
       }))
       .sort((a, b) => a.at - b.at)
     admin.profiles = s.users
       .filter((p) => p.status === 'pending' && p !== u)
-      .map((p) => ({ ...publicUser(p), revision: p.revision, task: p.task }))
+      .map((p) => ({ ...publicUser(p), revision: p.revision, task: p.task, ...reviewContact(p) }))
     admin.ads = s.ads
       .filter((a) => a.owner !== u.id)
       .map(

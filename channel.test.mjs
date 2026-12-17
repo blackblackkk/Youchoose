@@ -110,3 +110,25 @@ assert.equal(sent.length, count)
 console.log(
   'Channel gate: start, private callbacks, join, leave, unavailable API and /off passed',
 )
+
+{
+  const { person } = await import('./dist/core.js')
+  const staff = s.users[0]
+  staff.role = 'mod'
+  const subject = Object.assign(person(s, '444444'), { status: 'pending' })
+  const open = () => handleUpdate(message('/start applicant_' + subject.id), tx)
+  status = 'member'
+  await open()
+  const card = sent.at(-1).body
+  assert.equal(card.chat_id, String(user.id))
+  assert.equal(card.protect_content, true)
+  assert.equal(card.reply_markup.inline_keyboard[0][0].url, 'tg://user?id=444444')
+  staff.role = 'user'
+  await open()
+  assert(!sent.at(-1).body.reply_markup)
+  staff.role = 'admin'
+  subject.status = 'approved'
+  await open()
+  assert(!sent.at(-1).body.reply_markup)
+  console.log('Private application deep link rechecks role and pending status')
+}

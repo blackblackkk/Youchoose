@@ -41,6 +41,7 @@ import {
   check,
   previewStaffFeed,
   reviewChat,
+  applicantLink,
   uniquePartnerOffers,
   partnerOfferDescription,
 } from './core.js'
@@ -922,6 +923,23 @@ function seed() {
   if (showcase && params.has('entry')) {
     S = fresh()
     U = person(S, '777')
+    return
+  }
+  if (showcase && params.has('requests')) {
+    S = fresh()
+    U = Object.assign(person(S, '100'), { role: 'admin' })
+    Object.assign(person(S, '501'), {
+      name: 'Максим', username: 'demo_max', sex: 'm', managerRequest: Date.now(),
+    })
+    Object.assign(person(S, 'web-sample'), {
+      name: 'Андрей', sex: 'm', browserRequest: true, managerRequest: Date.now(),
+    })
+    Object.assign(person(S, '502'), {
+      name: 'Ева', sex: 'w', age: 26, city: 'Казань', country: 'Россия',
+      status: 'pending', revision: 'sample', task: 'Демонстрационная заявка',
+    })
+    page = 'admin'
+    section = 'Проверки'
     return
   }
   if (showcase) {
@@ -4283,6 +4301,18 @@ function adminHeading(A) {
     '</div>'
   )
 }
+function applicantButton(p) {
+  const url = applicantLink(p, botName)
+  if (!url)
+    return '<small class="applicant-unlinked">' + tr('Telegram не привязан', 'Telegram not linked') + '</small>'
+  const name = p.telegram.username
+  const label = name
+    ? tr('Профиль Telegram', 'Telegram profile') + ' · @' + e(name)
+    : tr('Профиль через бота', 'Profile via bot')
+  return '<div class="applicant-contact">' +
+    (demo ? b(ic('plane') + label, 'demoApplicant') : telegramLink(url, label)) +
+    '</div>'
+}
 function accessReviewQueue(requests) {
   return `<section class="stack access-queue" aria-label="${tr('Заявки мужчин', 'Men’s access requests')}">
     <div class="access-queue-heading"><h2>${tr('Заявки мужчин', 'Men’s access requests')}</h2>${tag(requests.length)}</div>` +
@@ -4295,7 +4325,7 @@ function accessReviewQueue(requests) {
           (V.rights.manage
             ? b(tr('Открыть заявку', 'Open request'), 'openAccessRequest', r.id, 'dark')
             : tag(tr('Ждёт администратора', 'Awaiting admin'))) +
-          '</div>',
+          '</div>' + applicantButton(r),
         )).join('')
       : '<p class="access-queue-empty">' +
         tr('Нет заявок на доступ.', 'No access requests.') + '</p>') +
@@ -4432,6 +4462,7 @@ function admin() {
         .map((p) =>
           panel(
             author(p) +
+              applicantButton(p) +
               answersView(p) +
               '<p>' +
               e(p.bio) +
@@ -5758,12 +5789,14 @@ async function click(k, id, el) {
         tr('Применить', 'Apply'),
       ),
     )
+  if (k === 'demoApplicant' && demo) return toast(tr('Демо · вымышленная заявка', 'Demo · fictional request'))
   if (k === 'openAccessRequest' && V.rights.manage) {
     const r = A.accessRequests?.find((p) => p.id === id)
     check(r, tr('Заявка уже обработана. Обновите список.', 'This request has already been processed. Refresh the list.'))
     return modal(
       tr('Заявка на доступ', 'Access request'),
       (r.name ? '<strong>' + e(r.name) + '</strong>' : '') +
+        applicantButton(r) +
         labeled(tr('Код оплаты', 'Payment code'), e(r.paymentCode)) +
         '<p>' + tr('Сверьте оплату по коду, затем выберите оплаченный срок.', 'Check the payment using the code, then choose the paid term.') + '</p>' +
         form(
@@ -5838,6 +5871,7 @@ async function click(k, id, el) {
     return modal(
       tr('Видеоверификация', 'Video verification'),
       author(p, false) +
+        applicantButton(p) +
         (p.photo ? '<div class="compare-photo">' + avatar(p) + '</div>' : '') +
         '<div class="state">' +
         ic('camera') +

@@ -5286,3 +5286,32 @@ nav .nav-unread {
   color: var(--muted);
   margin: 0 0 8px;
 }
+
+.applicant-contact {
+  min-width: 0;
+  display: flex;
+}
+.applicant-contact > :is(a.dark, button) {
+  background: #248bde1c;
+  color: #1672b9;
+  width: 100%;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  padding: 10px 14px;
+  min-height: 44px;
+  font-size: 13px;
+  line-height: 1.4;
+}
+.member .applicant-contact > :is(a.dark, button) {
+  background: #279ff624;
+  color: #8bcfff;
+}
+.applicant-contact svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+}
+.applicant-unlinked {
+  display: block;
+  color: var(--muted);
+}

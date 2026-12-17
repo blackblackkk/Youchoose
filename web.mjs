@@ -190,6 +190,10 @@ export async function telegramSession(req, res, tx, user) {
       ? s.users.find((p) => p.id === user.personId && p.uid === uid)
       : person(s, uid)
     ensure(u && !u.banned && (!accountOnly || u.role === 'user'))
+    if (!accountOnly && Object.hasOwn(user, 'username')) {
+      if (user.username) u.username = user.username
+      else delete u.username
+    }
     // Preserve the shorter limit for staff. Ordinary member sessions last a day.
     const age = u.role !== 'user' || (process.env.ADMIN_IDS || '').split(',').includes(uid) ? 3600 : 86400
     await db.query('DELETE FROM yf_telegram_sessions WHERE expires<=now() OR token=$1', [sessionToken(req)])

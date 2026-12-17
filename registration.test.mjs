@@ -209,3 +209,37 @@ console.log(
   assert.throws(() => run(s, buyer, { op: 'paymentOpened' }, true))
   console.log('First visible payment creates one request, supports cancel, and does not record an unverified payment')
 }
+
+{
+  const { applicantLink, reviewApplicant } = await import('./dist/core.js')
+  const s = fresh()
+  const mod = Object.assign(person(s, '803'), { role: 'mod' })
+  const admin = Object.assign(person(s, '804'), { role: 'admin' })
+  const browser = Object.assign(person(s, 'web-805'), {
+    status: 'pending', username: 'not_a_telegram_login',
+  })
+  const woman = Object.assign(person(s, '806'), { status: 'pending', username: 'Valid_name' })
+  const buyer = person(s, '807')
+  run(s, buyer, { op: 'beginEntry', sex: 'm', adult: true })
+  run(s, buyer, { op: 'paymentOpened' })
+  for (const actor of [admin, mod]) {
+    const { profiles, accessRequests } = snapshot(s, actor).admin
+    assert.equal(applicantLink(profiles[0], 'demo_bot'), undefined)
+    assert.equal(applicantLink(profiles[1], 'demo_bot'), 'https://t.me/Valid_name?profile')
+    assert.equal(applicantLink(accessRequests[0], 'demo_bot'),
+      'https://t.me/demo_bot?start=applicant_' + buyer.id)
+    assert.equal(reviewApplicant(s, actor, woman.id), woman)
+    assert.equal(reviewApplicant(s, actor, browser.id), undefined)
+    assert.equal(reviewApplicant(s, actor, buyer.id), buyer)
+    assert(!Object.hasOwn(profiles[1], 'uid'))
+  }
+  assert.equal(claimNotification(s).applicantButton.url, 'tg://user?id=807')
+  assert(!JSON.stringify(s.jobs).includes('tg://user'))
+  woman.username = 'bad/link?test'
+  assert.equal(snapshot(s, mod).admin.profiles[1].telegram.username, '')
+  for (const actor of [buyer, { ...mod, banned: true }, { ...mod, role: 'support' }])
+    assert.equal(reviewApplicant(s, actor, woman.id), undefined)
+  woman.status = 'approved'
+  assert.equal(reviewApplicant(s, mod, woman.id), undefined)
+  console.log('Telegram application profiles: direct, ID fallback, unlinked, stale, denied and role checks passed')
+}
