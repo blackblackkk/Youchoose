@@ -14,6 +14,8 @@ import {
   formats,
   snapshot,
   attachReferral,
+  uniquePartnerOffers,
+  partnerOfferDescription,
   order,
   searchAds,
   previewStaffFeed,
@@ -127,13 +129,31 @@ assert.equal(m.paymentCode, code)
 const partner = {
   op: 'partner',
   title: 'Test',
-  body: 'Test',
+  body: 'Бесплатный тестовый урок',
   link: 'https://example.org',
 }
 assert.throws(() => run(s, w, partner))
 assert.throws(() => run(s, admin, { ...partner, link: 'javascript:alert(1)' }))
 run(s, admin, partner)
 const id = s.partners[0].id
+assert.throws(
+  () => run(s, admin, { ...partner, title: ' TEST! ', body: 'Другие условия' }),
+  /уже есть/,
+)
+assert.throws(
+  () => run(s, admin, { ...partner, title: 'Другое название', body: 'бесплатный  тестовый урок!' }),
+  /уже есть/,
+)
+assert.throws(
+  () => run(s, admin, { ...partner, title: 'Повтор', body: 'Повтор!' }),
+  /не повторяйте название/,
+)
+run(s, admin, { ...partner, title: 'Другой урок', body: 'Скидка на второй урок' })
+const secondId = s.partners[1].id
+const legacy = { ...s.partners[0], id: 'legacy', title: 'TEST!', body: 'Новые условия' }
+assert.equal(uniquePartnerOffers([...s.partners, legacy]).length, 2)
+assert.equal(partnerOfferDescription({ title: 'Без повтора', body: 'без повтора!' }), '')
+run(s, admin, { op: 'removePartner', id: secondId })
 run(s, admin, { ...partner, id, title: 'Updated' })
 assert.equal(snapshot(s, m, false).partners[0].title, 'Updated')
 run(s, admin, { op: 'removePartner', id })
