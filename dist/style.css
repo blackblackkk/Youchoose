@@ -3849,6 +3849,17 @@ body.member {
   grid-template-columns: 24px minmax(0, 1fr) 16px;
   padding: 9px 14px;
 }
+.profile-menu .profile-row > span > strong,
+.profile-menu .profile-row > span > small {
+  display: block;
+}
+.profile-menu .profile-row > span > small {
+  margin-block-start: 3px;
+  color: #b9b8c2;
+  font-size: 0.8rem;
+  font-weight: 400;
+  line-height: 1.35;
+}
 .member .profile-menu .profile-row + .profile-row {
   border-top: 1px solid #ffffff10;
 }
