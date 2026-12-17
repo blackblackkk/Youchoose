@@ -3,7 +3,7 @@ import { PGlite } from "@electric-sql/pglite";
 import pg from "pg";
 import http from "node:http";
 import { createHmac, generateKeyPairSync, sign } from "node:crypto";
-import { verifyTelegramSignature } from "./telegram-auth.mjs";
+import { parseBotToken, verifyTelegramSignature } from "./telegram-auth.mjs";
 import { execFileSync } from "node:child_process";
 import assert from "node:assert/strict";
 import { landing } from "./dist/browser.js";
@@ -11,12 +11,27 @@ import { defaultAvatar } from "./dist/avatar.js";
 import { storage } from "./store.mjs";
 import { questions, interests } from "./dist/core.js";
 import { miniInitData } from "./dist/core.js";
+const fixtureToken = "123456789:" + "test_".repeat(7);
+assert.equal(parseBotToken(fixtureToken), fixtureToken);
+assert.equal(parseBotToken("bot" + fixtureToken), fixtureToken);
+assert.equal(
+  parseBotToken("Token:\n" + fixtureToken + "\nKeep private"),
+  fixtureToken,
+);
+assert.equal(
+  parseBotToken("  BOT_TOKEN=«" + fixtureToken + "» "),
+  fixtureToken,
+);
+assert.equal(parseBotToken(fixtureToken + " " + fixtureToken), undefined);
+assert.equal(parseBotToken(fixtureToken + fixtureToken), undefined);
+assert.equal(parseBotToken("@Youfoundappbot"), undefined);
+assert.equal(parseBotToken("123:missing"), undefined);
 Object.assign(process.env, {
   GOOGLE_CLIENT_ID: "google-test",
   GOOGLE_CLIENT_SECRET: "fixture",
   APPLE_CLIENT_ID: "apple-test",
   APPLE_CLIENT_SECRET: "fixture",
-  BOT_TOKEN: "123:test",
+  BOT_TOKEN: " BOT_TOKEN='" + fixtureToken + "' ",
   ADMIN_IDS: "98,99",
   ORIGIN: "https://example.org",
   BOT_ENABLED: "false",
@@ -137,7 +152,7 @@ globalThis.fetch = async (target, options) => {
       reply = JSON.parse(options.body).text;
       return Response.json({ ok: true, result: true });
     }
-    assert.equal(url.pathname, "/bot123:test/getChatMember");
+    assert.equal(url.pathname, "/bot" + fixtureToken + "/getChatMember");
     const { chat_id, user_id } = JSON.parse(options.body);
     assert.equal(chat_id, "@youfounddating");
     checks++;
@@ -163,7 +178,7 @@ globalThis.fetch = async (target, options) => {
       "." +
       enc({
         iss: "https://oauth.telegram.org",
-        aud: "123",
+        aud: fixtureToken.split(":")[0],
         sub: String(webBuyer),
         id: webBuyer,
         iat: now,

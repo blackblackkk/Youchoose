@@ -99,7 +99,7 @@ export async function login(req, res, url) {
   const redirect_uri = siteOrigin(req) + '/callback'
   if (url.pathname === '/login') {
     ensure(
-      TG_CLIENT_SECRET && ORIGIN?.startsWith('https://'),
+      BOT_TOKEN && TG_CLIENT_SECRET && ORIGIN?.startsWith('https://'),
       'Вход через Telegram пока не настроен',
       503,
     )

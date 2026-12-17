@@ -6,8 +6,13 @@ import { readFileSync } from "node:fs";
 import { normalizeMedia, savePhoto, dropPhoto } from "./media.mjs";
 import { fileURLToPath } from "node:url";
 import { storage } from "./store.mjs";
-import { verifyTelegramSignature } from "./telegram-auth.mjs";
-import { startBot, reminders, channelAccess, connectedBotName } from "./bot.mjs";
+import { parseBotToken, verifyTelegramSignature } from "./telegram-auth.mjs";
+import {
+  startBot,
+  reminders,
+  channelAccess,
+  connectedBotName,
+} from "./bot.mjs";
 import {
   person,
   ensurePaymentCode,
@@ -21,12 +26,21 @@ import {
   staffAccess,
   previewStaffFeed,
 } from "./dist/core.js";
+// Use the same credential for Telegram requests, Mini App signatures and web login.
+const telegramToken = parseBotToken(process.env.BOT_TOKEN);
+if (telegramToken) {
+  process.env.BOT_TOKEN = telegramToken;
+} else {
+  console.error(
+    "You Found Telegram setup: invalid BOT_TOKEN format, replace it in Render",
+  );
+  process.env.BOT_TOKEN = "";
+}
 const { BOT_TOKEN, ADMIN_IDS, ORIGIN, DATABASE_URL, MERCHANT, PAY_KEY } =
   process.env;
 const paymentReady =
   process.env.CHECKOUT_ENABLED === "true" && Boolean(MERCHANT && PAY_KEY);
 const required = [
-  ["BOT_TOKEN", Boolean(BOT_TOKEN)],
   ["ADMIN_IDS", /^\d+(,\d+)*$/.test(ADMIN_IDS || "")],
   ["ORIGIN", ORIGIN?.startsWith("https://")],
   ["DATABASE_URL", /^postgres(?:ql)?:\/\/[^/]/i.test(DATABASE_URL || "")],
@@ -75,6 +89,7 @@ function check(ok, message = "Проверьте данные", status = 400) {
 }
 const hmac = (key, msg) => createHmac("sha256", key).update(msg).digest();
 function auth(raw) {
+  check(BOT_TOKEN, "Вход через Telegram временно недоступен", 503);
   check(
     raw,
     "Не получены данные для входа из Telegram. Отправьте боту /start и нажмите кнопку под ответом.",
@@ -501,12 +516,15 @@ http
                 'data-mode="' +
                   (path === "/mini" ? "mini" : "web") +
                   '"' +
-                  ' data-bot="' + connectedBotName + '"' +
+                  ' data-bot="' +
+                  connectedBotName +
+                  '"' +
                   ' data-social="' +
                   socialOptions +
                   '"' +
                   (guest ? ' data-guest="true"' : "") +
-                  (path !== "/mini" && !process.env.TG_CLIENT_SECRET
+                  (path !== "/mini" &&
+                  (!BOT_TOKEN || !process.env.TG_CLIENT_SECRET)
                     ? ' data-web-login="off"'
                     : ""),
               )
@@ -611,7 +629,7 @@ http
     }
   })
   .listen(Number(process.env.PORT || 3000), process.env.HOST || "127.0.0.1");
-if (process.env.BOT_ENABLED !== "false")
+if (BOT_TOKEN && process.env.BOT_ENABLED !== "false")
   startBot(tx).catch(() => console.warn("Check bot token or webhook"));
 setInterval(async () => {
   try {

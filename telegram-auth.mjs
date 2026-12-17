@@ -26,3 +26,22 @@ export function verifyTelegramSignature(params, botId, key = productionKey) {
   ].join("\n");
   return verify(null, Buffer.from(data), key, Buffer.from(sig, "base64url"));
 }
+
+// Accept a single BotFather credential, including a copied assignment or message.
+// Never guess between two credentials or log any part of the submitted value.
+export function parseBotToken(value) {
+  const clean = String(value ?? "")
+    .replace(/[\u200B-\u200F\u2060\uFEFF]/g, "")
+    .trim()
+    .replace(/^BOT_TOKEN\s*=\s*/i, "");
+  const compact = clean.replace(/[\s"'`“”‘’«»]/g, "");
+  const single = /^(?:bot)?([1-9]\d{4,15}:[A-Za-z0-9_-]{30,64})$/i.exec(compact)?.[1];
+  if (single) return single;
+  const tokens = Array.from(
+    clean.matchAll(
+      /(?:^|[^A-Za-z0-9_-])(?:bot)?([1-9]\d{4,15}:[A-Za-z0-9_-]{30,64})(?![A-Za-z0-9_:-])/gi,
+    ),
+    (match) => match[1],
+  );
+  return tokens.length === 1 ? tokens[0] : undefined;
+}
