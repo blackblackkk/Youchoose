@@ -798,6 +798,63 @@ try {
     uid: "99",
   });
   assert(one);
+  // Exercise virtual hosting with a real Host header, including the browser origin guard.
+  function domainRequest(path, host, origin) {
+    return new Promise((resolve, reject) => {
+      const req = http.request(
+        base + path,
+        {
+          method: origin ? "POST" : "GET",
+          headers: {
+            host,
+            ...(origin && {
+              origin,
+              cookie: one,
+              "content-type": "application/json",
+            }),
+          },
+        },
+        (res) => {
+          res.resume();
+          resolve(res);
+        },
+      );
+      req.on("error", reject);
+      req.end(origin ? JSON.stringify({ op: "read" }) : undefined);
+    });
+  }
+  for (const host of ["youfound.in", "youchoose-club.onrender.com"]) {
+    const origin = "https://" + host;
+    assert.equal(
+      (await domainRequest("/web/api", host, origin)).statusCode,
+      200,
+    );
+    for (const route of ["/login", "/auth/google", "/auth/apple"]) {
+      const res = await domainRequest(route, host);
+      assert.equal(res.statusCode, 303);
+      assert.equal(
+        new URL(res.headers.location).searchParams.get("redirect_uri"),
+        origin + (route === "/login" ? "" : route) + "/callback",
+      );
+    }
+  }
+  for (const host of [
+    "youfound.in.fake.example",
+    "youchoose-club.onrender.com",
+  ]) {
+    assert.equal(
+      (await domainRequest("/web/api", host, "https://youfound.in")).statusCode,
+      401,
+    );
+  }
+  assert.equal(
+    (await domainRequest("/web/api", "youfound.in", "https://example.org"))
+      .statusCode,
+    401,
+  );
+  console.log(
+    "Custom domain, Render address, callback URLs and cross-origin rejection verified",
+  );
   assert.doesNotMatch(
     await (await fetch(base + "/", { headers: { cookie: one } })).text(),
     /data-guest="true"/,

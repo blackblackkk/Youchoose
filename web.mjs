@@ -1,8 +1,16 @@
 import { randomBytes, createHash, verify, createPublicKey } from 'node:crypto'
 const { ORIGIN, TG_CLIENT_SECRET, BOT_TOKEN, MERCHANT, PAY_KEY } = process.env
 const client_id = BOT_TOKEN.split(':')[0],
-  issuer = 'https://oauth.telegram.org',
-  redirect_uri = ORIGIN + '/callback'
+  issuer = 'https://oauth.telegram.org'
+
+// Resolve only known public hosts. Never build a callback URL from arbitrary headers.
+export function siteOrigin(req) {
+  const host = req.headers.host?.toLowerCase().replace(/:443$/, '')
+  if (host === 'youfound.in') return 'https://youfound.in'
+  if (host === 'youchoose-club.onrender.com')
+    return 'https://youchoose-club.onrender.com'
+  return ORIGIN
+}
 const random = () => randomBytes(32).toString('base64url')
 const digest = (s) => createHash('sha256').update(s).digest('base64url')
 const sessions = new Map(),
@@ -37,7 +45,7 @@ setInterval(() => {
 }, 60000).unref()
 export function sameOrigin(req) {
   ensure(
-    req.headers.origin === ORIGIN &&
+    req.headers.origin === siteOrigin(req) &&
       req.headers['content-type'] === 'application/json',
   )
 }
@@ -88,6 +96,7 @@ export async function identity(jwt, keys) {
   return { id, username: p.preferred_username }
 }
 export async function login(req, res, url) {
+  const redirect_uri = siteOrigin(req) + '/callback'
   if (url.pathname === '/login') {
     ensure(
       TG_CLIENT_SECRET && ORIGIN?.startsWith('https://'),
@@ -97,6 +106,7 @@ export async function login(req, res, url) {
     const state = random(),
       code_verifier = random()
     flows.set(state, {
+      redirect_uri,
       code_verifier,
       until: Date.now() + 600000,
       destination:
@@ -125,7 +135,13 @@ export async function login(req, res, url) {
   const state = url.searchParams.get('state'),
     code = url.searchParams.get('code'),
     f = flows.get(state)
-  ensure(f && f.until > Date.now() && cookie(req, 'state') === state && code)
+  ensure(
+    f &&
+      f.redirect_uri === redirect_uri &&
+      f.until > Date.now() &&
+      cookie(req, 'state') === state &&
+      code,
+  )
   flows.delete(state)
   const token = await fetch(issuer + '/token', {
     method: 'POST',

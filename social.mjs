@@ -1,5 +1,5 @@
 import { randomBytes, createHash, createPublicKey, verify } from 'node:crypto'
-import { cookie, set, ensure } from './web.mjs'
+import { cookie, set, ensure, siteOrigin } from './web.mjs'
 import { socialSession } from './accounts.mjs'
 
 const options = {
@@ -47,7 +47,7 @@ export async function social(req, res, url, tx) {
   const [, , name, callback] = url.pathname.split('/')
   const opt = options[name]
   ensure(opt?.client && opt.secret, 'Этот способ входа пока недоступен', 503)
-  const redirect_uri = process.env.ORIGIN + '/auth/' + name + '/callback'
+  const redirect_uri = siteOrigin(req) + '/auth/' + name + '/callback'
   const cookieKey = 'social-' + name
   if (!callback) {
     ensure(pending.size < 5000, 'Повторите вход позже', 429)
@@ -56,6 +56,7 @@ export async function social(req, res, url, tx) {
       nonce = rand(),
       verifier = rand()
     pending.set(state, {
+      redirect_uri,
       name,
       key,
       nonce,
@@ -87,6 +88,7 @@ export async function social(req, res, url, tx) {
     ensure(
       flow &&
         flow.name === name &&
+        flow.redirect_uri === redirect_uri &&
         flow.until > Date.now() &&
         cookie(req, cookieKey) === flow.key,
     )
