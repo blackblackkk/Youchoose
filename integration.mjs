@@ -6,6 +6,7 @@ import { createHmac, generateKeyPairSync, sign } from "node:crypto";
 import { verifyTelegramSignature } from "./telegram-auth.mjs";
 import { execFileSync } from "node:child_process";
 import assert from "node:assert/strict";
+import { landing } from "./dist/browser.js";
 import { defaultAvatar } from "./dist/avatar.js";
 import { storage } from "./store.mjs";
 import { questions, interests } from "./dist/core.js";
@@ -262,6 +263,18 @@ try {
   assert.doesNotMatch(guestPage, /Начать|together\.webp|data-act="signup"/);
   assert.match(guestPage, /src="\/lens\.webp"/);
   assert.match(guestPage, /Найдите/);
+  assert.doesNotMatch(guestPage, /yf-motion|data-act="motion"/);
+  const miniLanding = landing({
+    tr: (ru) => ru,
+    b: (label, action) => `<button data-act="${action}">${label}</button>`,
+    picker: '<span class="language-picker"></span>',
+    mini: true,
+  });
+  assert.doesNotMatch(miniLanding.header, /yf-motion|data-act="motion"/);
+  assert.match(miniLanding.header, /language-picker/);
+  assert.match(miniLanding.main, /src="\/lens\.webp"/);
+  assert.match(miniLanding.main, /data-act="chooseSex"/);
+  assert.match(miniLanding.main, /data-act="webConnect"/);
   assert.match(guestPage, /Войти через Google/);
   assert.match(guestPage, /Войти через Apple/);
   assert.match(guestPage, /Войти через Telegram/);

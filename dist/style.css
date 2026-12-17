@@ -3996,17 +3996,6 @@ body.campaign {
   font-weight: 700;
   text-shadow: 0 1px 5px #000;
 }
-.campaign .yf-motion {
-  border: 1px solid #ffffffbf;
-  width: 44px;
-  height: 44px;
-  color: white;
-  background: #11121877;
-  backdrop-filter: blur(10px);
-  padding: 0;
-}
-.yf-motion[aria-pressed='false'] svg + svg,
-.yf-motion[aria-pressed='true'] svg:first-child,
 .yf-more[aria-expanded='false'] span + span,
 .yf-more[aria-expanded='true'] span:first-child,
 #more-logins[hidden] {
@@ -4101,17 +4090,6 @@ body.campaign {
   transform: scale(0.58);
 }
 
-.yf-art img {
-  animation: yf-pan 12s ease-in-out infinite alternate paused;
-}
-.yf-moving .yf-art img {
-  animation-play-state: running;
-}
-@keyframes yf-pan {
-  to {
-    transform: scale(1.05) translateY(-2%);
-  }
-}
 .yf-hero {
   position: relative;
   z-index: 2;
@@ -4268,11 +4246,6 @@ body.campaign {
   }
   .yf-word {
     width: 116px;
-  }
-  .campaign .yf-motion {
-    width: 42px;
-    height: 42px;
-    min-height: 42px;
   }
   .campaign main {
     display: flex;
