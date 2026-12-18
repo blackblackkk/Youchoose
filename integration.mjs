@@ -6,7 +6,7 @@ import { createHmac, generateKeyPairSync, sign } from "node:crypto";
 import { parseBotToken, verifyTelegramSignature } from "./telegram-auth.mjs";
 import { execFileSync } from "node:child_process";
 import assert from "node:assert/strict";
-import { landing } from "./dist/browser.js";
+import { landing, homeScreenHelp } from "./dist/browser.js";
 import { defaultAvatar } from "./dist/avatar.js";
 import { storage } from "./store.mjs";
 import { questions, interests } from "./dist/core.js";
@@ -277,6 +277,15 @@ try {
   assert.match(guestPage, /data-guest="true"/);
   assert.doesNotMatch(guestPage, /Начать|together\.webp|data-act="signup"/);
   assert.match(guestPage, /src="\/lens\.webp"/);
+  assert.match(guestPage, /data-act="webInstall"/);
+  assert.match(guestPage, /rel="apple-touch-icon"/);
+  const icon = await fetch(base + "/apple-touch-icon.png");
+  assert.equal(icon.headers.get("content-type"), "image/png");
+  const png = Buffer.from(await icon.arrayBuffer());
+  assert.equal(png.readUInt32BE(16), 180);
+  assert.equal(png.readUInt32BE(20), 180);
+  assert.match(homeScreenHelp((ru) => ru), /<details open><summary>iPhone/);
+  assert.match(homeScreenHelp((_, en) => en, true), /<details open><summary>Android/);
   assert.match(guestPage, /Найдите/);
   assert.doesNotMatch(guestPage, /yf-motion|data-act="motion"/);
   const miniLanding = landing({
@@ -288,6 +297,7 @@ try {
   assert.doesNotMatch(miniLanding.header, /yf-motion|data-act="motion"/);
   assert.match(miniLanding.header, /language-picker/);
   assert.match(miniLanding.main, /src="\/lens\.webp"/);
+  assert.doesNotMatch(miniLanding.main, /webInstall/);
   assert.match(miniLanding.main, /data-act="chooseSex"/);
   assert.match(miniLanding.main, /data-act="webConnect"/);
   assert.match(guestPage, /Войти через Google/);
@@ -679,7 +689,9 @@ try {
   const demoHtml = await demo.text();
   assert.match(demoHtml, /data-mode="demo"/);
   assert.doesNotMatch(demoHtml, /telegram-web-app\.js/);
-  assert.match(await (await fetch(base + "/mini")).text(), /data-mode="mini"/);
+  const miniHtml = await (await fetch(base + "/mini")).text();
+  assert.match(miniHtml, /data-mode="mini"/);
+  assert.doesNotMatch(miniHtml, /apple-touch-icon|webInstall/);
   const untouched = JSON.stringify(
     (await db.query("SELECT data FROM platform WHERE id=1")).rows[0].data,
   );

@@ -5377,3 +5377,21 @@ nav .nav-unread {
 .yf-guide .guide-x { width: 44px; margin-right: -6px; padding: 8px; }
 .yf-guide .guide-x svg { width: 21px; height: 21px; vertical-align: middle; }
 .yf-guide button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+
+.yf-install-link button { min-height: 44px; text-decoration: underline; text-underline-offset: 3px; }
+[data-yf-installed="true"] .yf-install-link { display: none; }
+@media (display-mode: standalone) { .yf-install-link { display: none; } }
+.browser-dialog .yf-install-help { display: grid; gap: 10px; }
+.browser-dialog .yf-install-help details {
+  padding: 11px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.browser-dialog .yf-install-help summary { color: #fff; cursor: pointer; min-height: 28px; }
+.browser-dialog .yf-install-help ol {
+  margin: 8px 0 0;
+  padding-inline-start: 23px;
+  color: #e6e1ea;
+  font-size: 14px;
+}
+.browser-dialog .yf-install-help li + li { margin-top: 6px; }

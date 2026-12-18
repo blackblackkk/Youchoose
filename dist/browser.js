@@ -80,7 +80,7 @@ export function landing({
         <div id="more-logins" hidden>${extra.join('')}</div>
       </div>
       <button class="yf-more" data-act="moreLogins" aria-controls="more-logins" aria-expanded="false"><span>${tr('Ещё', 'More')}</span><span>${tr('Свернуть', 'Show less')}</span>${mark('down')}</button>
-      <footer class="yf-foot">${b(tr('Как это работает', 'How it works'), 'webAbout')}<span>·</span>${b(tr('Конфиденциальность', 'Privacy'), 'webPrivacy')}<div>© 2026 You Found &nbsp;·&nbsp; 18+</div></footer>
+      <footer class="yf-foot">${b(tr('Как это работает', 'How it works'), 'webAbout')}<span>·</span>${b(tr('Конфиденциальность', 'Privacy'), 'webPrivacy')}${mini ? '' : '<div class="yf-install-link">' + b(tr('На главный экран', 'Add to Home Screen'), 'webInstall') + '</div>'}<div>© 2026 You Found &nbsp;·&nbsp; 18+</div></footer>
     </section>
       <div class="yf-art" aria-hidden="true">
         <div class="yf-orbit"></div><div class="yf-orbit second"></div>
@@ -89,6 +89,31 @@ export function landing({
       </div>`,
   }
 }
+export function homeScreenHelp(tr, android = false) {
+  const section = (name, steps, open) =>
+    '<details' + (open ? ' open' : '') + '><summary>' + name + '</summary><ol>' +
+    steps.map((step) => '<li>' + step + '</li>').join('') + '</ol></details>'
+  return '<div class="yf-install-help"><p>' +
+    tr('Добавьте иконку You Found, чтобы открывать сайт одним касанием.',
+      'Add the You Found icon to open the website in one tap.') + '</p>' +
+    section('iPhone / iPad', [
+      tr('Откройте youfound.in в Safari.', 'Open youfound.in in Safari.'),
+      tr('Нажмите «Поделиться». В некоторых версиях Safari эта кнопка находится в меню страницы.',
+        'Tap Share. In some Safari versions, Share is in the page menu.'),
+      tr('Выберите «На экран Домой». Если пункт скрыт, проверьте «Изменить действия» внизу меню.',
+        'Choose Add to Home Screen. If it is missing, check Edit Actions at the bottom of the menu.'),
+      tr('Если есть переключатель «Открывать как веб‑приложение», включите его. Нажмите «Добавить».',
+        'If Open as Web App is available, turn it on. Tap Add.'),
+    ], !android) +
+    section('Android', [
+      tr('Откройте youfound.in в Chrome.', 'Open youfound.in in Chrome.'),
+      tr('Нажмите ⋮ и найдите «Добавить на главный экран» или «Установить приложение».',
+        'Tap ⋮ and look for Add to Home screen or Install app.'),
+      tr('Выберите «Создать ярлык» или «Установить», если браузер предложит выбор, и подтвердите.',
+        'Choose Create shortcut or Install if Chrome offers a choice, then confirm.'),
+    ], android) + '</div>'
+}
+
 export function telegramForm({ tr, modal, form, inp, botName, b, ref }) {
   const referral = /^[0-9a-f-]{36}$/.test(ref || '')
   if (!referral && document.documentElement.dataset.webLogin !== 'off') {

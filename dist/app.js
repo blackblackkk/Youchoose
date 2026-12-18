@@ -2,6 +2,7 @@ import { guideSteps } from './guide.js'
 import { createChats } from './chat.js'
 import {
   landing,
+  homeScreenHelp,
   telegramForm,
   browserForm,
   privacyText,
@@ -420,6 +421,9 @@ function welcome(message, action, extra = '') {
     <div class="actions">${action}${extra}</div></div>`
 }
 const browserMode = web && !demo
+const installedWeb = browserMode &&
+  (navigator.standalone === true || matchMedia('(display-mode: standalone)').matches)
+if (installedWeb) document.documentElement.dataset.yfInstalled = 'true'
 function showCampaign() {
   V = null
   signedOutView = showCampaign
@@ -2860,6 +2864,9 @@ function profile() {
                   'go', 'partners', tr('Реферальная программа', 'Referral program'),
                 )
               : '') +
+            (start === 10 && browserMode && !installedWeb
+              ? profileRow('add', tr('На главный экран', 'Add to Home Screen'), 'webInstall')
+              : '') +
             '</div></section>',
         )
         .join('') +
@@ -5225,6 +5232,12 @@ async function click(k, id, el) {
       el.scrollIntoView({ block: 'end' })
     return
   }
+  if (k === 'webInstall' && browserMode)
+    return modal(
+      tr('На главный экран', 'Add to Home Screen'),
+      homeScreenHelp(tr, /Android/i.test(navigator.userAgent)),
+      'browser-dialog',
+    )
   if (k === 'webPrivacy')
     return modal(
       tr('Конфиденциальность', 'Privacy'),

@@ -473,6 +473,7 @@ const assets = new Map(
     "style.css",
     "youfound.svg",
     "youfound-icon.svg",
+    "apple-touch-icon.png",
     "youfound-avatar.jpg",
     "youfound.jpg",
     "feed-heart.webp",
@@ -549,7 +550,7 @@ http
                       ? "image/svg+xml"
                       : path.endsWith(".webp")
                         ? "image/webp"
-                        : "image/jpeg",
+                        : path.endsWith(".png") ? "image/png" : "image/jpeg",
           );
           return res.end(assets.get(path));
         }
@@ -582,6 +583,11 @@ http
                   (!BOT_TOKEN || !process.env.TG_CLIENT_SECRET)
                     ? ' data-web-login="off"'
                     : ""),
+              )
+              .replace(
+                "<!--home-icon-->",
+                path === "/mini" ? "" :
+                  '<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">',
               )
               .replace(
                 "<!--telegram-->",
