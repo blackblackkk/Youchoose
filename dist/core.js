@@ -323,6 +323,7 @@ export const active = (u) =>
       (u.sex === 'w'
         ? !!u.photo || u.illustratedDemo === true
         : u.sex === 'm' && u.base > Date.now())))
+const trialCodes = ['СТАРТ', 'START']
 const referralTarget = 5
 const referralDays = 30
 function referralCount(s, inviter) {
@@ -744,6 +745,54 @@ export function run(s, u, x, web = true) {
       'managerMessage',
     ])
       delete u[key]
+  } else if (op === 'redeemTrial') {
+    allowed(
+      u.role === 'user' && u.sex === 'm' &&
+        (u.status === 'approved' || (u.status === 'new' && entryStep(u) === 'payment')),
+    )
+    const code = typeof x.code === 'string' && x.code.length <= 32
+      ? x.code.trim().toUpperCase()
+      : ''
+    const c = trialCodes.includes(code)
+      ? s.codes.find((p) => p.code === code) ||
+        s.codes.find((p) => trialCodes.includes(p.code))
+      : null
+    const used = s.orders.filter(
+      (o) => trialCodes.includes(o.code) &&
+        ['paid', 'new', 'pending', 'hold'].includes(o.status),
+    )
+    check(
+      c?.enabled && c.until > now &&
+        (!c.sex || c.sex === 'm') &&
+        (!c.plan || c.plan === 'base') &&
+        (!c.uid || c.uid === u.uid) &&
+        (!c.newOnly || now - u.created < 7 * day),
+      'Промокод недоступен',
+    )
+    check(!used.some((o) => o.uid === u.uid || o.trialAccount === u.id),
+      'Промокод уже использован')
+    check(used.filter((o) => o.code === c.code).length < c.max, 'Промокод недоступен')
+    check(!(u.base > now), 'У вас уже есть активный доступ')
+    u.base = now + day
+    for (const key of [
+      'entryReminderAt', 'accessRequestedAt', 'managerRequest',
+      'autoAccessRequested', 'browserRequest', 'managerMessage',
+    ]) delete u[key]
+    // A trial is not a payment and must not qualify for referral rewards.
+    s.orders.unshift({
+      id: id().replaceAll('-', ''),
+      uid: u.uid,
+      trialAccount: u.id,
+      plan: 'base',
+      code: c.code,
+      amount: 0,
+      days: 1,
+      created: now,
+      paid: now,
+      status: 'paid',
+      review: 'granted',
+      reviewedAt: now,
+    })
   } else if (op === 'requestManager' || op === 'paymentOpened') {
     const automatic = op === 'paymentOpened'
     allowed(
@@ -1707,6 +1756,7 @@ export function order(s, u, x) {
     code = String(x.code || '')
       .trim()
       .toUpperCase()
+  check(!trialCodes.includes(code), 'Введите этот промокод на странице оплаты')
   check(!staffAccess(u), 'Служебный доступ не требует подписки')
   check(
     !u.firstEntry && u.status === 'approved' && !u.banned,

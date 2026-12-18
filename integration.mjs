@@ -1020,6 +1020,43 @@ try {
     ...credentials,
     login: "payments",
   });
+  // Check real authenticated entry routes without using production users or payments.
+  const trial = { op: "redeemTrial", code: "  старт  ", days: 90, amount: 0 };
+  const makeTrial = { op: "coupon", code: "СТАРТ", percent: 100, fixed: 0,
+    days: 1, duration: 7, max: 2, sex: "m", plan: "base" };
+  await call(99177, trial, 400); // not on the male payment step
+  const trialMini = await call(99177, begin);
+  await call(99177, trial, 400); // no configured code
+  await call(99, makeTrial);
+  await call(99177, { ...trial, code: "INVALID" }, 400);
+  await call(99177, { op: "paymentOpened" });
+  const activated = await call(99177, trial);
+  assert.equal(activated.entryStep, "details");
+  assert(Math.abs(activated.me.base - Date.now() - 86400000) < 5000);
+  assert(!activated.me.managerRequest && !activated.me.accessRequestedAt);
+  assert(!(await call(99, { op: "read" })).admin.accessRequests.some((entry) => entry.id === trialMini.me.id));
+  assert((await call(99177, man)).access);
+  await call(99177, { ...trial, code: "START" }, 400);
+  assert.equal((await call(99177, { op: "read" })).me.base, activated.me.base);
+
+  const { session: trialSession } = await submitWeb({ ...credentials, login: "trialweb" });
+  await webAction(trialSession, begin);
+  await call(99, { op: "toggleCode", id: "СТАРТ" });
+  await webAction(trialSession, trial, 400);
+  await call(99, { op: "toggleCode", id: "СТАРТ" });
+  const webTrial = await webAction(trialSession, { ...trial, code: "START" });
+  assert.equal(webTrial.entryStep, "details");
+  assert(Math.abs(webTrial.me.base - Date.now() - 86400000) < 5000);
+  assert((await webAction(trialSession, man)).access);
+  await call(99178, begin);
+  await call(99178, trial, 400); // cap reached
+  await tx((s) => {
+    const orders = s.orders.filter((o) => o.code === "СТАРТ");
+    assert.equal(orders.length, 2);
+    assert(orders.every((o) => o.amount === 0 && o.days === 1 && o.review === "granted"));
+    const buyer = s.users.find((u) => u.id === trialMini.me.id);
+    assert(!buyer.entryReminderAt && !buyer.referralPaymentAt);
+  });
   const manEntry = await webAction(three, begin);
   assert(manEntry.me.paymentCode && !manEntry.access);
   assert.deepEqual(manEntry.baseOptions, payment.baseOptions);

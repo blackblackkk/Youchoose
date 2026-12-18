@@ -101,6 +101,10 @@ const labelsEN = new Map(
     Жалобы: 'Reports',
     Участники: 'Members',
     Тарифы: 'Plans',
+    'Промокод недоступен': 'This promo code is unavailable',
+    'Промокод уже использован': 'This promo code has already been used',
+    'У вас уже есть активный доступ': 'You already have active access',
+    'Введите этот промокод на странице оплаты': 'Enter this promo code on the payment page',
     Промокоды: 'Promo codes',
     Финансы: 'Finances',
     Журнал: 'Audit log',
@@ -3699,6 +3703,14 @@ function managerCard(
       'An administrator activates your subscription after payment is confirmed. Never share a sign-in code.',
     ) +
     '</small>' +
+    (awaitingAccess && u.status !== 'rejected'
+      ? '<div class="payment-trial">' + form(
+          'redeemTrial',
+          inp('code', tr('Промокод', 'Promo code'), '', 'text',
+            'required maxlength="32" autocomplete="off" spellcheck="false"'),
+          tr('Применить промокод', 'Apply promo code'),
+        ) + '</div>'
+      : '') +
     (u.managerMessage
       ? '<div class="yf-reply"><strong>' +
         tr('Ответ поддержки', 'Support reply') +
@@ -6198,6 +6210,11 @@ async function submit(f) {
     adminFilter = x
     close()
     return render()
+  }
+  if (op === 'redeemTrial') {
+    if (await sync(x))
+      toast(tr('Доступ на 24 часа активирован', '24-hour access activated'))
+    return
   }
   if (op === 'quote') {
     quote = { op: 'invoice', plan: id, code: x.code }
