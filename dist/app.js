@@ -2094,20 +2094,22 @@ function render() {
   refreshGuide()
   queuePaymentArrival()
 }
-let guideCard, guideTarget, guideIndex = 0, guideContext = '', guideMarkup = ''
-const guideFinished = new Map()
+let guideCard, guideTarget, guideIndex = 0, guideAccount = '', guideMarkup = ''
+const guideFinished = new Set()
 const guidePreview = demo && params.has('tour')
 const guideKey = (id) => 'youfound.guide.v1.' + id
 function rememberedGuide(id) {
-  if (guideFinished.has(id)) return guideFinished.get(id)
+  if (guideFinished.has(id)) return true
   if (!demo) try {
-    const saved = localStorage.getItem(guideKey(id))
-    if (saved) guideFinished.set(id, saved)
-    return saved
+    if (localStorage.getItem(guideKey(id)) === 'close') {
+      guideFinished.add(id)
+      return true
+    }
   } catch {}
+  return false
 }
 function positionGuide() {
-  if (!guideCard?.isConnected || guideCard.parentNode === D) return
+  if (!guideCard?.isConnected) return
   const screen = window.visualViewport
   const left = screen?.offsetLeft || 0, top = screen?.offsetTop || 0
   const width = screen?.width || innerWidth, height = screen?.height || innerHeight
@@ -2135,21 +2137,16 @@ function removeGuide() {
   guideTarget = null
 }
 function refreshGuide() {
-  const view = V
-  const dialog = !D.open ? '' : D.querySelector('[data-act="chooseEntry"]') ? 'register' : 'other'
-  const model = guideSteps({ view, dialog, preview: guidePreview })
-  const finished = view && rememberedGuide(view.me.id)
-  if (!model || (demo && !guidePreview) || finished === 'close' ||
-      (model.stage === 'entry' && finished === 'entry')) {
+  if (!V || (demo && !guidePreview) || rememberedGuide(V.me.id)) {
     removeGuide()
     return
   }
-  const context = view.me.id + ':' + model.stage
-  if (context !== guideContext) {
-    guideContext = context
+  if (guideAccount !== V.me.id) {
+    guideAccount = V.me.id
     guideIndex = 0
   }
-  const steps = model.steps.filter(([selector]) => !selector || $(selector))
+  const steps = guideSteps({ view: V, dialog: D.open, preview: guidePreview })
+    .filter(([selector]) => $(selector))
   if (!steps.length) {
     removeGuide()
     return
@@ -2177,8 +2174,7 @@ function refreshGuide() {
     guideCard.setAttribute('aria-labelledby', 'yf-guide-title')
     guideCard.setAttribute('aria-live', 'polite')
   }
-  const host = dialog === 'register' ? D.querySelector('.stack') : document.body
-  if (guideCard.parentNode !== host) host.append(guideCard)
+  if (!guideCard.isConnected) document.body.append(guideCard)
   if (guideMarkup !== markup) {
     const focused = guideCard.contains(document.activeElement)
       ? document.activeElement.dataset.guide
@@ -2189,25 +2185,25 @@ function refreshGuide() {
   }
   guideCard.onclick = (event) => {
     const action = event.target.closest('[data-guide]')?.dataset.guide
-    if (action === 'close') finishGuide('close')
+    if (action === 'close') finishGuide()
     if (action === 'next') {
-      if (finalStep) finishGuide(model.stage === 'entry' ? 'entry' : 'close')
+      if (finalStep) finishGuide()
       else { guideIndex++; refreshGuide() }
     }
   }
   positionGuide()
 }
-function finishGuide(stage) {
+function finishGuide() {
   const u = V?.me
   if (!u) return
   const target = guideTarget
   const focused = guideCard?.contains(document.activeElement)
-  guideFinished.set(u.id, stage)
+  guideFinished.add(u.id)
   removeGuide()
   if (focused && target?.isConnected) target.focus({ preventScroll: true })
   if (!demo) {
-    try { localStorage.setItem(guideKey(u.id), stage) } catch {}
-    request({ op: 'finishGuide', stage }).catch(() => {})
+    try { localStorage.setItem(guideKey(u.id), 'close') } catch {}
+    request({ op: 'finishGuide' }).catch(() => {})
   }
 }
 window.addEventListener('resize', positionGuide)
@@ -2217,7 +2213,7 @@ window.visualViewport?.addEventListener('scroll', positionGuide)
 document.addEventListener('keydown', (event) => {
   if (event.key === 'Escape' && guideCard?.isConnected) {
     event.preventDefault()
-    finishGuide('close')
+    finishGuide()
   }
 }, true)
 const visitedPaymentCards = new WeakSet()

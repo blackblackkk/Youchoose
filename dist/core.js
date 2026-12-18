@@ -266,7 +266,7 @@ export function person(s, uid) {
       id: id(),
       role: 'user',
       status: 'new',
-      guide: { entry: false, closed: false },
+      guide: { closed: false },
       created: Date.now(),
       base: 0,
       premium: 0,
@@ -698,11 +698,7 @@ export function run(s, u, x, web = true) {
     return z.map((n, i) => num(n, i === 3 ? 1 : 0, 10000))
   }
   if (op === 'finishGuide') {
-    check(['entry', 'close'].includes(x.stage), 'Выберите действие')
-    if (u.guide && u.role === 'user') {
-      if (x.stage === 'entry') u.guide.entry = true
-      else u.guide.closed = true
-    }
+    if (u.guide && u.role === 'user') u.guide.closed = true
   } else if (op === 'beginEntry') {
     const retry = entryStep(u) === 'consent' && x.sex === 'w'
     allowed(

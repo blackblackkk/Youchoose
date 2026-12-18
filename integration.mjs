@@ -485,11 +485,7 @@ try {
   const man = { ...draft, sex: "m" };
   await call(77, { ...begin, adult: false }, 400);
   const payment = await call(77, begin);
-  assert.deepEqual(payment.me.guide, { entry: false, closed: false });
-  await call(77, { op: "finishGuide", stage: "invalid" }, 400);
-  assert.deepEqual((await call(77, { op: "finishGuide", stage: "entry" })).me.guide,
-    { entry: true, closed: false });
-  assert.equal((await call(77, { op: "read" })).me.guide.entry, true);
+  assert.deepEqual(payment.me.guide, { closed: false });
   assert.equal(payment.entryStep, "payment");
   assert(!payment.access && !payment.me.name && !payment.me.draft);
   assert.equal(payment.basePrice, 70);
@@ -1045,8 +1041,8 @@ try {
   assert.equal((await call(99177, { op: "read" })).me.base, activated.me.base);
 
   const { session: trialSession } = await submitWeb({ ...credentials, login: "trialweb" });
-  assert.deepEqual((await webAction(trialSession, begin)).me.guide, { entry: false, closed: false });
-  assert.equal((await webAction(trialSession, { op: "finishGuide", stage: "close" })).me.guide.closed, true);
+  assert.deepEqual((await webAction(trialSession, begin)).me.guide, { closed: false });
+  assert.equal((await webAction(trialSession, { op: "finishGuide" })).me.guide.closed, true);
   assert.equal((await webAction(trialSession, { op: "read" })).me.guide.closed, true);
   await call(99, { op: "toggleCode", id: "СТАРТ" });
   await webAction(trialSession, trial, 400);
