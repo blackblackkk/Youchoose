@@ -180,6 +180,10 @@ export async function credentials(req, res, tx, x, tgUid) {
         u.uid = tgUid
         u.alerts = tg.alerts
         u.promo = tg.promo
+        if (u.guide && tg.guide) {
+          u.guide.entry ||= tg.guide.entry
+          u.guide.closed ||= tg.guide.closed
+        }
         if (tg.username) u.username = tg.username
         s.users = s.users.filter((p) => p.id !== tg.id)
       }

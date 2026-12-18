@@ -266,6 +266,7 @@ export function person(s, uid) {
       id: id(),
       role: 'user',
       status: 'new',
+      guide: { entry: false, closed: false },
       created: Date.now(),
       base: 0,
       premium: 0,
@@ -696,7 +697,13 @@ export function run(s, u, x, web = true) {
     check(Array.isArray(z) && z.length === 5)
     return z.map((n, i) => num(n, i === 3 ? 1 : 0, 10000))
   }
-  if (op === 'beginEntry') {
+  if (op === 'finishGuide') {
+    check(['entry', 'close'].includes(x.stage), 'Выберите действие')
+    if (u.guide && u.role === 'user') {
+      if (x.stage === 'entry') u.guide.entry = true
+      else u.guide.closed = true
+    }
+  } else if (op === 'beginEntry') {
     const retry = entryStep(u) === 'consent' && x.sex === 'w'
     allowed(
       !staffAccess(u) &&
@@ -1598,6 +1605,7 @@ export function snapshot(s, u, web) {
   if (R.users)
     admin.users = s.users.map(
       ({
+        guide,
         challenge,
         draft,
         staffProfile,

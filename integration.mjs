@@ -485,6 +485,11 @@ try {
   const man = { ...draft, sex: "m" };
   await call(77, { ...begin, adult: false }, 400);
   const payment = await call(77, begin);
+  assert.deepEqual(payment.me.guide, { entry: false, closed: false });
+  await call(77, { op: "finishGuide", stage: "invalid" }, 400);
+  assert.deepEqual((await call(77, { op: "finishGuide", stage: "entry" })).me.guide,
+    { entry: true, closed: false });
+  assert.equal((await call(77, { op: "read" })).me.guide.entry, true);
   assert.equal(payment.entryStep, "payment");
   assert(!payment.access && !payment.me.name && !payment.me.draft);
   assert.equal(payment.basePrice, 70);
@@ -1040,14 +1045,17 @@ try {
   assert.equal((await call(99177, { op: "read" })).me.base, activated.me.base);
 
   const { session: trialSession } = await submitWeb({ ...credentials, login: "trialweb" });
-  await webAction(trialSession, begin);
+  assert.deepEqual((await webAction(trialSession, begin)).me.guide, { entry: false, closed: false });
+  assert.equal((await webAction(trialSession, { op: "finishGuide", stage: "close" })).me.guide.closed, true);
+  assert.equal((await webAction(trialSession, { op: "read" })).me.guide.closed, true);
   await call(99, { op: "toggleCode", id: "СТАРТ" });
   await webAction(trialSession, trial, 400);
   await call(99, { op: "toggleCode", id: "СТАРТ" });
   const webTrial = await webAction(trialSession, { ...trial, code: "START" });
   assert.equal(webTrial.entryStep, "details");
   assert(Math.abs(webTrial.me.base - Date.now() - 86400000) < 5000);
-  assert((await webAction(trialSession, man)).access);
+  const completedTrialProfile = await webAction(trialSession, man);
+  assert(completedTrialProfile.access && completedTrialProfile.me.guide.closed);
   await call(99178, begin);
   await call(99178, trial, 400); // cap reached
   await tx((s) => {

@@ -465,6 +465,7 @@ const assets = new Map(
     "lens.webp",
     "browser.js",
     "core.js",
+    "guide.js",
     "places.js",
     "suggest.js",
     "avatar.js",

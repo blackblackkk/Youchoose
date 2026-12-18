@@ -1,3 +1,4 @@
+import { guideSteps } from './guide.js'
 import { createChats } from './chat.js'
 import {
   landing,
@@ -207,6 +208,7 @@ function languagePicker() {
   )
 }
 function signedOutHeader() {
+  queueMicrotask(refreshGuide)
   H.innerHTML =
     '<div><div class="brand">' +
     logo +
@@ -1074,6 +1076,7 @@ function close() {
   D.close()
   D.classList.remove('avatar-dialog')
   D.innerHTML = ''
+  queueMicrotask(refreshGuide)
 }
 D.oncancel = (ev) => {
   ev.preventDefault()
@@ -1099,6 +1102,7 @@ function modal(title, body, variant = '') {
   D.setAttribute('aria-labelledby', 'dialog-heading')
   D.querySelector('h2').id = 'dialog-heading'
   D.showModal()
+  queueMicrotask(refreshGuide)
   D.scrollTop = 0
   queuePaymentArrival()
 }
@@ -2087,8 +2091,135 @@ function render() {
     )
     if (scroller.scrollTop !== target) scroller.scrollTop = target
   }
+  refreshGuide()
   queuePaymentArrival()
 }
+let guideCard, guideTarget, guideIndex = 0, guideContext = '', guideMarkup = ''
+const guideFinished = new Map()
+const guidePreview = demo && params.has('tour')
+const guideKey = (id) => 'youfound.guide.v1.' + id
+function rememberedGuide(id) {
+  if (guideFinished.has(id)) return guideFinished.get(id)
+  if (!demo) try {
+    const saved = localStorage.getItem(guideKey(id))
+    if (saved) guideFinished.set(id, saved)
+    return saved
+  } catch {}
+}
+function positionGuide() {
+  if (!guideCard?.isConnected || guideCard.parentNode === D) return
+  const screen = window.visualViewport
+  const left = screen?.offsetLeft || 0, top = screen?.offsetTop || 0
+  const width = screen?.width || innerWidth, height = screen?.height || innerHeight
+  const margin = 12
+  const card = guideCard
+  card.style.maxWidth = Math.max(0, width - margin * 2) + 'px'
+  card.style.maxHeight = Math.max(0, height - 48) + 'px'
+  const w = card.offsetWidth, h = card.offsetHeight
+  const target = guideTarget?.getBoundingClientRect()
+  const nav = H.querySelector('nav')?.getBoundingClientRect()
+  const bottom = nav?.top > top + height / 2 ? Math.min(top + height - margin, nav.top - margin) : top + height - 26
+  const visible = target && target.height < height * .7 &&
+    target.top >= top && target.bottom <= top + height
+  const idealX = visible ? target.left + (target.width - w) / 2 : left + (width - w) / 2
+  let idealY = visible
+    ? target.bottom + margin + h <= bottom ? target.bottom + margin : target.top - margin - h
+    : bottom - h
+  if (idealY < top + 24) idealY = bottom - h
+  card.style.left = Math.max(left + margin, Math.min(idealX, left + width - w - margin)) + 'px'
+  card.style.top = Math.max(top + 24, idealY) + 'px'
+}
+function removeGuide() {
+  guideCard?.remove()
+  guideTarget?.classList.remove('yf-guide-target')
+  guideTarget = null
+}
+function refreshGuide() {
+  const view = V
+  const dialog = !D.open ? '' : D.querySelector('[data-act="chooseEntry"]') ? 'register' : 'other'
+  const model = guideSteps({ view, dialog, preview: guidePreview })
+  const finished = view && rememberedGuide(view.me.id)
+  if (!model || (demo && !guidePreview) || finished === 'close' ||
+      (model.stage === 'entry' && finished === 'entry')) {
+    removeGuide()
+    return
+  }
+  const context = view.me.id + ':' + model.stage
+  if (context !== guideContext) {
+    guideContext = context
+    guideIndex = 0
+  }
+  const steps = model.steps.filter(([selector]) => !selector || $(selector))
+  if (!steps.length) {
+    removeGuide()
+    return
+  }
+  guideIndex = Math.min(guideIndex, steps.length - 1)
+  const [selector, ru, en, infoRu, infoEn] = steps[guideIndex]
+  const target = selector ? $(selector) : null
+  if (target !== guideTarget) {
+    guideTarget?.classList.remove('yf-guide-target')
+    guideTarget = target
+    target?.classList.add('yf-guide-target')
+  }
+  const finalStep = guideIndex === steps.length - 1
+  const markup = '<div class="yf-guide-head"><span>' +
+    (steps.length > 1 ? tr('Подсказка ', 'Tip ') + (guideIndex + 1) + ' / ' + steps.length : tr('Подсказка', 'Tip')) +
+    '</span><button type="button" class="guide-x" data-guide="close" aria-label="' +
+    tr('Закрыть подсказки', 'Close tips') + '">' + ic('x') + '</button></div>' +
+    '<strong id="yf-guide-title">' + e(tr(ru, en)) + '</strong><p>' + e(tr(infoRu, infoEn)) + '</p>' +
+    '<div class="yf-guide-actions"><button type="button" class="guide-skip" data-guide="close">' +
+    tr('Пропустить', 'Skip') + '</button><button type="button" class="guide-next" data-guide="next">' +
+    (finalStep ? tr('Понятно', 'Got it') : tr('Далее', 'Next')) + '</button></div>'
+  if (!guideCard) {
+    guideCard = document.createElement('aside')
+    guideCard.className = 'yf-guide'
+    guideCard.setAttribute('aria-labelledby', 'yf-guide-title')
+    guideCard.setAttribute('aria-live', 'polite')
+  }
+  const host = dialog === 'register' ? D.querySelector('.stack') : document.body
+  if (guideCard.parentNode !== host) host.append(guideCard)
+  if (guideMarkup !== markup) {
+    const focused = guideCard.contains(document.activeElement)
+      ? document.activeElement.dataset.guide
+      : null
+    guideCard.innerHTML = markup
+    guideMarkup = markup
+    if (focused) guideCard.querySelector('.guide-next')?.focus({ preventScroll: true })
+  }
+  guideCard.onclick = (event) => {
+    const action = event.target.closest('[data-guide]')?.dataset.guide
+    if (action === 'close') finishGuide('close')
+    if (action === 'next') {
+      if (finalStep) finishGuide(model.stage === 'entry' ? 'entry' : 'close')
+      else { guideIndex++; refreshGuide() }
+    }
+  }
+  positionGuide()
+}
+function finishGuide(stage) {
+  const u = V?.me
+  if (!u) return
+  const target = guideTarget
+  const focused = guideCard?.contains(document.activeElement)
+  guideFinished.set(u.id, stage)
+  removeGuide()
+  if (focused && target?.isConnected) target.focus({ preventScroll: true })
+  if (!demo) {
+    try { localStorage.setItem(guideKey(u.id), stage) } catch {}
+    request({ op: 'finishGuide', stage }).catch(() => {})
+  }
+}
+window.addEventListener('resize', positionGuide)
+window.addEventListener('scroll', positionGuide, { passive: true })
+window.visualViewport?.addEventListener('resize', positionGuide)
+window.visualViewport?.addEventListener('scroll', positionGuide)
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape' && guideCard?.isConnected) {
+    event.preventDefault()
+    finishGuide('close')
+  }
+}, true)
 const visitedPaymentCards = new WeakSet()
 const paymentArrivalInFlight = new Set()
 function queuePaymentArrival() {
