@@ -1,3 +1,4 @@
+import { recordEvent } from './activity.mjs'
 import { randomUUID, randomInt } from 'node:crypto'
 import { normalizeMedia, savePhoto } from './media.mjs'
 import { check, run } from './dist/core.js'
@@ -23,8 +24,9 @@ export async function browserReview(tx, uid, x) {
     return u
   }
   if (x.op === 'webChallenge')
-    return tx((s) => {
+    return tx(async (s, db) => {
       const u = applicant(s)
+      await recordEvent(db, uid, 'web', 'challenge')
       const challenge = {
         token: randomUUID(),
         at: Date.now(),
@@ -85,6 +87,7 @@ export async function browserReview(tx, uid, x) {
         [u.id, video],
       )
       run(s, u, { op: 'profile', consent: true, task: u.challenge.task })
+      await recordEvent(db, uid, 'web', 'profile')
     })
     return { ok: true }
   } finally {

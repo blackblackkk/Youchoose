@@ -1,3 +1,4 @@
+import { recordEvent, clientIP } from './activity.mjs'
 import { randomBytes, createHash, verify, createPublicKey } from 'node:crypto'
 import { person } from './dist/core.js'
 const { ORIGIN, TG_CLIENT_SECRET, BOT_TOKEN, MERCHANT, PAY_KEY } = process.env
@@ -194,6 +195,7 @@ export async function telegramSession(req, res, tx, user) {
       if (user.username) u.username = user.username
       else delete u.username
     }
+    await recordEvent(db, uid, 'web', 'signin', {ip:clientIP(req)})
     // Preserve the shorter limit for staff. Ordinary member sessions last a day.
     const age = u.role !== 'user' || (process.env.ADMIN_IDS || '').split(',').includes(uid) ? 3600 : 86400
     await db.query('DELETE FROM yf_telegram_sessions WHERE expires<=now() OR token=$1', [sessionToken(req)])

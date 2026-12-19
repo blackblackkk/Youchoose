@@ -1257,6 +1257,27 @@ try {
   console.log(
     "HTTP typing, read state, report-only access, demotion and resolution OK",
   );
+  const log = {op:"activityPage",mode:"all"};
+  await call(713,log,403);
+  await call(711,log,403);
+  channelStatus="left";
+  const event={text:"/start ref_PRIVATE",message_id:75577,from:{id:789012,username:"SyntheticLog",first_name:"Demo"}};
+  await send(789012,event);
+  await send(789012,event);
+  await send(789012,{...event,message_id:75578});
+  channelStatus="member";
+  const starts=await call(99,{...log,mode:"starts",q:"@syntheticlog"});
+  assert.equal(starts.total,2);
+  assert.equal(starts.people,1);
+  assert.deepEqual(starts.items.map(i=>i.repeat),[true,false]);
+  assert(!JSON.stringify(starts).includes("PRIVATE"));
+  await call(711,{op:"read",screen:"open"});
+  const events=await call(99,{...log,uid:"711"});
+  assert(events.items.some(i=>i.action==="reportChat"));
+  assert(events.items.some(i=>i.action==="open" && i.address));
+  assert(!JSON.stringify(events).includes("Help"));
+  assert(!JSON.stringify(await call(711,{op:"read"})).includes("127.0.0.1"));
+  console.log("Private event log, start deduplication before subscription and IP visibility passed");
   process.exit(0);
 } catch (e) {
   console.error(e);

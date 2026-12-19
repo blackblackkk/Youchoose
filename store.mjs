@@ -1,3 +1,4 @@
+import { setupActivity } from "./activity.mjs";
 import { fresh } from "./dist/core.js";
 export async function storage(client) {
   await client.query("BEGIN");
@@ -30,6 +31,7 @@ export async function storage(client) {
       "INSERT INTO platform VALUES(1,$1) ON CONFLICT DO NOTHING",
       [JSON.stringify(fresh())],
     );
+    await setupActivity(client);
     await client.query("COMMIT");
   } catch (error) {
     await client.query("ROLLBACK");

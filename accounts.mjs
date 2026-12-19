@@ -1,3 +1,4 @@
+import { recordEvent, clientIP } from './activity.mjs'
 import {
   randomBytes,
   randomUUID,
@@ -177,6 +178,7 @@ export async function credentials(req, res, tx, x, tgUid) {
         )
         for (const row of [...s.orders, ...s.codes])
           if (row.uid === u.uid) row.uid = tgUid
+        await db.query('UPDATE yf_events SET uid=$1 WHERE uid=$2', [tgUid, u.uid])
         u.uid = tgUid
         u.alerts = tg.alerts
         u.promo = tg.promo
@@ -187,6 +189,7 @@ export async function credentials(req, res, tx, x, tgUid) {
         s.users = s.users.filter((p) => p.id !== tg.id)
       }
     }
+    await recordEvent(db, u.uid, fromMini ? 'mini' : 'web', fromMini ? 'link' : create ? 'signup' : 'signin', {ip:clientIP(req)})
     if (!fromMini) {
       await saveSession(req, db, u, sid)
     }
@@ -250,6 +253,7 @@ export async function socialSession(req, res, tx, provider, subject) {
       u.webAccess = true
     }
     ensure(u && !u.banned && u.role === 'user', 'Вход недоступен', 403)
+    await recordEvent(db, u.uid, 'web', found ? 'signin' : 'signup', {ip:clientIP(req)})
     await saveSession(req, db, u, sid)
   })
   sessionCookies(res, sid)

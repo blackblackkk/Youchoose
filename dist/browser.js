@@ -274,8 +274,8 @@ export function browserForm(op, { tr, b, tick, form, inp, modal, botName }) {
 
 export const privacyText = (tr) =>
   tr(
-    'Email или логин нужен для входа и не показывается участникам. Данные анкеты и объявления хранятся в общей базе сайта и Mini App. Фото профиля видно участникам после регистрации. Видео доступно только модераторам и удаляется из базы после решения. При жалобе на чат администраторы и модераторы могут читать переписку в нём до закрытия жалобы. Удалить аккаунт можно в профиле.',
-    'Your login stays private. Profiles and listings share one database with the Mini App. Members see your profile photo after registration. Only reviewers see your video and it is deleted after review. Admins and moderators may read a reported chat until the report is closed. You can delete your account in your profile.',
+    'Email или логин нужен для входа и не показывается участникам. Данные анкеты и объявления хранятся в общей базе сайта и Mini App. Фото профиля видно участникам после регистрации. Видео доступно только модераторам и удаляется из базы после решения. При жалобе на чат администраторы и модераторы могут читать переписку в нём до закрытия жалобы. Для администрирования фиксируем запуски бота и действия в приложении. IP входа и примерное местоположение доступны администраторам за последние 30 дней. Удалить аккаунт можно в профиле.',
+    'Your login stays private. Profiles and listings share one database with the Mini App. Members see your profile photo after registration. Only reviewers see your video and it is deleted after review. Admins and moderators may read a reported chat until the report is closed. We record bot starts and app activity. Admins can see login IPs and approximate locations for 30 days. You can delete your account in your profile.',
   )
 
 export function reviewDialog({ tr, modal, request, bindPhoto, finish, toast }) {

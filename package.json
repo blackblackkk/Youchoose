@@ -2,10 +2,12 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node test.mjs && node avatar.test.mjs && node staff.test.mjs && node showcase.test.mjs && node staff-preview.test.mjs && node registration.test.mjs && node channel.test.mjs && node onboarding.test.mjs && node places.test.mjs && node board.test.mjs && node referral.test.mjs && node chat.test.mjs && node reminders.test.mjs && node guide.test.mjs",
+    "test": "node test.mjs && node avatar.test.mjs && node staff.test.mjs && node showcase.test.mjs && node staff-preview.test.mjs && node registration.test.mjs && node channel.test.mjs && node onboarding.test.mjs && node places.test.mjs && node board.test.mjs && node referral.test.mjs && node chat.test.mjs && node reminders.test.mjs && node guide.test.mjs && node activity.test.mjs",
     "start": "node server.mjs"
   },
   "dependencies": {
+    "@ip-location-db/dbip-city-mmdb": "2.3.2026060513",
+    "mmdb-lib": "3.0.5",
     "pg": "^8.23.1"
   },
   "devDependencies": {

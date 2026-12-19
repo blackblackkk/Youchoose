@@ -1,3 +1,4 @@
+import { recordBotEvent, recordEvent } from './activity.mjs'
 import { issueCode } from './login-code.mjs'
 import { randomInt, randomUUID } from 'node:crypto'
 import { normalizeMedia, savePhoto } from './media.mjs'
@@ -204,9 +205,10 @@ async function reviewMedia(tx, uid, m) {
       'Коснитесь подбородка и улыбнитесь',
       'Поверните голову влево и улыбнитесь',
     ][randomInt(4)]
-    await tx((s) => {
+    await tx(async (s, db) => {
       const u = s.users.find((p) => p.uid === uid)
       check(validDraft(u) && u.draft.ticket === prior.draft.ticket)
+      await recordEvent(db, uid, 'bot', 'photo')
       u.challenge = {
         task,
         at: Date.now(),
@@ -250,6 +252,7 @@ async function reviewMedia(tx, uid, m) {
       [u.id, video],
     )
     run(s, u, { op: 'profile', consent: true, task: c.task })
+    await recordEvent(db, uid, 'bot', 'profile')
   })
   return 'Фото и кружок получены. Анкета отправлена на ручную проверку. Статус можно посмотреть в приложении.'
 }
@@ -314,6 +317,7 @@ export async function handleUpdate(update, tx) {
   const uid = String(from.id)
   const text = callback ? '/start' : m.text || ''
   const cmd = text.split(/[ @]/)[0]
+  await recordBotEvent(tx, from, m, cmd, callback)
   if (cmd === '/off') {
     return api('sendMessage', {
       chat_id: uid,

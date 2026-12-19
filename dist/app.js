@@ -1,3 +1,4 @@
+import { createTimeline } from './timeline.js'
 import { guideSteps } from './guide.js'
 import { createChats } from './chat.js'
 import {
@@ -110,6 +111,7 @@ const labelsEN = new Map(
     Промокоды: 'Promo codes',
     Финансы: 'Finances',
     Журнал: 'Audit log',
+    Активность: 'Activity',
     'Разовые встречи': 'One-time meetups',
     Содержание: 'Ongoing arrangements',
     'Видео нужно записать заново': 'Please record a new video',
@@ -935,7 +937,7 @@ function seed() {
     U = person(S, '777')
     return
   }
-  if (showcase && params.has('requests')) {
+  if (showcase && (params.has('requests') || params.has('activity'))) {
     S = fresh()
     U = Object.assign(person(S, '100'), { role: 'admin' })
     Object.assign(person(S, '501'), {
@@ -949,7 +951,7 @@ function seed() {
       status: 'pending', revision: 'sample', task: 'Демонстрационная заявка',
     })
     page = 'admin'
-    section = 'Проверки'
+    section = params.has('activity') ? 'Активность' : 'Проверки'
     return
   }
   if (showcase) {
@@ -4330,12 +4332,14 @@ const chats = createChats({
 function drawChat(t) {
   chats.show(t)
 }
+const timeline = createTimeline({b,e,form,sel,inp,request,render,toast,view:()=>V,demo})
 const sections = () =>
   [
     ['Обзор', 'manage'],
     ['Проверки', 'review'],
     ['Объявления', 'review'],
     ['Жалобы', 'review'],
+    ['Активность', 'manage'],
     ['Участники', 'users'],
     ['Тарифы', 'manage'],
     ['Партнёры', 'marketing'],
@@ -4482,6 +4486,7 @@ function admin() {
     tabs = sections()
   if (!tabs.includes(section)) section = tabs[0]
   let body = ''
+  if (section === 'Активность' && V.rights.manage) body = timeline.html()
   if (section === 'Обзор') {
     const since = Date.now() - period * day,
       users = A.users.filter(
@@ -4505,6 +4510,7 @@ function admin() {
         ).length,
     )
     body =
+      b(tr('Запуски бота и активность', 'Bot starts and activity'), 'section', 'Активность', 'dark') +
       wrap(
         [1, 7, 30]
           .map((n) =>
@@ -4966,6 +4972,8 @@ function userPanel(p) {
   modal(
     e(p.name || p.uid),
     labeled(tr('Код оплаты', 'Payment code'), e(p.paymentCode)) +
+      (R.manage ? '<small class="ev-ip">Загрузка IP…</small>' +
+        b('История действий и входов','evPerson',p.uid) : '') +
       reviewShortcut(p) +
       (p.managerRequest
         ? '<p class="next-note">' +
@@ -5109,6 +5117,7 @@ function userPanel(p) {
         )
         .join(''),
   )
+  if (R.manage) void timeline.recent(D.querySelector('.ev-ip'),p.uid)
 }
 const allSex = {
   get ''() {
@@ -5520,7 +5529,7 @@ async function click(k, id, el) {
       render()
       scrollTo(0, 0)
     }
-    await sync()
+    await sync({op:'read',screen:id})
     return
   }
   if (k === 'returnDemo' && demo) {
@@ -5814,7 +5823,7 @@ async function click(k, id, el) {
         ? edit()
         : post(a)
   if (k === 'ad' || k === 'person') {
-    await sync({ op: 'view', id })
+    await sync({ op: 'view', id, person:k==='person' })
     return modal(
       k === 'ad' ? e(a.title) : tr('Профиль', 'Profile'),
       author(a.author) +
@@ -5915,10 +5924,18 @@ async function click(k, id, el) {
     await sync(quote)
     return billing()
   }
+  if (k.startsWith('ev') && V.rights.manage) {
+    close()
+    page='admin'
+    section='Активность'
+    if(k==='evPerson')scrollTo(0,0)
+    return timeline.action(k,id)
+  }
   if (k === 'section') {
     if (!sections().includes(id)) return
     const inNav = !!el?.closest('.admin-nav')
     section = id
+    if (id === 'Активность') return timeline.load({mode:'starts',q:'',uid:'',source:'',days:0})
     render()
     if (inNav)
       (
@@ -6342,6 +6359,8 @@ async function submit(f) {
     close()
     return render()
   }
+  if (op === 'evFilter' && V.rights.manage)
+    return timeline.load({q:x.q.trim(), days:Number(x.days), source:x.source || ''})
   if (op === 'lookup' || op === 'analytics') {
     if (op === 'lookup') {
       lookup = x.q.trim()
@@ -6651,8 +6670,13 @@ signedOutHeader()
 if (browserMode && document.documentElement.dataset.guest === 'true')
   showCampaign()
 else
-  sync()
+  sync({op:'read',screen:'open'})
     .then(() => {
+      if (params.has('activity') && V?.rights.manage) {
+        page='admin'
+        section='Активность'
+        return timeline.load()
+      }
       const review = params.get('review')
       if ((review === 'access' || review === 'listings') && V?.rights.review) {
         page = 'admin'

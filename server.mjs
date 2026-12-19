@@ -1,3 +1,4 @@
+import { activityPage, appAction, clientIP, expireIPs, recordEvent } from "./activity.mjs";
 import http from "node:http";
 import { landing } from "./dist/browser.js";
 import pg from "pg";
@@ -151,6 +152,8 @@ await tx((s) => {
     delete p.illustratedDemo;
   }
 });
+await expireIPs(tx);
+setInterval(() => expireIPs(tx).catch(() => console.warn("IP expiry failed")), 3600000).unref();
 const locks = new Map();
 async function sync(o) {
   if (locks.has(o.id)) return locks.get(o.id);
@@ -206,7 +209,8 @@ setInterval(() => {
   for (const [k, until] of typingUntil)
     if (until <= Date.now()) typingUntil.delete(k);
 }, 10000).unref();
-async function handle(uid, x, web, username, personId, telegramPersonId) {
+async function handle(uid, x, web, username, personId, telegramPersonId, req) {
+  const event = appAction(x);
   const current = (s) => {
     if (!personId) {
       if (telegramPersonId)
@@ -324,6 +328,10 @@ async function handle(uid, x, web, username, personId, telegramPersonId) {
       else delete u.username;
     }
     check(!u.banned, "Доступ приостановлен", 403);
+    if (x.op === "activityPage") {
+      check(staffAccess(u), "Нет доступа", 403);
+      return activityPage(db, s, u, x);
+    }
     if (x.op === "reviewChat") {
       check(rights(u).review, "Нет доступа", 403);
       return reviewChat(s, u, x);
@@ -435,7 +443,12 @@ async function handle(uid, x, web, username, personId, telegramPersonId) {
     const target = x.op === "delete" ? u : s.users.find((p) => p.id === x.id);
     const replaceLegacy =
       x.op === "register" && u.status === "pending" && !u.photo;
+    const duplicate = x.op === "send" && x.nonce &&
+      s.threads.find(t => t.id === x.id)?.messages.some(m => m.from === u.id && m.nonce === x.nonce);
+    const repeatedPayment = x.op === "paymentOpened" && (u.accessRequestedAt || u.managerRequest);
     run(s, u, x, web);
+    if (event && !duplicate && !repeatedPayment)
+      await recordEvent(db, u.uid, web ? "web" : "mini", event, {ip:event === "open" ? clientIP(req) : null});
     if (x.op === "send") typingUntil.delete(x.id + ":" + u.id);
     if (replaceLegacy)
       await db.query("DELETE FROM recordings WHERE id=$1", [u.id]);
@@ -449,6 +462,7 @@ async function handle(uid, x, web, username, personId, telegramPersonId) {
         x.op === "delete" ? u.id : x.id,
       ]);
     if (["delete", "erase"].includes(x.op) && target) {
+      await db.query("DELETE FROM yf_events WHERE uid=$1", [target.uid]);
       await db.query("DELETE FROM yf_accounts WHERE person_id=$1", [target.id]);
       await db.query("DELETE FROM yf_telegram_sessions WHERE person_id=$1", [target.id]);
     }
@@ -462,6 +476,7 @@ const assets = new Map(
   [
     "app.js",
     "chat.js",
+    "timeline.js",
     "lens.webp",
     "browser.js",
     "core.js",
@@ -677,7 +692,7 @@ http
         );
       res.end(
         JSON.stringify(
-          await handle(String(u.id), x, web, u.username, u.personId, u.telegramPersonId),
+          await handle(String(u.id), x, web, u.username, u.personId, u.telegramPersonId, req),
         ),
       );
     } catch (e) {

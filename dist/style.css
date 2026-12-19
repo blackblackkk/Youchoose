@@ -5395,3 +5395,21 @@ nav .nav-unread {
   font-size: 14px;
 }
 .browser-dialog .yf-install-help li + li { margin-top: 6px; }
+
+.ev-panel,.ev-row,.ev-identity,.ev-desc,.ev-panel label { min-width:0; overflow-wrap:anywhere }
+.ev-panel h2 {margin:0}
+.ev-tabs,.ev-pair,.ev-totals {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.ev-tabs {grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
+.ev-tabs button {font-size:13px;line-height:1.25;padding:8px;border-radius:12px}
+.ev-pair > :only-child {grid-column:1/-1}
+.ev-panel :is(input,select) {min-width:0;width:100%}
+.ev-totals span {display:grid;gap:6px;padding:12px;border-radius:14px;background:var(--soft);font-size:12px}
+.ev-totals b {font-size:25px}
+.ev-row {display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:14px;border-top:1px solid var(--line);padding:14px 0 2px;font-size:14px}
+.ev-row > div {display:flex;flex-direction:column;align-items:flex-start;gap:5px}
+.ev-identity button {background:none;color:#256bb5;text-align:left;padding:2px 0;min-height:28px;max-width:100%;overflow-wrap:anywhere;border-radius:0;text-decoration:underline;text-underline-offset:3px}
+.member .ev-identity button {color:#81bfff}
+.ev-ip {white-space:pre-line;overflow-wrap:anywhere;line-height:1.6;font-variant-numeric:tabular-nums}
+@media(max-width:540px){.ev-row{grid-template-columns:1fr;gap:8px}.ev-tabs button{font-size:12px;padding:6px 3px}.ev-panel{padding:14px}}
+
+a.ev-credit {display:block;width:fit-content;background:none;color:inherit;text-decoration:underline;min-height:auto;padding:5px 0;font-size:11px;font-weight:400}
