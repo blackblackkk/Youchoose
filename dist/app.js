@@ -1,3 +1,4 @@
+import { placeMatches } from './places.js'
 import { createTimeline } from './timeline.js'
 import { guideSteps } from './guide.js'
 import { createChats } from './chat.js'
@@ -1941,6 +1942,35 @@ function searchTools() {
   )
 }
 
+function listingGroups(ads, demoOverlay) {
+  const { city, country, ...criteria } = filter
+  const list = searchAds(ads, V.me.id, goal, criteria)
+  const cards = (rows) => rows.map((a) => listingCard(a, demoOverlay)).join('')
+  if (!list.length || (!city && !country)) return cards(list)
+
+  const local = [], other = []
+  for (const ad of list) {
+    if (placeMatches(ad, filter)) local.push(ad)
+    else other.push(ad)
+  }
+  const heading = [city, country].filter(Boolean).join(', ')
+  const elsewhere = city
+    ? tr('В других городах', 'Other cities')
+    : tr('В других странах', 'Other countries')
+  return (
+    '<section class="listing-list"><h3>' + e(heading) + '</h3>' +
+    (cards(local) || '<p>' + tr(
+      'Здесь пока нет подходящих объявлений.',
+      'No matching listings here yet.',
+    ) + '</p>') +
+    '</section>' +
+    (other.length
+      ? '<section class="listing-list"><h3>' + elsewhere + '</h3>' +
+        cards(other) + '</section>'
+      : '')
+  )
+}
+
 function feed() {
   const staffHere = V.staffAccess && !demo && page === 'feed'
   const demoOverlay = staffDemoVisible()
@@ -1969,12 +1999,7 @@ function feed() {
       ) +
       '</div>'
     )
-  const list = searchAds(
-    demoOverlay ? demoCards(V.me.sex) : V.ads,
-    V.me.id,
-    goal,
-    filter,
-  )
+  const groups = listingGroups(demoOverlay ? demoCards(V.me.sex) : V.ads, demoOverlay)
   return (
     '<div class="board">' +
     dashboard() +
@@ -2001,7 +2026,7 @@ function feed() {
         ? staffDemoBanner(demoOverlay, 'toggleFeedDemo')
         : '') +
     '<div class="listing-list">' +
-    (list.map((a) => listingCard(a, demoOverlay)).join('') ||
+    (groups ||
       (goal || Object.values(filter).some(Boolean)
         ? empty(
             tr(
