@@ -99,11 +99,20 @@ export async function control(tx,x) {
   const manager=privileged(actor.role)
   if(x.op==='refs') {
     deny(manager || actor.role==='tech')
+    // The limit is per signed batch, independent of how many links an employee creates.
     deny(Array.isArray(x.links) && x.links.length<=200 && x.links.every(l=>validLink(l?.code)))
-    if(!manager) deny(x.links.length===1 && x.links[0].uid===actor.tg && x.links[0].active===true)
+    if(!manager) deny(x.links.every(l=>l.uid===actor.tg && l.active===true))
+    const codes=x.links.map(l=>l.code)
+    deny(new Set(codes).size===codes.length)
     return tx(async(s,db)=>{
+      // Only a manager can restore disabled links. A stale report from a former
+      // employee must not reactivate one after the manager's sync has committed.
+      if(!manager && codes.length) {
+        const inactive=await db.query('SELECT 1 FROM yf_tech_links WHERE code=ANY($1::text[]) AND NOT active LIMIT 1',[codes])
+        deny(!inactive.rows.length)
+      }
       await saveLinks(db,x.links)
-      const rows=await techStats(s,db,x.links.map(l=>l.code),x.from,x.to)
+      const rows=await techStats(s,db,codes,x.from,x.to)
       return {rows}
     })
   }
@@ -296,10 +305,12 @@ export async function checkReferralIsolation(probe){
       AND relpersistence='t' AND relkind='r' AND relname IN ('yf_tech_links','yf_tech_clicks','yf_tech_starts','yf_events')`)
     deny(Number(guard.n)===4)
     const s={users:[],orders:[]}
-    const code=randomUUID().replaceAll('-','').slice(0,24),uid='90000000001'
-    await saveLinks(probe,[{code,uid,active:true}])
+    const actor={role:'tech',id:'fixture',tg:'90000000001'}
+    const links=Array.from({length:2},()=>({code:randomUUID().replaceAll('-','').slice(0,24),uid:actor.tg,active:true}))
+    const report=async()=> (await control(fn=>fn(s,probe),{op:'refs',actor,links,from:0,to:Date.now()+1})).rows
+    await report()
     const bot='Youfoundappbot'
-    const redirect=async(method,agent)=>{
+    const redirect=async(code,method,agent)=>{
       let location
       await routeControl({method,headers:{'user-agent':agent}},{
         setHeader(){},writeHead(status,headers){deny(status===302);location=headers.Location},end(){}
@@ -307,22 +318,23 @@ export async function checkReferralIsolation(probe){
       deny(location==='https://t.me/'+bot+'?start=yf_'+code)
       return '/start '+new URL(location).searchParams.get('start')
     }
-    await redirect('HEAD','Browser')
-    await redirect('GET','TelegramBot')
-    const cmd=await redirect('GET','Browser')
-    deny(!await attachTech(s,probe,uid,cmd))
-    for(const [id,sex] of [['90000000002','m'],['90000000003','w']]) {
+    await redirect(links[0].code,'HEAD','Browser')
+    await redirect(links[1].code,'GET','TelegramBot')
+    for(const [index,id,sex] of [[0,'90000000002','m'],[1,'90000000003','w']]) {
+      const cmd=await redirect(links[index].code,'GET','Browser')
+      deny(!await attachTech(s,probe,actor.tg,cmd))
       deny(await attachTech(s,probe,id,cmd))
       deny(!await attachTech(s,probe,id,cmd))
+      deny(!await attachTech(s,probe,id,'/start yf_'+links[1-index].code))
       const p=person(s,id)
       Object.assign(p,{sex,name:'fixture',revision:'fixture',status:'approved'})
       if(sex==='m')p.referralPaymentAt=Date.now()
       else p.referralVerifiedAt=Date.now()
     }
-    await redirect('GET','Browser')
-    const [stats]=await techStats(s,probe,[code],0,Date.now()+1)
-    deny(fields.every((k,i)=>stats[k]===[2,2,2,1,1][i]))
-    return Object.fromEntries(fields.map(k=>[k,stats[k]]))
+    const rows=await report()
+    const expected=[[1,1,1,0,1],[1,1,1,1,0]]
+    deny(rows.length===2 && rows.every((r,i)=>r.code===links[i].code && fields.every((k,j)=>r[k]===expected[i][j])))
+    return Object.fromEntries(fields.map(k=>[k,rows[0][k]+rows[1][k]]))
   } finally {await probe.query('ROLLBACK')}
 }
 

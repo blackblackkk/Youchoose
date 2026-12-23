@@ -242,6 +242,51 @@ try {
   assert.deepEqual(await referralAudit(tx),stats)
   await checkReferralIsolation(db)
   assert.deepEqual(await referralAudit(tx),stats)
+  // Two independently measured sources in one Moscow day for the same employee.
+  const now=Date.now
+  try {
+    const from=Date.parse('2026-12-22T21:00:00Z')
+    Date.now=()=>from+3600000
+    const refs=async(actor,links)=>(await control(tx,{op:'refs',actor,links,from,to:from+day})).rows
+    const link=code=>({code,uid:tech.tg,active:true})
+    const a=link('d'.repeat(24)),b=link('e'.repeat(24)),fresh=link('f'.repeat(24))
+    const zero={clicks:0,starts:0,registrations:0,verified:0,payers:0}
+    assert.deepEqual(await refs(tech,[]),[])
+    assert.deepEqual(await refs(tech,[a]),[{code:a.code,...zero}])
+    assert.deepEqual(await refs(tech,[a,b]),[{code:a.code,...zero},{code:b.code,...zero}])
+    await assert.rejects(refs(staff('staff',9),[a]))
+    await assert.rejects(refs(tech,[a,{...b,uid:other.tg}]))
+    await assert.rejects(refs(tech,[a,{...b,active:false}]))
+    await assert.rejects(refs(tech,[a,a]))
+    const second=staff('tech',10)
+    await assert.rejects(refs(second,[fresh,b].map(l=>({...l,uid:second.tg}))))
+    assert.equal(await techClick(tx,fresh.code),false) // Mixed batches roll back in full.
+    for(const l of [a,b,a])assert.equal(await techClick(tx,l.code),true)
+    await tx(async(s,client)=>{
+      for(const [uid,sex,primary,alternate] of [['310001','m',a,b],['310002','w',b,a]]){
+        assert(await attachTech(s,client,uid,'/start yf_'+primary.code))
+        assert(!await attachTech(s,client,uid,'/start yf_'+alternate.code))
+        const p=person(s,uid)
+        Object.assign(p,{sex,name:'fixture',revision:'complete',status:'approved'})
+        if(sex==='m')p.referralPaymentAt=Date.now()
+        else p.referralVerifiedAt=Date.now()
+      }
+    })
+    const paid={code:a.code,clicks:2,starts:1,registrations:1,verified:0,payers:1}
+    const verified={code:b.code,clicks:1,starts:1,registrations:1,verified:1,payers:0}
+    assert.deepEqual(await refs(tech,[b,a]),[verified,paid])
+    assert.deepEqual(await refs(admin,[a,{...b,active:false}]),[paid,verified])
+    await assert.rejects(refs(tech,[a,b]))
+    assert.equal(await techClick(tx,b.code),false)
+    assert.deepEqual(await refs(tech,[a]),[paid])
+    assert.deepEqual(await refs(owner,[a,b]),[paid,verified])
+    assert.deepEqual(await refs(tech,[a,b]),[paid,verified])
+    const many=Array.from({length:201},(_,i)=>link(i.toString(16).padStart(24,'0')))
+    await assert.rejects(refs(tech,many))
+    assert.equal((await refs(tech,many.slice(0,200))).length,200)
+    assert.equal((await refs(tech,many.slice(200))).length,1)
+  } finally {Date.now=now}
+  console.log('Control referrals: same-day links, first touch, per-link results, authority, revocation and batching OK')
   console.log('Control queue: permissions, claim race, media lifecycle, revisions, notification, payment validation, 30/90 days and replay OK')
 } finally {
   await db.close()
