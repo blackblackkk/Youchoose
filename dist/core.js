@@ -977,6 +977,7 @@ export function run(s, u, x, web = true) {
     const registration = u.role === 'user' && u.status === 'new' && !u.revision
     Object.assign(u, u.draft, {
       status: 'pending',
+      submittedAt: now,
       revision: id(),
       reason: '',
       task: str(x.task, 200),
@@ -1148,6 +1149,7 @@ export function run(s, u, x, web = true) {
     Object.assign(ad, {
       ...fields,
       status: 'pending',
+      submittedAt: now,
       revision: id(),
       reason: '',
       hidden: false,

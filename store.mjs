@@ -1,3 +1,4 @@
+import { setupControl } from "./control.mjs";
 import { setupActivity } from "./activity.mjs";
 import { fresh } from "./dist/core.js";
 export async function storage(client) {
@@ -32,6 +33,7 @@ export async function storage(client) {
       [JSON.stringify(fresh())],
     );
     await setupActivity(client);
+    await setupControl(client);
     await client.query("COMMIT");
   } catch (error) {
     await client.query("ROLLBACK");

@@ -1,3 +1,5 @@
+import { routeControl, checkCenter } from "./control.mjs";
+import { forgetTech } from "./tech-refs.mjs";
 import { activityPage, appAction, clientIP, expireIPs, recordEvent } from "./activity.mjs";
 import http from "node:http";
 import { landing } from "./dist/browser.js";
@@ -462,6 +464,7 @@ async function handle(uid, x, web, username, personId, telegramPersonId, req) {
         x.op === "delete" ? u.id : x.id,
       ]);
     if (["delete", "erase"].includes(x.op) && target) {
+      await forgetTech(db, target.uid);
       await db.query("DELETE FROM yf_events WHERE uid=$1", [target.uid]);
       await db.query("DELETE FROM yf_accounts WHERE person_id=$1", [target.id]);
       await db.query("DELETE FROM yf_telegram_sessions WHERE person_id=$1", [target.id]);
@@ -529,6 +532,8 @@ http
     try {
       const url = new URL(req.url, ORIGIN),
         path = url.pathname;
+      if (path === "/internal/yf-center" || path.startsWith("/r/"))
+        return await routeControl(req, res, tx, path, connectedBotName);
       if (req.method === "GET") {
         if (path === "/healthz") {
           res.setHeader("Content-Type", "application/json");
@@ -707,6 +712,8 @@ http
     }
   })
   .listen(Number(process.env.PORT || 3000), process.env.HOST || "127.0.0.1");
+if (process.env.YF_CENTER_URL && process.env.YF_CENTER_KEY)
+  checkCenter().catch(() => console.warn("Control Center handshake unavailable"));
 if (BOT_TOKEN && process.env.BOT_ENABLED !== "false")
   startBot(tx).catch(() => console.warn("Check bot token or webhook"));
 setInterval(async () => {

@@ -1,0 +1,168 @@
+// Exercise the same database lock, moderation and access grants as the primary bot.
+// No external requests, customer data or real credentials.
+import assert from 'node:assert/strict'
+import { PGlite } from '@electric-sql/pglite'
+import { storage } from './store.mjs'
+import { day, person, run } from './dist/core.js'
+import { savePhoto } from './media.mjs'
+import { control } from './control.mjs'
+
+const db = new PGlite()
+const staff = (role, n) => ({ id:'staff-' + n, tg:String(900000000 + n), role })
+const mod = staff('mod',1), other = staff('mod',2), admin = staff('admin',3)
+const owner = staff('owner',4), blocked = staff('admin',5), tech = staff('tech',6)
+const woman = '100000001', author = '100000002', buyer = '100000003'
+const photo = 'data:image/jpeg;base64,cGhvdG8='
+const video = 'data:video/mp4;base64,dmlkZW8='
+const post = { op:'post', goals:['Общение'], title:'Книжный клуб', body:'Ищу компанию на выставку', country:'Россия', city:'Москва' }
+const confirmed = { amount:70, days:30, paymentConfirmed:true }
+
+try {
+  const tx = await storage(db)
+  const queue = async (actor=admin) => (await control(tx,{ op:'queue', actor })).items
+  const get = async (kind) => (await queue()).find((r) => r.kind === kind)
+  const review = async (actor, row, action, fields={}) =>
+    control(tx,{ op:'review', actor, key:row.key, action, ...fields })
+  const denied = (...args) => assert.rejects(review(...args))
+  const profile = (uid) => tx((s) => s.users.find((p) => p.uid === uid))
+  const createVerification = (uid) => tx(async (s,client) => {
+    const p = person(s,uid)
+    p.alerts = true
+    run(s,p,{ op:'beginEntry',sex:'w',adult:true,consent:true },false)
+    await savePhoto(client,p,photo)
+    await client.query('INSERT INTO recordings(id,video) VALUES ($1,$2)',[p.id,video])
+    run(s,p,{ op:'profile',consent:true,task:'Поднимите руку' },false)
+    return p.id
+  })
+  const stored = async (id) => {
+    const { rows } = await tx.query(
+      'SELECT EXISTS(SELECT 1 FROM recordings WHERE id=$1) AS video, EXISTS(SELECT 1 FROM portraits WHERE id=$1) AS photo',
+      [id],
+    )
+    return rows[0]
+  }
+  const vid = await createVerification(woman)
+  await tx((s) => {
+    const p = Object.assign(person(s,author),{
+      name:'Автор', sex:'w', status:'approved', photo:crypto.randomUUID(), alerts:true,
+    })
+    run(s,p,post,false)
+    const b = person(s,buyer)
+    b.alerts = true
+    run(s,b,{ op:'beginEntry',sex:'m',adult:true },false)
+    run(s,b,{ op:'paymentOpened' },false)
+    person(s,blocked.tg).banned = true
+  })
+  const initial = await queue(mod)
+  assert.deepEqual(initial.map((i) => i.kind).sort(),['ad','payment','verify'])
+  assert(!JSON.stringify(initial).includes('base64,'))
+  assert.equal(initial.find((i) => i.kind === 'payment').price30,undefined)
+  assert.equal(initial.find((i) => i.kind === 'payment').price90,undefined)
+  await assert.rejects(queue(tech))
+  await assert.rejects(queue(blocked))
+  const verify = await get('verify')
+  await denied({ ...mod,tg:woman },verify,'take')
+  await denied(blocked,verify,'take')
+  await denied(tech,verify,'take')
+  await denied(mod,verify,'media')
+  await denied(mod,verify,'accept')
+  const race = await Promise.allSettled([mod,other].map((r) => review(r,verify,'take')))
+  assert.equal(race.filter((r) => r.status === 'fulfilled').length,1)
+  const [winner,loser] = race[0].status === 'fulfilled' ? [mod,other] : [other,mod]
+  const assigned = await get('verify')
+  assert.equal(assigned.claimedBy,winner.id)
+  assert(assigned.claimUntil > Date.now())
+  await denied(loser,verify,'media')
+  await denied(loser,verify,'release')
+  await denied(loser,verify,'accept')
+  const media = await review(winner,verify,'media')
+  assert.equal(media.photo,photo)
+  assert.equal(media.video,video)
+  assert.equal((await review(winner,verify,'accept')).ok,true)
+  const verified = await profile(woman)
+  assert.equal(verified.status,'approved')
+  assert(verified.referralVerifiedAt)
+  assert.deepEqual(await stored(vid),{ video:false,photo:true })
+  await denied(winner,verify,'media')
+  await denied(winner,verify,'accept')
+
+  const rejectedId = await createVerification('100000004')
+  const rejected = await get('verify')
+  await review(admin,rejected,'take')
+  await tx.query('DELETE FROM recordings WHERE id=$1',[rejectedId])
+  await denied(admin,rejected,'accept')
+  await denied(admin,rejected,'reject',{ reason:' ' })
+  await review(admin,rejected,'reject',{ reason:'Повторите видео' })
+  assert.equal((await profile('100000004')).reason,'Повторите видео')
+  assert.deepEqual(await stored(rejectedId),{ video:false,photo:false })
+
+  const ad = await get('ad')
+  await denied({ ...mod,tg:author },ad,'take')
+  await review(mod,ad,'take')
+  // An author edits the advert directly in the main app while it is under review.
+  await tx((s) => run(s,person(s,author),{ ...post,id:s.ads[0].id,body:'Обновлённое описание' },false))
+  await denied(mod,ad,'accept')
+  assert.equal(await tx((s) => s.ads[0].status),'pending')
+  const revised = await get('ad')
+  assert.notEqual(ad.key,revised.key)
+  await review(mod,revised,'take')
+  await denied(mod,revised,'media')
+  await tx.query('UPDATE yf_control_claims SET expires=0 WHERE key=$1',[revised.key])
+  await denied(mod,revised,'accept')
+  await review(other,revised,'take')
+  await review(other,revised,'accept')
+  await tx((s) => {
+    assert.equal(s.ads[0].status,'approved')
+    assert(s.ads[0].published)
+    assert(s.jobs.some((j) => j.uid === author && j.text.includes('одобрено')))
+  })
+
+  const payment = await get('payment')
+  assert.equal(payment.price30,70)
+  assert.equal(payment.price90,120)
+  await denied({ ...admin,tg:buyer },payment,'take')
+  await review(mod,payment,'take')
+  await denied(mod,payment,'accept',confirmed)
+  await denied(mod,payment,'reject',{ reason:'Возврат' })
+  await review(mod,payment,'release')
+  await denied(admin,payment,'accept',confirmed)
+  await review(admin,payment,'take')
+  await denied(admin,payment,'reject',{ reason:'Возврат' })
+  await denied(admin,payment,'accept',{...confirmed,paymentConfirmed:false})
+  await denied(admin,payment,'accept',{...confirmed,amount:120})
+  await denied(admin,payment,'accept',{...confirmed,days:60})
+  assert.equal((await profile(buyer)).base,0)
+  const before = Date.now()
+  await review(admin,payment,'accept',confirmed)
+  const granted = await profile(buyer)
+  assert(granted.base >= before + 30*day && granted.base <= Date.now() + 30*day)
+  assert(granted.referralPaymentAt && !granted.accessRequestedAt)
+  await denied(admin,payment,'accept',confirmed)
+  await denied(owner,payment,'take')
+  assert.equal((await profile(buyer)).base,granted.base)
+  assert.equal(await tx((s) => s.audit.filter((a) => a.action === 'confirmSubscriptionPayment').length),1)
+  assert.equal((await queue()).length,0)
+
+  const quarterly = '100000005'
+  await tx((s) => {
+    const p = person(s,quarterly)
+    run(s,p,{ op:'beginEntry',sex:'m',adult:true },false)
+    run(s,p,{ op:'paymentOpened' },false)
+  })
+  const q = await get('payment')
+  await review(owner,q,'take')
+  await review(owner,q,'accept',{ amount:120,days:90,paymentConfirmed:true })
+  assert((await profile(quarterly)).base >= before + 90*day)
+  assert.equal((await queue()).length,0)
+  assert.equal(await profile(owner.tg),undefined)
+  const { receipts } = await control(tx,{ op:'queue',actor:owner })
+  assert.equal(receipts.filter((r) => r.kind === 'verify').length,1)
+  assert.deepEqual(receipts.filter((r) => r.kind === 'payment').map((r) => r.amount).sort((a,b) => a-b),[70,120])
+  const ack = { op:'ack',actor:owner,ids:receipts.map((r) => r.id) }
+  await control(tx,ack)
+  await control(tx,ack)
+  assert.deepEqual((await control(tx,{ op:'queue',actor:owner })).receipts,[])
+  console.log('Control queue: permissions, claim race, media lifecycle, revisions, notification, payment validation, 30/90 days and replay OK')
+} finally {
+  await db.close()
+}

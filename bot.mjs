@@ -1,3 +1,4 @@
+import { attachTech } from './tech-refs.mjs'
 import { recordBotEvent, recordEvent } from './activity.mjs'
 import { issueCode } from './login-code.mjs'
 import { randomInt, randomUUID } from 'node:crypto'
@@ -317,6 +318,10 @@ export async function handleUpdate(update, tx) {
   const uid = String(from.id)
   const text = callback ? '/start' : m.text || ''
   const cmd = text.split(/[ @]/)[0]
+  if (cmd === '/start' && text.includes(' yf_') && !from.is_bot)
+    await tx((s, db) => attachTech(s, db, uid, text)).catch(() =>
+      console.warn('Referral attribution unavailable'),
+    )
   await recordBotEvent(tx, from, m, cmd, callback)
   if (cmd === '/off') {
     return api('sendMessage', {
