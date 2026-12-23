@@ -1,7 +1,7 @@
 import { attachTech } from './tech-refs.mjs'
 import { recordBotEvent, recordEvent } from './activity.mjs'
 import { issueCode } from './login-code.mjs'
-import { createHash, randomInt, randomUUID } from 'node:crypto'
+import { randomInt, randomUUID } from 'node:crypto'
 import { normalizeMedia, savePhoto } from './media.mjs'
 import { readFileSync } from 'node:fs'
 import {
@@ -705,24 +705,6 @@ export async function applyBrand(me, tx) {
       )
     }
   }
-}
-
-// One short-lived, owner-requested sandbox enrolment. Existing private bot
-// commands are only a lookup hint. Confirm the current identity with Telegram.
-export async function invitedTester(tx) {
-  if (Date.now() > Date.parse('2026-12-26T20:59:59Z')) return
-  const invited = '7f83474eb691d5f5f09239777fd02cb8d1bebeff6dca94384ba0f0302164fff8'
-  const { rows } = await tx.query(
-    `SELECT DISTINCT uid FROM yf_events WHERE channel='bot' AND handle IS NOT NULL
-       AND encode(sha256(convert_to(lower(handle),'UTF8')),'hex')=$1 LIMIT 2`,
-    [invited],
-  )
-  if (rows.length !== 1 || !/^[1-9]\d{3,15}$/.test(rows[0].uid)) return
-  const uid = rows[0].uid
-  const chat = await api('getChat', { chat_id: uid }, 6000)
-  if (chat?.type !== 'private' || String(chat.id) !== uid || !Number.isSafeInteger(chat.id) || !chat.username) return
-  if (createHash('sha256').update(chat.username.toLowerCase()).digest('hex') !== invited) return
-  return { type: 'private', id: chat.id, username: chat.username }
 }
 
 export async function startBot(tx) {

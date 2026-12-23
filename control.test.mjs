@@ -2,7 +2,6 @@
 // No external requests, customer data or real credentials.
 import assert from 'node:assert/strict'
 import { PGlite } from '@electric-sql/pglite'
-import { invitedTester } from './bot.mjs'
 import { storage } from './store.mjs'
 import { day, person, run } from './dist/core.js'
 import { savePhoto } from './media.mjs'
@@ -22,34 +21,6 @@ const confirmed = { amount:70, days:30, paymentConfirmed:true }
 
 try {
   const tx = await storage(db)
-  if (process.env.YF_TEST_HANDLE) {
-    const username=process.env.YF_TEST_HANDLE, uid='123456781'
-    const send=globalThis.fetch, now=Date.now
-    try {
-      Date.now=()=>Date.parse('2026-12-23T12:00:00Z')
-      const mock=(name,id=Number(uid))=>{globalThis.fetch=async (url,{body})=>{
-        assert.equal(JSON.parse(body).chat_id,uid)
-        assert(url.endsWith('/getChat'))
-        return Response.json({ok:true,result:{type:'private',id,username:name,first_name:'not shared'}})
-      }}
-      mock(username)
-      assert.equal(await invitedTester(tx),undefined)
-      const add=who=>tx.query("INSERT INTO yf_events(uid,stamp,channel,action,handle) VALUES ($1,1,'bot','start',$2)",[who,username])
-      await add(uid)
-      assert.deepEqual(await invitedTester(tx),{type:'private',id:Number(uid),username})
-      mock('changed')
-      assert.equal(await invitedTester(tx),undefined)
-      mock(username,Number(uid)+1)
-      assert.equal(await invitedTester(tx),undefined)
-      mock(username)
-      await add('123456782')
-      assert.equal(await invitedTester(tx),undefined)
-      await tx.query("DELETE FROM yf_events WHERE stamp=1")
-    }finally{
-      globalThis.fetch=send
-      Date.now=now
-    }
-  }
   const queue = async (actor=admin) => (await control(tx,{ op:'queue', actor })).items
   const get = async (kind) => (await queue()).find((r) => r.kind === kind)
   const review = async (actor, row, action, fields={}) =>
@@ -122,8 +93,7 @@ try {
       signals.push({url:String(url),headers,expected,payload:JSON.parse(body)})
       return Response.json({ok:true,sent:2,failed:0,recipients:3,admins:2,mods:1,developer:0,private:woman})
     }
-    const privateChat={id:123456780,type:'private',username:'tester'}
-    const stop=startCenterRelay(tx,async()=>privateChat)
+    const stop=startCenterRelay(tx)
     for(const delay of [10000,35000,35000]){
       const t=pendingTimers.shift()
       assert.equal(t.ms,delay)
@@ -131,7 +101,6 @@ try {
     }
     stop()
     assert.equal(signals.length,3)
-    assert.deepEqual(signals.map(s=>s.payload.tester),[privateChat,undefined,undefined])
     assert.equal(new Set(signals.map(s=>s.payload.nonce)).size,3)
     for(const {url,headers,expected,payload} of signals){
       assert.equal(url,'https://test.chatgpt.site/api')
