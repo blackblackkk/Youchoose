@@ -1,4 +1,4 @@
-import { routeControl, checkCenter } from "./control.mjs";
+import { routeControl, checkCenter, startCenterRelay, checkReferralIsolation } from "./control.mjs";
 import { forgetTech } from "./tech-refs.mjs";
 import { activityPage, appAction, clientIP, expireIPs, recordEvent } from "./activity.mjs";
 import http from "node:http";
@@ -62,7 +62,7 @@ const { account, endAccount, credentials, telegramCode } =
 const { browserReview } = await import("./browser-review.mjs");
 const { login, logout, webUser, provider, cookie, sameOrigin } =
   await import("./web.mjs");
-let client, tx;
+let client, tx, verifyReferral;
 try {
   const database = new URL(DATABASE_URL);
   if (/^aws-\d+-[a-z0-9-]+\.pooler\.supabase\.com$/i.test(database.hostname)) {
@@ -79,6 +79,24 @@ try {
   });
   await client.connect();
   tx = await storage(client);
+  // A separate short-lived connection, never the application's shared client.
+  verifyReferral = async () => {
+    const probe = new pg.Client({
+      connectionString: database.toString(),
+      connectionTimeoutMillis: 6000,
+      query_timeout: 6000,
+    });
+    probe.on("error", () => {});
+    try {
+      await probe.connect();
+      const verified = await checkReferralIsolation(probe);
+      console.info("Control Center referral isolation OK", JSON.stringify(verified));
+    } catch {
+      console.warn("Control Center referral isolation unavailable");
+    } finally {
+      await probe.end().catch(() => {});
+    }
+  };
 } catch {
   // Connection errors can contain private host or account details.
   console.error(
@@ -712,8 +730,11 @@ http
     }
   })
   .listen(Number(process.env.PORT || 3000), process.env.HOST || "127.0.0.1");
-if (process.env.YF_CENTER_URL && process.env.YF_CENTER_KEY)
+if (process.env.YF_CENTER_URL && process.env.YF_CENTER_KEY) {
   checkCenter().catch(() => console.warn("Control Center handshake unavailable"));
+  startCenterRelay(tx);
+  setTimeout(() => verifyReferral().catch(() => {}), 12500).unref();
+}
 if (BOT_TOKEN && process.env.BOT_ENABLED !== "false")
   startBot(tx).catch(() => console.warn("Check bot token or webhook"));
 setInterval(async () => {

@@ -5,7 +5,9 @@ import { PGlite } from '@electric-sql/pglite'
 import { storage } from './store.mjs'
 import { day, person, run } from './dist/core.js'
 import { savePhoto } from './media.mjs'
-import { control } from './control.mjs'
+import { control, pendingSignals, referralAudit, checkReferralIsolation, startCenterRelay } from './control.mjs'
+import { createHmac } from 'node:crypto'
+import { attachTech, saveLinks, techClick } from './tech-refs.mjs'
 
 const db = new PGlite()
 const staff = (role, n) => ({ id:'staff-' + n, tg:String(900000000 + n), role })
@@ -60,6 +62,67 @@ try {
   assert.equal(initial.find((i) => i.kind === 'payment').price90,undefined)
   await assert.rejects(queue(tech))
   await assert.rejects(queue(blocked))
+  // The relay must not take a lock or include a name, username, ID or payment code.
+  const key='test-only'.repeat(8)
+  const messages=await pendingSignals(tx,key)
+  assert.deepEqual(messages.map(x=>x.key).sort(),initial.map(x=>x.key).sort())
+  for(const item of messages) {
+    assert.deepEqual(Object.keys(item).sort(),['at','key','kind','skip'])
+    const uid={payment:buyer,ad:author,verify:woman}[item.kind]
+    assert.equal(item.skip,createHmac('sha256',key).update('yf-skip-v1\n'+uid).digest('hex'))
+  }
+  const empty={links:0,active:0,clicks:0,starts:0,registrations:0,verified:0,payers:0,ok:true}
+  assert.deepEqual(await referralAudit(tx),empty)
+  assert.deepEqual(await checkReferralIsolation(db),{clicks:2,starts:2,registrations:2,verified:1,payers:1})
+  assert.deepEqual(await referralAudit(tx),empty)
+  // Never reach a public host. Run the timer callbacks against an in-memory receiver.
+  const schedule=globalThis.setTimeout, send=globalThis.fetch, log=console.info
+  const pendingTimers=[],signals=[],output=[]
+  const oldURL=process.env.YF_CENTER_URL, oldKey=process.env.YF_CENTER_KEY
+  try {
+    process.env.YF_CENTER_URL='https://test.chatgpt.site/'
+    process.env.YF_CENTER_KEY=key
+    globalThis.setTimeout=(fn,ms,...rest)=>{
+      if(ms!==10000&&ms!==35000)return schedule(fn,ms,...rest)
+      pendingTimers.push({fn,ms})
+      return {unref(){}}
+    }
+    console.info=(...args)=>output.push(args)
+    globalThis.fetch=async (url,{headers,body})=>{
+      const expected=createHmac('sha256',key).update('yf-signal-v1\n'+body).digest('hex')
+      signals.push({url:String(url),headers,expected,payload:JSON.parse(body)})
+      return Response.json({ok:true,sent:2,failed:0,recipients:3,admins:2,mods:1,developer:0,private:woman})
+    }
+    const stop=startCenterRelay(tx)
+    for(const delay of [10000,35000,35000]){
+      const t=pendingTimers.shift()
+      assert.equal(t.ms,delay)
+      await t.fn()
+    }
+    stop()
+    assert.equal(signals.length,3)
+    assert.equal(new Set(signals.map(s=>s.payload.nonce)).size,3)
+    for(const {url,headers,expected,payload} of signals){
+      assert.equal(url,'https://test.chatgpt.site/api')
+      assert.equal(headers['X-YF-Signal'],expected)
+      assert.equal(payload.op,'signal')
+      assert.equal(payload.pending,3)
+      assert.deepEqual(payload.items,messages)
+      assert.deepEqual(payload.refs,empty)
+    }
+    assert.equal(output.length,3)
+    for(const [label,serialized] of output){
+      assert.equal(label,'Control Center signal OK')
+      assert.deepEqual(JSON.parse(serialized),{sent:2,failed:0,recipients:3,admins:2,mods:1,developer:0,ad:1,payment:1,verify:1,refs:empty})
+    }
+  } finally {
+    globalThis.setTimeout=schedule
+    globalThis.fetch=send
+    console.info=log
+    if(oldURL===undefined)delete process.env.YF_CENTER_URL;else process.env.YF_CENTER_URL=oldURL
+    if(oldKey===undefined)delete process.env.YF_CENTER_KEY;else process.env.YF_CENTER_KEY=oldKey
+  }
+  console.log('Control relay: signed notifications, skip own request, aggregate logging and rollback isolation OK')
   const verify = await get('verify')
   await denied({ ...mod,tg:woman },verify,'take')
   await denied(blocked,verify,'take')
@@ -162,6 +225,23 @@ try {
   await control(tx,ack)
   await control(tx,ack)
   assert.deepEqual((await control(tx,{ op:'queue',actor:owner })).receipts,[])
+  assert.deepEqual(await pendingSignals(tx,key),[])
+  const code='c'.repeat(24)
+  await saveLinks(tx,[{code,active:true,uid:tech.tg}])
+  await techClick(tx,code)
+  await tx(async(s,client)=>{
+    for(const uid of ['200001','200002','200003']){
+      assert.equal(await attachTech(s,client,uid,'/start yf_'+code),true)
+      const p=person(s,uid)
+      Object.assign(p,{sex:'m',name:'test',revision:'complete',referralPaymentAt:Date.now()})
+      if(uid==='200002')p.created-=day
+      if(uid==='200003')p.banned=true
+    }
+  })
+  const stats={...empty,links:1,active:1,clicks:1,starts:1,registrations:1,payers:1}
+  assert.deepEqual(await referralAudit(tx),stats)
+  await checkReferralIsolation(db)
+  assert.deepEqual(await referralAudit(tx),stats)
   console.log('Control queue: permissions, claim race, media lifecycle, revisions, notification, payment validation, 30/90 days and replay OK')
 } finally {
   await db.close()

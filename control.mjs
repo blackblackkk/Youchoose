@@ -1,7 +1,7 @@
 import {createHash, createHmac, timingSafeEqual, randomUUID} from 'node:crypto'
-import {applicantTelegram, baseOptions, run, day} from './dist/core.js'
+import {applicantTelegram, baseOptions, run, day, person} from './dist/core.js'
 import {dropPhoto} from './media.mjs'
-import {setupTech, saveLinks, techClick, techStats} from './tech-refs.mjs'
+import {setupTech, saveLinks, techClick, techStats, attachTech} from './tech-refs.mjs'
 
 const deny = (ok, message = 'Нет доступа.', status = 403) => {
   if (!ok) throw Object.assign(new Error(message), {status})
@@ -25,10 +25,11 @@ export async function setupControl(db) {
 function pending(s, actor) {
   const people = new Map(s.users.map(u => [u.id,u]))
   const items = []
-  const tariffs = baseOptions(s.settings)
+  const tariffs = actor && baseOptions(s.settings)
   const add = (kind,u,revision,at,ad) => {
-    if (!u || u.banned || u.uid===actor.tg || !revision) return
+    if (!u || u.banned || (actor && u.uid===actor.tg) || !revision) return
     const key = digest([kind,ad?.id || u.id,revision].join('/'))
+    if (!actor) {items.push({key,kind,at:Number(at)||0,uid:u.uid});return}
     const dto = {
       key, kind, name: u.name || (kind==='payment'?'Заявка на подписку':'Участник You Found'),
       at: Number(at)||0, sex:u.sex, age:u.age, city:ad?.city || u.city,
@@ -215,3 +216,159 @@ export async function checkCenter(){
   }
 }
 
+
+// No FOR UPDATE, no queue claims and no network calls inside a DB transaction.
+// Use the exact same pending predicate and revision IDs as interactive reviews.
+export async function pendingSignals(tx,key) {
+  const {rows:[state]}=await tx.query(`
+    WITH src AS (SELECT data FROM platform WHERE id=1),
+         ads AS (SELECT ad FROM src, jsonb_array_elements(data->'ads') ad WHERE ad->>'status'='pending')
+    SELECT
+      (SELECT coalesce(jsonb_agg(jsonb_build_object(
+        'id',u->'id','uid',u->'uid','role',u->'role','status',u->'status',
+        'revision',u->'revision','sex',u->'sex','banned',u->'banned',
+        'created',u->'created','submittedAt',u->'submittedAt',
+        'accessRequestedAt',u->'accessRequestedAt','managerRequest',u->'managerRequest'
+      )), '[]') FROM jsonb_array_elements(data->'users') u
+       WHERE u->>'status'='pending' OR u ? 'accessRequestedAt' OR u ? 'managerRequest'
+          OR u->>'id' IN (SELECT ad->>'owner' FROM ads)) AS users,
+      (SELECT coalesce(jsonb_agg(jsonb_build_object(
+        'id',ad->'id','owner',ad->'owner','until',ad->'until',
+        'status',ad->'status','revision',ad->'revision',
+        'created',ad->'created','submittedAt',ad->'submittedAt'
+      )), '[]') FROM ads) AS ads
+    FROM src`)
+  return pending(state,null).map(({key:revision,kind,at,uid})=>{
+    const row={key:revision,kind,at}
+    if(/^[1-9]\d{0,15}$/.test(uid))
+      row.skip=createHmac('sha256',key).update('yf-skip-v1\n'+uid).digest('hex')
+    return row
+  }).sort((a,b)=>a.at-b.at)
+}
+
+const fields=['clicks','starts','registrations','verified','payers']
+const emptyRefs=()=>({links:0,active:0,clicks:0,starts:0,registrations:0,verified:0,payers:0,ok:false})
+export async function referralAudit(tx){
+  // Read only cohort members. No names, contact details or photo/video data.
+  const {rows:links}=await tx.query('SELECT code,active FROM yf_tech_links')
+  const result={...emptyRefs(),links:links.length,active:links.filter(r=>r.active).length}
+  const to=Date.now()+1
+  const {rows:[state]}=await tx.query(`
+    WITH cohort AS (SELECT uid,stamp FROM yf_tech_starts WHERE stamp>=0 AND stamp<$1)
+    SELECT
+      (SELECT coalesce(jsonb_agg(jsonb_build_object(
+        'uid',u->'uid', 'created',u->'created', 'role',u->'role', 'banned',u->'banned',
+        'illustratedDemo',u->'illustratedDemo','firstEntry',u->'firstEntry',
+        'revision',coalesce(u->>'revision','')<>'','name',coalesce(u->>'name','')<>'',
+        'sex',u->'sex', 'referralVerifiedAt',u->'referralVerifiedAt',
+        'photo',coalesce(u->>'photo','')<>'', 'status',u->'status',
+        'referralPaymentAt',u->'referralPaymentAt'
+      )), '[]') FROM jsonb_array_elements(data->'users') u WHERE u->>'uid' IN (SELECT uid FROM cohort)) AS users,
+      (SELECT coalesce(jsonb_agg(jsonb_build_object(
+        'uid',o->'uid','amount',o->'amount','status',o->'status','paid',o->'paid','plan',o->'plan'
+      )), '[]') FROM jsonb_array_elements(data->'orders') o WHERE o->>'uid' IN (SELECT uid FROM cohort)) AS orders,
+      (SELECT count(*) FROM cohort c WHERE NOT EXISTS (
+         SELECT 1 FROM jsonb_array_elements(data->'users') u WHERE u->>'uid'=c.uid AND (
+           (u->>'created')::bigint < c.stamp OR u->>'role' IS DISTINCT FROM 'user'
+           OR u->>'banned'='true' OR u->>'illustratedDemo'='true'))) AS starts,
+      (SELECT coalesce(sum(hits),0) FROM yf_tech_clicks WHERE day_start>=0 AND day_start<$1) AS clicks
+    FROM platform WHERE id=1`,[to])
+  const stats=await techStats(state,tx,links.map(l=>l.code),0,to)
+  for(const row of stats)for(const field of fields)result[field]+=row[field]
+  result.ok=stats.length===links.length && Number(state.clicks)===result.clicks &&
+    Number(state.starts)===result.starts && stats.every(r=>r.registrations<=r.starts && r.verified+r.payers<=r.starts)
+  return result
+}
+
+// Self-test the real PostgreSQL adapter, redirect handler, first-touch attribution
+// and cohort calculations. This is only called on a dedicated, disposable connection.
+export async function checkReferralIsolation(probe){
+  await probe.query('BEGIN')
+  try {
+    await probe.query('SET LOCAL search_path TO pg_temp')
+    await probe.query("SET LOCAL statement_timeout = '4s'")
+    await probe.query("SET LOCAL idle_in_transaction_session_timeout = '10s'")
+    await probe.query('CREATE TEMP TABLE yf_tech_links (code text PRIMARY KEY,owner_key text NOT NULL,active boolean NOT NULL) ON COMMIT DROP')
+    await probe.query('CREATE TEMP TABLE yf_tech_clicks (code text,day_start bigint,hits bigint,PRIMARY KEY(code,day_start)) ON COMMIT DROP')
+    await probe.query('CREATE TEMP TABLE yf_tech_starts (uid text PRIMARY KEY,code text,stamp bigint) ON COMMIT DROP')
+    await probe.query('CREATE TEMP TABLE yf_events (uid text,action text) ON COMMIT DROP')
+    const {rows:[guard]}=await probe.query(`SELECT count(*) AS n FROM pg_catalog.pg_class WHERE relnamespace=pg_catalog.pg_my_temp_schema()
+      AND relpersistence='t' AND relkind='r' AND relname IN ('yf_tech_links','yf_tech_clicks','yf_tech_starts','yf_events')`)
+    deny(Number(guard.n)===4)
+    const s={users:[],orders:[]}
+    const code=randomUUID().replaceAll('-','').slice(0,24),uid='90000000001'
+    await saveLinks(probe,[{code,uid,active:true}])
+    const bot='Youfoundappbot'
+    const redirect=async(method,agent)=>{
+      let location
+      await routeControl({method,headers:{'user-agent':agent}},{
+        setHeader(){},writeHead(status,headers){deny(status===302);location=headers.Location},end(){}
+      },probe,'/r/'+code,bot)
+      deny(location==='https://t.me/'+bot+'?start=yf_'+code)
+      return '/start '+new URL(location).searchParams.get('start')
+    }
+    await redirect('HEAD','Browser')
+    await redirect('GET','TelegramBot')
+    const cmd=await redirect('GET','Browser')
+    deny(!await attachTech(s,probe,uid,cmd))
+    for(const [id,sex] of [['90000000002','m'],['90000000003','w']]) {
+      deny(await attachTech(s,probe,id,cmd))
+      deny(!await attachTech(s,probe,id,cmd))
+      const p=person(s,id)
+      Object.assign(p,{sex,name:'fixture',revision:'fixture',status:'approved'})
+      if(sex==='m')p.referralPaymentAt=Date.now()
+      else p.referralVerifiedAt=Date.now()
+    }
+    await redirect('GET','Browser')
+    const [stats]=await techStats(s,probe,[code],0,Date.now()+1)
+    deny(fields.every((k,i)=>stats[k]===[2,2,2,1,1][i]))
+    return Object.fromEntries(fields.map(k=>[k,stats[k]]))
+  } finally {await probe.query('ROLLBACK')}
+}
+
+export function startCenterRelay(tx) {
+  const key=process.env.YF_CENTER_KEY
+  let url
+  try {url=new URL('/api',process.env.YF_CENTER_URL)}catch{return}
+  if(!key||key.length<40||url.protocol!=='https:'||!url.hostname.endsWith('.chatgpt.site')||url.username||url.password)return
+  let timer,stopped=false,round=0,audited=0,refs=emptyRefs(),previous='',cursor=0
+  async function tick(){
+    try{
+      const list=await pendingSignals(tx,key)
+      const now=Date.now()
+      const audit=now-audited>=600000
+      if(audit){
+        refs=await referralAudit(tx).catch(()=>emptyRefs())
+        if(refs.ok)audited=now
+      }
+      if(round>=3&&!list.length&&!previous&&!audit)return
+      if(cursor>=list.length)cursor=0
+      const items=list.slice(cursor,cursor+2000)
+      const body=JSON.stringify({op:'signal',timestamp:Date.now(),nonce:randomUUID(),pending:list.length,items,refs})
+      const signature=createHmac('sha256',key).update('yf-signal-v1\n'+body).digest('hex')
+      const response=await fetch(url,{
+        method:'POST',redirect:'error',signal:AbortSignal.timeout(22000),
+        headers:{'Content-Type':'application/json','X-YF':'1','X-YF-Signal':signature},body,
+      })
+      const res=response.ok&&await response.json()
+      if(!res?.ok) {
+        console.warn('Control Center signal retry',response.status)
+        return
+      }
+      const totals={}
+      for(const field of ['recipients','sent','failed','admins','mods','developer']){
+        totals[field]=Number.isSafeInteger(res[field])&&res[field]>=0?res[field]:0
+      }
+      for(const kind of ['ad','payment','verify'])totals[kind]=list.filter(r=>r.kind===kind).length
+      const signatureOfList=list.map(r=>r.key).join(',')
+      if(round<3||audit||signatureOfList!==previous||totals.sent||totals.failed)
+        console.info('Control Center signal OK',JSON.stringify({...totals,refs}))
+      previous=signatureOfList
+      cursor+=items.length
+      round++
+    }catch{console.warn('Control Center signal unavailable')}
+    finally{if(!stopped)timer=setTimeout(tick,35000).unref()}
+  }
+  timer=setTimeout(tick,10000).unref()
+  return ()=>{stopped=true;clearTimeout(timer)}
+}
