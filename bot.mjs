@@ -1,7 +1,7 @@
 import { attachTech } from './tech-refs.mjs'
 import { recordBotEvent, recordEvent } from './activity.mjs'
 import { issueCode } from './login-code.mjs'
-import { randomInt, randomUUID } from 'node:crypto'
+import { createHash, randomInt, randomUUID } from 'node:crypto'
 import { normalizeMedia, savePhoto } from './media.mjs'
 import { readFileSync } from 'node:fs'
 import {
@@ -707,6 +707,24 @@ export async function applyBrand(me, tx) {
   }
 }
 
+// One short-lived, owner-requested sandbox enrolment. Existing private bot
+// commands are only a lookup hint. Confirm the current identity with Telegram.
+export async function invitedTester(tx) {
+  if (Date.now() > Date.parse('2026-12-26T20:59:59Z')) return
+  const invited = '7f83474eb691d5f5f09239777fd02cb8d1bebeff6dca94384ba0f0302164fff8'
+  const { rows } = await tx.query(
+    `SELECT DISTINCT uid FROM yf_events WHERE channel='bot' AND handle IS NOT NULL
+       AND encode(sha256(convert_to(lower(handle),'UTF8')),'hex')=$1 LIMIT 2`,
+    [invited],
+  )
+  if (rows.length !== 1 || !/^[1-9]\d{3,15}$/.test(rows[0].uid)) return
+  const uid = rows[0].uid
+  const chat = await api('getChat', { chat_id: uid }, 6000)
+  if (chat?.type !== 'private' || String(chat.id) !== uid || !Number.isSafeInteger(chat.id) || !chat.username) return
+  if (createHash('sha256').update(chat.username.toLowerCase()).digest('hex') !== invited) return
+  return { type: 'private', id: chat.id, username: chat.username }
+}
+
 export async function startBot(tx) {
   const me = await configure('getMe', {})
   const verified = resolveBotName(me?.username)
@@ -732,11 +750,11 @@ export async function startBot(tx) {
     console.info('You Found launch menu configured: ' + button.text),
   )
   console.info('You Found Telegram polling started')
-  let offset = 0
+  let offset = 0, connected = false
   async function poll() {
     for (;;)
       try {
-        for (const update of await api('getUpdates', {
+        const updates = await api('getUpdates', {
           offset,
           timeout: 30,
           allowed_updates: [
@@ -745,17 +763,22 @@ export async function startBot(tx) {
             'chat_member',
             'my_chat_member',
           ],
-        })) {
+        })
+        if (!connected) console.info('You Found Telegram polling confirmed')
+        connected = true
+        for (const update of updates) {
           await handleUpdate(update, tx).catch(() =>
             console.warn('Could not handle Telegram update'),
           )
           offset = update.update_id + 1
         }
       } catch (error) {
+        connected = false
         console.warn(
           'You Found polling error (' + (error.code || 'network') + ')',
         )
-        await wait(Math.max(5, Number(error.delay) || 0) * 1000)
+        // Give the other instance time to finish its long poll during rollout.
+        await wait(Math.max(error.code === 409 ? randomInt(35, 46) : 5, Number(error.delay) || 0) * 1000)
       }
   }
   poll()

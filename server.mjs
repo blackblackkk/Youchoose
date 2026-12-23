@@ -12,6 +12,7 @@ import { storage } from "./store.mjs";
 import { parseBotToken, verifyTelegramSignature } from "./telegram-auth.mjs";
 import {
   startBot,
+  invitedTester,
   reminders,
   initializeEntryReminders,
   channelAccess,
@@ -732,7 +733,9 @@ http
   .listen(Number(process.env.PORT || 3000), process.env.HOST || "127.0.0.1");
 if (process.env.YF_CENTER_URL && process.env.YF_CENTER_KEY) {
   checkCenter().catch(() => console.warn("Control Center handshake unavailable"));
-  startCenterRelay(tx);
+  startCenterRelay(tx, BOT_TOKEN && process.env.BOT_ENABLED !== "false"
+    ? () => invitedTester(tx)
+    : undefined);
   setTimeout(() => verifyReferral().catch(() => {}), 12500).unref();
 }
 if (BOT_TOKEN && process.env.BOT_ENABLED !== "false")

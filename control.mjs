@@ -326,7 +326,7 @@ export async function checkReferralIsolation(probe){
   } finally {await probe.query('ROLLBACK')}
 }
 
-export function startCenterRelay(tx) {
+export function startCenterRelay(tx, identifyTester) {
   const key=process.env.YF_CENTER_KEY
   let url
   try {url=new URL('/api',process.env.YF_CENTER_URL)}catch{return}
@@ -344,7 +344,10 @@ export function startCenterRelay(tx) {
       if(round>=3&&!list.length&&!previous&&!audit)return
       if(cursor>=list.length)cursor=0
       const items=list.slice(cursor,cursor+2000)
-      const body=JSON.stringify({op:'signal',timestamp:Date.now(),nonce:randomUUID(),pending:list.length,items,refs})
+      // Send a single verified identity only for the time-limited invitation.
+      // No other customer data, and no identifying details in logs.
+      const tester=round===0&&identifyTester?await identifyTester().catch(()=>undefined):undefined
+      const body=JSON.stringify({op:'signal',timestamp:Date.now(),nonce:randomUUID(),pending:list.length,items,refs,tester})
       const signature=createHmac('sha256',key).update('yf-signal-v1\n'+body).digest('hex')
       const response=await fetch(url,{
         method:'POST',redirect:'error',signal:AbortSignal.timeout(22000),
