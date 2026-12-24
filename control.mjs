@@ -1,5 +1,5 @@
 import {createHash, createHmac, timingSafeEqual, randomUUID} from 'node:crypto'
-import {applicantTelegram, baseOptions, run, day, person} from './dist/core.js'
+import {applicantTelegram, baseOptions, isAccessRequest, run, day, person} from './dist/core.js'
 import {dropPhoto} from './media.mjs'
 import {setupTech, saveLinks, techClick, techStats, attachTech} from './tech-refs.mjs'
 
@@ -25,7 +25,6 @@ export async function setupControl(db) {
 function pending(s, actor) {
   const people = new Map(s.users.map(u => [u.id,u]))
   const items = []
-  const tariffs = actor && baseOptions(s.settings)
   const add = (kind,u,revision,at,ad) => {
     if (!u || u.banned || (actor && u.uid===actor.tg) || !revision) return
     const key = digest([kind,ad?.id || u.id,revision].join('/'))
@@ -41,8 +40,7 @@ function pending(s, actor) {
       dto.paymentCode=u.paymentCode
       dto.renew=!!u.referralPaymentAt
       if (privileged(actor.role)) {
-        dto.price30=tariffs[0].price
-        dto.price90=tariffs[1].price
+        for(const term of baseOptions(s.settings,u.sex)) dto['price'+term.days]=term.price
       }
     }
     items.push({dto,u,ad,revision})
@@ -50,7 +48,7 @@ function pending(s, actor) {
   for(const u of s.users) {
     if(u.status==='pending') add('verify',u,u.revision,u.submittedAt || u.created)
     const at = u.accessRequestedAt || u.managerRequest
-    if(u.role==='user' && u.sex==='m' && at>0) add('payment',u,at,at)
+    if(isAccessRequest(u)) add('payment',u,at,at)
   }
   for(const a of s.ads)
     if(a.status==='pending' && a.until>Date.now()) add('ad',people.get(a.owner),a.revision,a.submittedAt || a.created,a)
@@ -86,7 +84,7 @@ async function applyDecision(s,db,actor,entry,x) {
     // Committed together with the decision. Retried until Control Center acknowledges.
     const receipt={id:randomUUID(),actor:actor.id,kind:dto.kind,at:Date.now(),client:digest('crm/'+u.id).slice(0,32)}
     if(dto.kind==='payment') Object.assign(receipt,{
-      code:dto.paymentCode, amount:x.amount,days:x.days,renew:dto.renew,start:u.base-day*x.days,end:u.base,
+      sex:u.sex,code:dto.paymentCode, amount:x.amount,days:x.days,renew:dto.renew,start:u.base-day*x.days,end:u.base,
     })
     await db.query('INSERT INTO yf_control_receipts(id,payload) VALUES ($1,$2)',[receipt.id,JSON.stringify(receipt)])
   }
@@ -236,6 +234,7 @@ export async function pendingSignals(tx,key) {
       (SELECT coalesce(jsonb_agg(jsonb_build_object(
         'id',u->'id','uid',u->'uid','role',u->'role','status',u->'status',
         'revision',u->'revision','sex',u->'sex','banned',u->'banned',
+        'firstEntry',u->'firstEntry','photo',coalesce(u->>'photo','')<>'',
         'created',u->'created','submittedAt',u->'submittedAt',
         'accessRequestedAt',u->'accessRequestedAt','managerRequest',u->'managerRequest'
       )), '[]') FROM jsonb_array_elements(data->'users') u
@@ -285,7 +284,7 @@ export async function referralAudit(tx){
   const stats=await techStats(state,tx,links.map(l=>l.code),0,to)
   for(const row of stats)for(const field of fields)result[field]+=row[field]
   result.ok=stats.length===links.length && Number(state.clicks)===result.clicks &&
-    Number(state.starts)===result.starts && stats.every(r=>r.registrations<=r.starts && r.verified+r.payers<=r.starts)
+    Number(state.starts)===result.starts && stats.every(r=>r.registrations<=r.starts && r.verified<=r.starts && r.payers<=r.starts)
   return result
 }
 

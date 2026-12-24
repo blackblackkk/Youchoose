@@ -50,7 +50,7 @@ try {
   assert.equal(await start('30002'), false)
   assert.equal(JSON.stringify(s), prior)
   assert.deepEqual(await stats(), { ...empty, clicks:2, starts:1 })
-  const inviter = Object.assign(person(s,'9999'), {sex:'w', photo:'a', status:'approved'})
+  const inviter = Object.assign(person(s,'9999'), {sex:'w', photo:'a', status:'approved', base:now+day})
   attachReferral(s,'30002','/start ref_' + inviter.refCode)
   assert.equal(person(s,'30002').invitedBy, inviter.id)
   const owner = Object.assign(person(s,'9998'),{ role:'owner' })
@@ -91,6 +91,11 @@ try {
   await forgetTech(db,m.uid)
   assert.deepEqual(await stats(),{ ...total,starts:5,registrations:4,payers:1 })
   assert.equal((await techStats(s,db,[a.code,b.code],midnight,now+day)).length,2)
+  s.orders.push({uid:f.uid,amount:0,status:'paid',paid:now,plan:'base'})
+  assert.equal((await stats()).payers,1)
+  run(s,owner,{op:'grant',id:f.id,plan:'base',days:30,paymentConfirmed:true})
+  assert.equal((await stats()).payers,2)
+  assert.equal((await stats()).verified,1)
   console.log('Tech referrals: RLS, unique first touch, MSK days, existing customers, paid-only outcomes, revocation & erasure OK')
 } finally {
   Date.now = originalNow

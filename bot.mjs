@@ -19,12 +19,14 @@ import {
   entryDelay,
   paymentLink,
   baseOptions,
+  canRequestBase,
   subscriptionSupport,
   ensurePaymentCode,
   notify,
   day,
   canNotify,
   isStaffNotice,
+  isAccessRequest,
   accessRequestNotice,
   reviewApplicant,
   listingReviewNotice,
@@ -411,13 +413,11 @@ export async function handleUpdate(update, tx) {
         return {
           text: 'Пройдите верификацию повторно. Откройте приложение, чтобы увидеть причину и подтвердить согласие.',
         }
-      if (
-        step === 'payment' ||
-        (u.sex === 'm' && u.status === 'approved' && !active(u))
-      ) {
+      if (canRequestBase(u) && !active(u)) {
         const handle = subscriptionSupport(s)
         const code = ensurePaymentCode(s, u)
-        const prices = baseOptions(s.settings).map(({ months, price }) =>
+        const terms = baseOptions(s.settings, u.sex)
+        const prices = terms.map(({ months, price }) =>
           (months === 1 ? '1 месяц' : '3 месяца') + ' · $' +
           price.toLocaleString('ru-RU', { maximumFractionDigits: 2 }),
         ).join('\n')
@@ -425,13 +425,20 @@ export async function handleUpdate(update, tx) {
           text:
             'You Found · Оплата подписки\n\n' +
             prices +
-            '\n\nВаш персональный код\n' +
+            '\n\nВаш код оплаты\n' +
             code +
             '\n\nСкопируйте код и отправьте его в поддержку @' +
             handle +
-            ' в Telegram. После подтверждения оплаты администратор активирует подписку.\n\nКод для входа передавать нельзя.',
+            ' в Telegram. После подтверждения оплаты администратор активирует подписку.' +
+            (u.sex === 'w'
+              ? '\n\nЕсли у вас есть промокод, введите его в приложении на странице оплаты.'
+              : '') +
+            '\n\nКод для входа передавать нельзя.',
           paymentCode: code,
-          link: paymentLink(handle, code, 'base', Boolean(u.base)),
+          link: paymentLink(
+            handle, code, 'base', Boolean(u.base), false,
+            terms.length === 1 ? terms[0] : undefined,
+          ),
           label: 'Написать в поддержку',
         }
       }
@@ -555,8 +562,7 @@ export function claimNotification(
         claimed.step !== unfinishedStep(s, u) || claimed.startedAt !== u.firstEntry)) ||
     (claimed.kind === accessRequestNotice && claimed.accessRequestId &&
       !s.users.some((p) =>
-        p.id === claimed.accessRequestId && !p.banned && p.role === 'user' &&
-        p.sex === 'm' &&
+        p.id === claimed.accessRequestId && isAccessRequest(p) &&
         (p.accessRequestedAt || p.managerRequest) === claimed.accessRequestAt
       )) ||
     (claimed.kind === listingReviewNotice &&
@@ -816,7 +822,7 @@ function queueEntryReminder(s, u, now) {
   const step = unfinishedStep(s, u)
   if (!step) return
   const text = step === 'media'
-    ? 'Твоя регистрация почти завершена!\n\nОстался последний шаг — пройди верификацию.'
+    ? 'Чтобы продолжить регистрацию, пройди верификацию. После проверки фото и видео можно будет оплатить подписку или ввести промокод.'
     : 'Твоя регистрация почти завершена!\n\nЧтобы продолжить, оплати подписку у менеджера.'
   notify(s, u, text, entryReminder, entryReminder + ':' + u.id + ':' + step, {
     step, subject: u.id, startedAt: u.firstEntry, at: now,

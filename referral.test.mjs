@@ -3,7 +3,7 @@ import { attachReferral, day, fresh, person, refund, run, settle, snapshot } fro
 
 const s = fresh()
 const member = person(s, '100')
-Object.assign(member, { sex: 'w', status: 'approved', photo: 'avatar' })
+Object.assign(member, { sex: 'w', status: 'approved', photo: 'avatar', base: Date.now() + day })
 const admin = Object.assign(person(s, '99'), { role: 'owner' })
 const send = (u, op, fields = {}) => run(s, u, { op, ...fields })
 const view = () => snapshot(s, member, false)
@@ -75,7 +75,7 @@ pay(sixth, 70)
 expect(6, true)
 assert.equal(member.premium, expiry + 30 * day)
 
-const legacy = Object.assign(person(s, '500'), { sex: 'w', status: 'approved', photo: 'avatar' })
+const legacy = Object.assign(person(s, '500'), { sex: 'w', status: 'approved', photo: 'avatar', base: Date.now() + day })
 for (let i = 0; i < 5; i++)
   Object.assign(person(s, String(200 + i)), {
     invitedBy: legacy.id, sex: 'w', status: 'approved', photo: 'portrait', revision: 'verified',

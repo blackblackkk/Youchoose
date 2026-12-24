@@ -10,7 +10,7 @@ import {
   day,
   active,
 } from './dist/core.js'
-import { storage } from './store.mjs'
+import { storage, upgradeWomenPlan } from './store.mjs'
 import { command } from './bot.mjs'
 const s = fresh(),
   m = person(s, '1'),
@@ -49,6 +49,9 @@ for (const [u, sex] of [
   )
   act(admin, 'verify', { id: u.id, accept: true, revision: u.revision })
 }
+assert(!active(w))
+assert.throws(() => order(s, w, { plan: 'premium' }))
+for (const p of [w, other]) act(admin, 'grant', { id: p.id, plan: 'base', days: 30 })
 assert(active(w))
 assert(!active(m))
 assert.throws(() => order(s, m, { plan: 'premium' }))
@@ -156,6 +159,7 @@ boss.role = 'owner'
 Object.assign(girl, {
   status: 'approved',
   sex: 'w',
+  base: Date.now() + day,
   photo: crypto.randomUUID(),
 })
 Object.assign(man, { status: 'approved', sex: 'm', base: Date.now() + day })
@@ -186,6 +190,48 @@ assert.throws(() =>
 assert.throws(() => run(z, girl, { op: 'role', id: girl.id, role: 'admin' }))
 assert.deepEqual(snapshot(z, girl, true).admin, {})
 console.log('Limits, expiry, Premium and role checks passed')
+
+{
+  const state = fresh()
+  const now = Date.now()
+  const verified = { sex: 'w', status: 'approved', photo: 'portrait' }
+  const member = (uid, extra = {}) => Object.assign(person(state, uid), verified, extra)
+  const before = member('existing', { premium: now + 15 * day })
+  const linked = member('web-existing', { firstEntry: now - day })
+  const longer = member('longer', { base: now + 129 * day })
+  const pending = member('pending', { status: 'pending', revision: 'v' })
+  const admin = member('admin', { role: 'admin' })
+  const skip = [pending, admin, member('blocked', { banned: true }),
+    member('unverified', { photo: null }), member('male', { sex: 'm' }),
+    member('rejected', { status: 'rejected' })]
+  const launch = upgradeWomenPlan(state, now)
+  assert.equal(launch.count, 3)
+  assert.equal(before.base, now + 90 * day)
+  assert.equal(before.premium, now + 15 * day)
+  assert.equal(longer.base, now + 129 * day)
+  assert.equal(snapshot(state, linked).entryStep, 'details')
+  assert.equal(linked.base, before.base)
+  assert(skip.every(p => !p.base))
+  assert(state.orders.every(o => o.amount === 0 && o.days === 90))
+  assert(!before.referralPaymentAt && active(before))
+  assert.equal(state.jobs.length, 0)
+  run(state, admin, { op: 'verify', id: pending.id, revision: 'v', accept: true })
+  run(state, admin, { op: 'toggleCode', id: 'LADY90' })
+  assert.equal(upgradeWomenPlan(state, now + day).enabled, false)
+  assert.equal(pending.base, 0)
+  assert.equal(state.orders.length, 3)
+  assert.equal(state.codes.length, 1)
+  assert.equal(before.base, now + 90 * day)
+  const redeem = { op: 'redeemTrial', code: 'lady90' }
+  assert.throws(() => run(state, pending, redeem))
+  run(state, admin, { op: 'toggleCode', id: 'LADY90' })
+  before.base = now - day
+  assert(!active(before))
+  assert.throws(() => run(state, before, redeem), /уже использован/)
+  run(state, pending, redeem)
+  assert(active(pending) && !pending.referralPaymentAt)
+  console.log('Women’s 90-day transition, existing subscriptions, one-time redemption, expiry and restart OK')
+}
 process.env.ORIGIN = 'https://example.org'
 const welcomeBot = await import('./bot.mjs?welcome-test')
 const greeting = welcomeBot.welcomeMessage('123')

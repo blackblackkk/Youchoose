@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
-import { fresh } from './dist/core.js'
-import { handleUpdate, isSubscribed, channelAccess } from './bot.mjs'
+import { day, fresh, person, run } from './dist/core.js'
+import { handleUpdate, isSubscribed, channelAccess, claimNotification } from './bot.mjs'
 
 const s = fresh()
 const tx = async (f) => f(s)
@@ -79,6 +79,51 @@ assert.equal(buttons[0][0].copy_text.text, paymentCode)
 const destination = new URL(buttons[1][0].url)
 assert.equal(destination.pathname, '/YouFoundsupport')
 assert(destination.searchParams.get('text').includes(paymentCode))
+assert.match(info.text, /1 месяц · \$70/)
+assert.match(info.text, /3 месяца · \$120/)
+{
+  const state = fresh()
+  const woman = person(state, String(user.id))
+  const ask = async (command = '/status') => {
+    await handleUpdate(message(command), async (f) => f(state))
+    return sent.at(-1).body
+  }
+  run(state, woman, { op: 'beginEntry', adult: true, sex: 'w', consent: true })
+  assert.match((await ask()).text, /фото/)
+  woman.photo = 'fixture'
+  run(state, woman, { op: 'profile', consent: true, task: 'synthetic video' })
+  assert.match((await ask()).text, /на проверке/)
+  const admin = Object.assign(person(state, '7788'), { role: 'admin' })
+  run(state, admin, { op: 'verify', id: woman.id, revision: woman.revision, accept: true })
+  const offer = await ask('/start')
+  assert.match(offer.text, /1 месяц · \$30/)
+  assert.doesNotMatch(offer.text, /\$70|\$120|3 месяца/)
+  assert.match(offer.text, /промокод/)
+  const link = new URL(offer.reply_markup.inline_keyboard[1][0].url)
+  assert.match(link.searchParams.get('text'), /30 дней.*\$30/)
+  assert(link.searchParams.get('text').includes(woman.paymentCode))
+  run(state, woman, { op: 'paymentOpened' })
+  const notice = claimNotification(state, Date.now() + 1000)
+  assert.equal(notice.accessRequestId, woman.id)
+  assert.equal(notice.uid, admin.uid)
+  assert.equal(notice.applicantButton.url, 'tg://user?id=' + woman.uid)
+  run(state, admin, {
+    op: 'approveAccessRequest', id: woman.id, requestAt: woman.accessRequestedAt,
+    paymentConfirmed: true, days: 30,
+  })
+  assert.match((await ask()).text, /заполнить анкету/)
+  delete woman.firstEntry
+  assert.match((await ask()).text, /Доступ активен/)
+  woman.base = Date.now() - day
+  const renewal = await ask()
+  assert.match(renewal.text, /1 месяц · \$30/)
+  assert.match(new URL(renewal.reply_markup.inline_keyboard[1][0].url).searchParams.get('text'), /продлить/)
+  run(state, woman, { op: 'paymentOpened' })
+  woman.status = 'rejected'
+  assert.equal(claimNotification(state, Date.now() + 1000), undefined)
+  assert.doesNotMatch((await ask()).text, /\$30/)
+  console.log('Women’s Telegram subscription: verification, manager link, approval, renewal and stale notices passed')
+}
 const before = requests
 assert.equal(await channelAccess(user.id, true), 'member')
 assert.equal(requests, before)
@@ -112,7 +157,6 @@ console.log(
 )
 
 {
-  const { person } = await import('./dist/core.js')
   const staff = s.users[0]
   staff.role = 'mod'
   const subject = Object.assign(person(s, '444444'), { status: 'pending' })

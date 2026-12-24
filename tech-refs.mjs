@@ -120,7 +120,7 @@ export async function techStats(s, db, codes, from, to) {
     if (!p.firstEntry && p.revision && p.name && ['m', 'w'].includes(p.sex)) row.registrations++
     if (p.sex === 'w' && (p.referralVerifiedAt || (p.photo && p.revision && p.status === 'approved')))
       row.verified++
-    if (p.sex === 'm' && (p.referralPaymentAt || paid.get(uid) >= p.created)) row.payers++
+    if (['m', 'w'].includes(p.sex) && (p.referralPaymentAt || paid.get(uid) >= p.created)) row.payers++
   }
   return [...result.values()]
 }

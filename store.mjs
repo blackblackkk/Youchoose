@@ -1,6 +1,32 @@
 import { setupControl } from "./control.mjs";
 import { setupActivity } from "./activity.mjs";
-import { fresh } from "./dist/core.js";
+import { fresh, activateTrial, canRequestBase, baseOptions } from "./dist/core.js";
+
+// Run under the platform row lock. Neither a restart nor a later verification
+// can extend the launch period. Keep the actual code out of the public bundle.
+export function upgradeWomenPlan(s, now = Date.now()) {
+  const code = "LADY90";
+  let offer = s.codes.find((c) => c.code === code);
+  if (!offer) {
+    offer = {
+      code, womenTrial: true, sex: "w", plan: "base",
+      percent: 100, fixed: 0, days: 90, newOnly: false, enabled: true,
+    };
+    s.codes.push(offer);
+  }
+  if (!offer.womenTrial) throw Error("Conflicting women's trial code");
+  if (!s.womenPlanLaunch) {
+    let count = 0;
+    for (const u of s.users) {
+      if (u.role !== "user" || u.sex !== "w" || u.illustratedDemo || !canRequestBase(u)) continue;
+      activateTrial(s, u, code, 90, now);
+      count++;
+    }
+    s.womenPlanLaunch = { at: now, count };
+  }
+  return { ...s.womenPlanLaunch, enabled: offer.enabled, price: baseOptions(s.settings, "w")[0].price };
+}
+
 export async function storage(client) {
   await client.query("BEGIN");
   try {

@@ -56,6 +56,8 @@ w.photo = crypto.randomUUID()
 run(s, w, { op: 'profile', consent: true, task: 'test' })
 assert(!active(w))
 run(s, admin, { op: 'verify', id: w.id, revision: w.revision, accept: true })
+assert(!active(w))
+run(s, admin, { op: 'grant', id: w.id, plan: 'base', days: 30 })
 assert(active(w))
 const start = '/start ref_' + w.refCode
 attachReferral(s, w.uid, start)
@@ -89,7 +91,8 @@ assert.throws(() =>
 )
 const priorTerms = { base: 50, premium: 65, discount: 10 }
 upgradeBaseTariffs(priorTerms)
-assert.deepEqual(priorTerms, { base: 70, baseQuarter: 120, premium: 65, discount: 10 })
+assert.deepEqual(priorTerms, { base: 70, baseQuarter: 120, womenBase: 30, premium: 65, discount: 10 })
+assert.deepEqual(baseOptions(priorTerms, 'w'), [{ months: 1, days: 30, price: 27 }])
 assert.deepEqual(baseOptions(priorTerms).map((t) => t.price), [63, 108])
 priorTerms.base = 75
 upgradeBaseTariffs(priorTerms)

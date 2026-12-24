@@ -493,6 +493,8 @@ try {
   // Entry from "Create listing": no public profile or feed until both gates pass.
   const begin = { op: "beginEntry", adult: true, sex: "m" };
   const man = { ...draft, sex: "m" };
+  const womenTrial = { op: "redeemTrial", code: "  lady90  ", days: 365, amount: 0 };
+  const womenTerms = [{ months: 1, days: 30, price: 30 }];
   await call(77, { ...begin, adult: false }, 400);
   const payment = await call(77, begin);
   assert.deepEqual(payment.me.guide, { closed: false });
@@ -500,6 +502,7 @@ try {
   assert(!payment.access && !payment.me.name && !payment.me.draft);
   assert.equal(payment.basePrice, 70);
   assert.deepEqual(payment.baseOptions, [{months:1,days:30,price:70},{months:3,days:90,price:120}]);
+  await call(77, womenTrial, 400);
   await call(77, man, 400);
   await call(77, { op: "post" }, 400);
   await call(77, { op: "changeEntry" });
@@ -549,6 +552,7 @@ try {
   assert(media.me.privacyAt && !media.me.name && !media.access);
   assert.equal(media.entryStep, "media");
   await call(78, draft, 400);
+  await call(78, womenTrial, 400);
   await call(78, { op: "requestManager" }, 400);
   assert.match(await send(78, { text: "/start verify" }), /фото/);
   for (const accept of [false, true]) {
@@ -556,6 +560,8 @@ try {
     assert.match(await send(78, circleMessage), /ручную проверку/);
     const queued = await call(78, { op: "read" });
     assert.equal(queued.entryStep, "pending");
+    await call(78, womenTrial, 400);
+    await call(78, { op: "paymentOpened" }, 400);
     await call(78, draft, 400);
     await call(78, { op: "changeEntry" }, 400);
     const decision = {
@@ -571,10 +577,36 @@ try {
     if (!accept) {
       assert.equal(result.entryStep, "consent");
       assert(!result.me.photo);
+      await call(78, womenTrial, 400);
       await call(78, begin, 400);
       await call(78, verify);
     } else {
-      assert.equal(result.entryStep, "details");
+      assert.equal(result.entryStep, "payment");
+      assert.equal(result.basePrice, 30);
+      assert.deepEqual(result.baseOptions, womenTerms);
+      assert(!JSON.stringify(result).includes("LADY90"));
+      await call(78, draft, 400);
+      const notice = await send(78, { text: "/status" });
+      assert.match(notice, /1 месяц · \$30/);
+      assert.doesNotMatch(notice, /3 месяца|LADY90/);
+      const opened = await call(78, { op: "paymentOpened" });
+      assert(opened.me.accessRequestedAt && !opened.access);
+      const request = (await call(99, { op: "read" })).admin.accessRequests
+        .find((r) => r.id === result.me.id);
+      assert.equal(request.sex, "w");
+      assert.deepEqual(request.options, womenTerms);
+      assert.equal(request.paymentCode, result.me.paymentCode);
+      assert.equal((await call(78, { op: "paymentOpened" })).me.accessRequestedAt, request.at);
+      const confirm = { ...miniApproval, id: request.id, requestAt: request.at };
+      await call(99, { ...confirm, days: 90 }, 400);
+      await call(99, { ...confirm, op: "grant", plan: "base", days: 90 }, 400);
+      await call(99, { ...confirm, paymentConfirmed: false }, 400);
+      await call(99, confirm);
+      await call(99, confirm, 400);
+      const paidWoman = await call(78, { op: "read" });
+      assert.equal(paidWoman.entryStep, "details");
+      assert(!paidWoman.access && !paidWoman.me.managerRequest);
+      assert(Math.abs(paidWoman.me.base - Date.now() - 30 * 86400000) < 5000);
       await call(78, man, 400);
       const completed = await call(78, draft);
       assert(
@@ -626,6 +658,17 @@ try {
   await call(99, decision);
   await call(99, decision, 403);
   await call(99, { op: "video", id: u.id }, 403);
+  // A verified, already completed profile also needs a basic subscription.
+  const verifiedWoman = await call(1, { op: "read" });
+  assert(verifiedWoman.me.profileVerified && !verifiedWoman.access);
+  assert.deepEqual(verifiedWoman.baseOptions, womenTerms);
+  await call(99, { op: "toggleCode", id: "LADY90" });
+  await call(1, womenTrial, 400);
+  await call(99, { op: "toggleCode", id: "LADY90" });
+  const activatedWoman = await call(1, womenTrial);
+  assert(activatedWoman.access);
+  assert(Math.abs(activatedWoman.me.base - Date.now() - 90 * 86400000) < 5000);
+  await call(1, womenTrial, 400);
   assert.equal((await call(99, { op: "read" })).admin.profiles.length, 0);
   assert.equal((await db.query("SELECT * FROM recordings")).rows.length, 0);
   await send(98, photoMessage);
@@ -976,14 +1019,31 @@ try {
   );
   assert(queued);
   assert.equal((await webAction(one, { op: "read" })).entryStep, "pending");
+  await webAction(one, womenTrial, 400);
   await call(99, {
     op: "verify",
     id: wUser.id,
     revision: queued.revision,
     accept: true,
   });
-  assert.equal((await webAction(one, { op: "read" })).entryStep, "details");
+  const webPayment = await webAction(one, { op: "paymentOpened" });
+  assert.equal(webPayment.entryStep, "payment");
+  assert.deepEqual(webPayment.baseOptions, womenTerms);
+  assert(webPayment.me.accessRequestedAt && !webPayment.access);
+  await webAction(one, draft, 400);
+  const freeMonths = await webAction(one, womenTrial);
+  assert.equal(freeMonths.entryStep, "details");
+  assert(!freeMonths.access && !freeMonths.me.managerRequest && !freeMonths.me.accessRequestedAt);
+  assert(Math.abs(freeMonths.me.base - Date.now() - 90 * 86400000) < 5000);
+  const promoOrders = freeMonths.billing.orders.filter((o) => o.code === "LADY90");
+  assert.equal(promoOrders.length, 1);
+  assert.equal(promoOrders[0].plan, "base");
+  assert.equal(promoOrders[0].amount, 0);
+  assert.equal(promoOrders[0].days, 90);
+  assert.equal(promoOrders[0].review, "granted");
+  await call(99, { ...miniApproval, id: wUser.id, requestAt: webPayment.me.accessRequestedAt }, 400);
   assert((await webAction(one, draft)).access);
+  await webAction(one, { op: "quote", plan: "premium", code: "LADY90" }, 400);
   assert.equal(
     (
       await db.query("SELECT COUNT(*) AS n FROM recordings WHERE id=$1", [
@@ -1013,6 +1073,24 @@ try {
     wUser.paymentCode,
   );
   assert.equal((await webAction(one, { op: "read" })).me.uid, "82");
+  assert.equal((await call(82, { op: "read" })).me.base, freeMonths.me.base);
+  await tx((s) => {
+    const linked = s.users.find((p) => p.id === wUser.id);
+    assert(!linked.referralPaymentAt);
+    linked.base = Date.now() - 1;
+  });
+  assert(!(await call(82, { op: "read" })).access);
+  await call(82, womenTrial, 400);
+  await webAction(one, womenTrial, 400);
+  assert(!(await webAction(one, { op: "read" })).access);
+  const renewal = await webAction(one, { op: "paymentOpened" });
+  assert(renewal.me.accessRequestedAt && !renewal.access);
+  await call(99, { ...miniApproval, id: wUser.id, requestAt: renewal.me.accessRequestedAt });
+  const renewed = await webAction(one, { op: "read" });
+  assert(renewed.access && renewed.me.profileVerified);
+  assert(Math.abs(renewed.me.base - Date.now() - 30 * 86400000) < 5000);
+  assert.equal((await call(82, { op: "read" })).me.base, renewed.me.base);
+  console.log("Women’s verified monthly access, 90-day promo, expiry and linked-account reuse checked");
   await call(77, { ...credentials, op: "webConnect" }, 409);
   const mUser = (await call(77, { op: "read" })).me;
   await call(77, { ...credentials, op: "webSetup", login: "existing" });
@@ -1204,6 +1282,7 @@ try {
       name: "B",
       sex: "w",
       photo: "fixture",
+      base: Date.now() + 86400000,
       status: "approved",
     });
     const moderator = Object.assign(person(fixture, "713"), { role: "mod" });

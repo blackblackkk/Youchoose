@@ -155,7 +155,7 @@ console.log(
   Object.assign(legacy, { sex: 'm', firstEntry: at, managerRequest: at - 1000 })
   Object.assign(blocked, { sex: 'm', banned: true, managerRequest: at })
   assert.deepEqual(snapshot(s, mod).admin.accessRequests.map((p) => p.id), [legacy.id, buyer.id])
-  assert.deepEqual(Object.keys(snapshot(s, mod).admin.accessRequests[1]), ['id', 'name', 'paymentCode', 'at', 'fromWeb'])
+  assert.deepEqual(Object.keys(snapshot(s, mod).admin.accessRequests[1]), ['id', 'name', 'sex', 'paymentCode', 'at', 'fromWeb'])
   assert.equal(snapshot(s, user).admin?.accessRequests, undefined)
   const app = { op: 'approveAccessRequest', id: buyer.id, requestAt: String(at), days: '90', paymentConfirmed: true }
   assert.throws(() => run(s, mod, app), /Нет доступа/)

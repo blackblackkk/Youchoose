@@ -526,6 +526,10 @@ function chooseSex() {
   )
 }
 function privacy() {
+  const fee = '<p>' + tr(
+    'После верификации выберите подписку за $' + money(V.womenPrice) + ' на 30 дней или введите промокод. Автосписаний нет.',
+    'After verification, subscribe for $' + money(V.womenPrice) + ' for 30 days or enter a promo code. No auto-renewal.',
+  ) + '</p>'
   if (browserMode)
     return modal(
       tr('Верификация', 'Verification'),
@@ -534,7 +538,7 @@ function privacy() {
           'Выберите фото для анкеты и запишите видео по заданию прямо здесь. Это займёт 5 секунд.',
           'Select your profile picture and record a five-second video here following the prompt.',
         ) +
-        '</p>' +
+        '</p>' + fee +
         '<details class="privacy"><summary>' +
         tr('Условия конфиденциальности', 'Privacy terms') +
         '</summary><p>' +
@@ -566,7 +570,7 @@ function privacy() {
         'В чате с ботом отправьте фото и запишите кружок на 5 секунд по заданию.',
         'Send a photo and record a 5-second video note following the bot’s instructions.',
       ) +
-      '</p>' +
+      '</p>' + fee +
       '<details class="privacy"><summary>' +
       tr('Условия конфиденциальности', 'Privacy terms') +
       '</summary><p>' +
@@ -610,8 +614,8 @@ function entryProgress(u) {
         tr('Идёт проверка', 'Under review') +
         '</h2><p>' +
         tr(
-          'Модератор проверит фото и кружок. После одобрения вы сможете заполнить анкету и создать объявление.',
-          'A moderator will check your photo and video. Once approved you can complete your profile and create a listing.',
+          'Модератор проверит фото и видео. После одобрения оплатите подписку или введите промокод, затем заполните анкету.',
+          'A moderator will review your photo and video. After approval, subscribe or enter a promo code, then complete your profile.',
         ) +
         '</p>' +
         b(tr('Обновить статус', 'Refresh status'), 'refresh', '', 'dark'),
@@ -629,7 +633,7 @@ function entryProgress(u) {
     body = panel(
       '<h2>' +
         (u.sex === 'w'
-          ? tr('Верификация пройдена', 'Verification complete')
+          ? tr('Верификация пройдена, подписка активна', 'Verified and subscribed')
           : tr('Подписка активна', 'Subscription active')) +
         '</h2><p>' +
         tr(
@@ -942,10 +946,10 @@ function seed() {
     S = fresh()
     U = Object.assign(person(S, '100'), { role: 'admin' })
     Object.assign(person(S, '501'), {
-      name: 'Максим', username: 'demo_max', sex: 'm', managerRequest: Date.now(),
+      name: 'Максим', username: 'demo_max', sex: 'm', status: 'approved', managerRequest: Date.now(),
     })
     Object.assign(person(S, 'web-sample'), {
-      name: 'Андрей', sex: 'm', browserRequest: true, managerRequest: Date.now(),
+      name: 'Мария', sex: 'w', status: 'approved', photo: 'demo', browserRequest: true, managerRequest: Date.now(),
     })
     Object.assign(person(S, '502'), {
       name: 'Ева', sex: 'w', age: 26, city: 'Казань', country: 'Россия',
@@ -1683,14 +1687,12 @@ function subscriptionPage() {
         tr('Основной доступ', 'Basic access'),
         V.staffAccess
           ? tr('Служебный', 'Staff')
-          : u.sex === 'w'
-            ? tr('Бесплатно', 'Free')
-            : plan(u.base),
+          : plan(u.base),
       ) +
         line('Premium', plan(u.premium)) +
         b(tr('Мой профиль', 'My profile'), 'go', 'me'),
     ) +
-    (!V.staffAccess && (u.sex === 'm' || V.access) ? managerCard(u) : '') +
+    (!V.staffAccess && V.access ? managerCard(u) : '') +
     panel(
       '<h2>' +
         tr('История платежей', 'Payment history') +
@@ -1721,7 +1723,7 @@ function dashboard() {
   const until =
     u.premium > Date.now()
       ? u.premium
-      : u.sex === 'm' && !V.staffAccess
+      : !V.staffAccess
         ? u.base
         : 0
   const plan =
@@ -1729,9 +1731,7 @@ function dashboard() {
       ? 'Premium'
       : V.staffAccess
         ? tr('Команда', 'Staff access')
-        : u.sex === 'w'
-          ? tr('Бесплатный доступ', 'Free access')
-          : tr('Подписка активна', 'Subscribed')
+        : tr('Подписка активна', 'Subscribed')
   const accountText = u.rating
     ? scoreText(u)
     : verified
@@ -2945,7 +2945,7 @@ function profile() {
                     : tr('Создать анкету', 'Create profile'),
                   'profile',
                   '',
-                  u.draft || (u.sex === 'm' && !V.access) ? 'outline' : 'dark',
+                  u.draft || (u.status === 'approved' && !V.access) ? 'outline' : 'dark',
                 )
               : '') +
             (u.status === 'approved' && !u.needsPhoto
@@ -2953,9 +2953,7 @@ function profile() {
                   '<div class="membership"><div>Основной доступ<strong>',
                   '<div class="membership"><div>Basic access<strong>',
                 ) +
-                (u.sex === 'w'
-                  ? tr('Бесплатно', 'Free')
-                  : u.base > Date.now()
+                (u.base > Date.now()
                     ? date(u.base)
                     : tr('Не подключён', 'Not active')) +
                 '</strong></div><div>' +
@@ -2964,25 +2962,7 @@ function profile() {
                 (u.premium
                   ? date(u.premium)
                   : tr('Не подключён', 'Not active')) +
-                '</strong></div></div>' +
-                (web && u.sex !== 'm'
-                  ? demo
-                    ? b(
-                        tr('Тарифы и оплата', 'Plans and payments'),
-                        'billing',
-                        '',
-                        'gold',
-                      )
-                    : V.paymentReviewPending && !V.access
-                      ? b(tr('Обновить статус', 'Refresh status'), 'refresh')
-                      : '<a class="' +
-                        (V.access ? 'gold' : 'dark') +
-                        '" href="/subscribe">' +
-                        (V.access
-                          ? tr('Тарифы и оплата', 'Plans and payments')
-                          : tr('Перейти к оплате', 'Continue to checkout')) +
-                        '</a>'
-                  : '')
+                '</strong></div></div>'
               : '') +
             (u.role !== 'user'
               ? b(tr('Панель управления', 'Admin panel'), 'go', 'admin')
@@ -3454,6 +3434,8 @@ function saveListingOption(op, x, data) {
 }
 
 function paymentLabel(o) {
+  if (o.trialAccount && o.status === 'paid' && o.days === 90)
+    return tr('90 дней бесплатно', '90 days free')
   if (o.status === 'paid' && o.review === 'pending')
     return o.amount
       ? tr('Оплачено · ждёт выдачи доступа', 'Paid · awaiting access approval')
@@ -3468,9 +3450,9 @@ function paymentLabel(o) {
 function billingView() {
   const z = V.billing,
     u = V.me
-  if (u.sex === 'm' && !V.staffAccess && u.status === 'approved')
+  if (!V.staffAccess && u.status === 'approved' && !u.needsPhoto && (u.sex === 'm' || !V.access))
     return managerCard(u)
-  if (!z || u.status !== 'approved' || V.staffAccess)
+  if (!z || u.status !== 'approved' || u.needsPhoto || V.staffAccess)
     return panel(
       '<p>' +
         (V.staffAccess
@@ -3491,7 +3473,7 @@ function billingView() {
       '30 days, no automatic renewal. An administrator grants access after payment confirmation.',
     ) +
     '</p>' +
-    (!demo && V.access ? managerCard(u, 'premium') : '') +
+    (!demo && V.access ? managerCard(u, 'base') : '') +
     Object.keys(plans)
       .filter((k) => (k === 'base' ? u.sex === 'm' : V.access))
       .map((k) => {
@@ -3742,13 +3724,13 @@ document.addEventListener('click', (ev) => {
 })
 function managerCard(
   u,
-  plan = u.sex === 'w' ? 'premium' : 'base',
+  plan = 'base',
   amount,
   days = 30,
 ) {
   const premium = plan === 'premium'
   const awaitingAccess = !demo && !premium && u.role === 'user' &&
-    u.sex === 'm' && !V.access && !(u.base > Date.now()) &&
+    (u.sex === 'm' || (u.sex === 'w' && u.photo)) && !V.access && !(u.base > Date.now()) &&
     (V.entryStep === 'payment' || u.status === 'approved')
   const autoArrival = awaitingAccess && !u.accessRequestedAt && !u.managerRequest &&
     !(u.managerReply && Date.now() - u.managerReply <= 3600000)
@@ -3790,6 +3772,14 @@ function managerCard(
         days +
         tr(' дней', ' days') +
         '</small></strong>' : '') +
+    (awaitingAccess && u.status !== 'rejected'
+      ? '<div class="payment-trial">' + form(
+          'redeemTrial',
+          inp('code', tr('Промокод', 'Promo code'), '', 'text',
+            'required maxlength="32" autocomplete="off" spellcheck="false"'),
+          tr('Применить промокод', 'Apply promo code'),
+        ) + '</div>'
+      : '') +
     '<p>' +
     tr(
       'Скопируйте персональный код и отправьте его в поддержку @',
@@ -3830,7 +3820,8 @@ function managerCard(
           ? options.map((term) =>
               contact(plan, tr('Выбрать: ', 'Choose: ') + termLabel(term), term),
             ).join('')
-          : contact(plan, tr('Написать @', 'Message @') + e(support))) +
+          : contact(plan, tr('Написать @', 'Message @') + e(support),
+              options?.length === 1 ? options[0] : undefined)) +
         (!premium && V.access
           ? contact(
               'premium',
@@ -3864,14 +3855,6 @@ function managerCard(
       'An administrator activates your subscription after payment is confirmed. Never share a sign-in code.',
     ) +
     '</small>' +
-    (awaitingAccess && u.status !== 'rejected'
-      ? '<div class="payment-trial">' + form(
-          'redeemTrial',
-          inp('code', tr('Промокод', 'Promo code'), '', 'text',
-            'required maxlength="32" autocomplete="off" spellcheck="false"'),
-          tr('Применить промокод', 'Apply promo code'),
-        ) + '</div>'
-      : '') +
     (u.managerMessage
       ? '<div class="yf-reply"><strong>' +
         tr('Ответ поддержки', 'Support reply') +
@@ -3967,8 +3950,8 @@ function profileSteps(u) {
     )
   if (u.status === 'rejected')
     return '<p class="next-note">' + e(u.reason) + '</p>'
-  if (u.sex === 'm' && !V.access)
-    return V.paymentReviewPending
+  if (u.status === 'approved' && !u.needsPhoto && !V.access)
+    return V.paymentReviewPending && u.sex === 'm'
       ? '<p>' +
           tr(
             'Администратор проверяет платёж.',
@@ -4489,13 +4472,14 @@ function applicantButton(p) {
     '</div>'
 }
 function accessReviewQueue(requests) {
-  return `<section class="stack access-queue" aria-label="${tr('Заявки мужчин', 'Men’s access requests')}">
-    <div class="access-queue-heading"><h2>${tr('Заявки мужчин', 'Men’s access requests')}</h2>${tag(requests.length)}</div>` +
+  return `<section class="stack access-queue" aria-label="${tr('Заявки на подписку', 'Subscription requests')}">
+    <div class="access-queue-heading"><h2>${tr('Заявки на подписку', 'Subscription requests')}</h2>${tag(requests.length)}</div>` +
     (requests.length
       ? requests.map((r) => panel(
           '<div class="access-request-row"><div class="access-request-info"><strong>' +
           e(r.name || tr('Новый участник', 'New member')) +
-          '</strong><small>' + (r.fromWeb ? tr('Сайт', 'Website') : 'Telegram') +
+          '</strong><small>' + (r.sex === 'w' ? tr('Женщина', 'Woman') : tr('Мужчина', 'Man')) +
+          ' · ' + (r.fromWeb ? tr('Сайт', 'Website') : 'Telegram') +
           ' · ' + time(r.at) + '</small><small dir="ltr">' + e(r.paymentCode) + '</small></div>' +
           (V.rights.manage
             ? b(tr('Открыть заявку', 'Open request'), 'openAccessRequest', r.id, 'dark')
@@ -4563,7 +4547,7 @@ function admin() {
         [tr('Новые', 'New'), days.reduce((a, b) => a + b, 0)],
         [
           tr('Основная подписка', 'Basic subscription'),
-          users.filter((p) => p.base > Date.now() && p.sex === 'm').length,
+          users.filter((p) => p.base > Date.now() && ['m', 'w'].includes(p.sex)).length,
         ],
         ['Premium', users.filter((p) => p.premium > Date.now()).length],
         [tr('Доход · USDT', 'Revenue · USDT'), revenue(orders)],
@@ -4833,6 +4817,13 @@ function admin() {
             ),
           ) +
             inp(
+              'womenBase',
+              tr('Женщины · 30 дней, $', 'Women · 30 days, $'),
+              z.womenBase,
+              'number',
+              'required min="1"',
+            ) +
+            inp(
               'premium',
               tr('Premium отдельно, $', 'Premium, separate, $'),
               z.premium,
@@ -4865,7 +4856,10 @@ function admin() {
           panel(
             '<strong>' +
               e(c.code) +
-              '</strong><small>−' +
+              '</strong><small>' +
+              (c.womenTrial
+                ? tr('Женщины · 90 дней бесплатно · активаций ', 'Women · 90 days free · redemptions ') + c.used
+                : '−' +
               c.percent +
               '% · −$' +
               c.fixed +
@@ -4876,7 +4870,7 @@ function admin() {
               '/' +
               c.max +
               tr(' · До ', ' · Up to ') +
-              date(c.until) +
+              date(c.until)) +
               '</small>' +
               b(
                 c.enabled
@@ -5073,7 +5067,8 @@ function userPanel(p) {
             tr('Выдать или продлить доступ', 'Grant or extend access'),
             id,
           ) +
-          '<datalist id="grant-terms"><option value="30"></option><option value="90"></option></datalist>' +
+          '<datalist id="grant-terms"><option value="30"></option>' +
+            (p.sex === 'w' ? '' : '<option value="90"></option>') + '</datalist>' +
           form(
             'limits',
             limitFields(
@@ -5283,8 +5278,8 @@ async function click(k, id, el) {
       tr('Как это работает', 'How it works'),
       '<p>' +
         tr(
-          'Создайте аккаунт и выберите формат знакомства. Для мужчин доступ открывается после оплаты подписки, для женщин — после проверки фото и видео.',
-          'Create an account. Men join with a paid subscription. Women complete a photo and video review.',
+          'Для доступа нужна подписка. Женщины сначала проходят проверку по фото и видео. Подписку можно оплатить через менеджера или активировать промокодом.',
+          'A subscription is required. Women complete a photo and video review first. Pay through support or activate a promo code.',
         ) +
         '</p><p>' +
         tr(
@@ -5992,14 +5987,13 @@ async function click(k, id, el) {
       (r.name ? '<strong>' + e(r.name) + '</strong>' : '') +
         applicantButton(r) +
         labeled(tr('Код оплаты', 'Payment code'), e(r.paymentCode)) +
-        '<p>' + tr('Сверьте оплату по коду, затем выберите оплаченный срок.', 'Check the payment using the code, then choose the paid term.') + '</p>' +
+        '<p>' + tr('Сверьте код, сумму и срок подписки перед подтверждением.', 'Confirm the payment code, amount and term before approving.') + '</p>' +
         form(
           'approveAccessRequest',
           '<input type="hidden" name="requestAt" value="' + e(r.at) + '">' +
-            sel('days', tr('Срок подписки', 'Subscription term'), {
-              '30': tr('30 дней', '30 days'),
-              '90': tr('90 дней', '90 days'),
-            }, '30') +
+            sel('days', tr('Срок подписки', 'Subscription term'), Object.fromEntries(
+              r.options.map((term) => [term.days, term.days + tr(' дней · $', ' days · $') + money(term.price)]),
+            ), '30') +
             tick('paymentConfirmed', tr('Оплата получена', 'Payment received'), false, '1', 'required'),
           tr('Подтвердить и выдать доступ', 'Approve and grant access'),
           id,
@@ -6397,7 +6391,9 @@ async function submit(f) {
   }
   if (op === 'redeemTrial') {
     if (await sync(x))
-      toast(tr('Доступ на 24 часа активирован', '24-hour access activated'))
+      toast(V.me.sex === 'w'
+        ? tr('Подписка на 90 дней активирована', '90-day subscription activated')
+        : tr('Доступ на 24 часа активирован', '24-hour access activated'))
     return
   }
   if (op === 'quote') {

@@ -46,7 +46,7 @@ try {
   const vid = await createVerification(woman)
   await tx((s) => {
     const p = Object.assign(person(s,author),{
-      name:'Автор', sex:'w', status:'approved', photo:crypto.randomUUID(), alerts:true,
+      name:'Автор', sex:'w', status:'approved', photo:crypto.randomUUID(), alerts:true, base:Date.now()+day,
     })
     run(s,p,post,false)
     const b = person(s,buyer)
@@ -218,9 +218,22 @@ try {
   assert((await profile(quarterly)).base >= before + 90*day)
   assert.equal((await queue()).length,0)
   assert.equal(await profile(owner.tg),undefined)
+  await tx((s) => run(s,person(s,woman),{op:'paymentOpened'},false))
+  const female = await get('payment')
+  assert.equal(female.sex,'w')
+  assert.equal(female.price30,30)
+  assert.equal(female.price90,undefined)
+  assert.equal((await pendingSignals(tx,key))[0].key,female.key)
+  await review(admin,female,'take')
+  await denied(admin,female,'accept',confirmed)
+  await denied(admin,female,'accept',{...confirmed,amount:30,days:90})
+  await review(admin,female,'accept',{...confirmed,amount:30})
+  assert((await profile(woman)).base >= before + 30*day)
+  await denied(admin,female,'accept',{...confirmed,amount:30})
   const { receipts } = await control(tx,{ op:'queue',actor:owner })
   assert.equal(receipts.filter((r) => r.kind === 'verify').length,1)
-  assert.deepEqual(receipts.filter((r) => r.kind === 'payment').map((r) => r.amount).sort((a,b) => a-b),[70,120])
+  assert.deepEqual(receipts.filter((r) => r.kind === 'payment').map((r) => r.amount).sort((a,b) => a-b),[30,70,120])
+  assert.equal(receipts.find((r) => r.amount===30).sex,'w')
   const ack = { op:'ack',actor:owner,ids:receipts.map((r) => r.id) }
   await control(tx,ack)
   await control(tx,ack)
@@ -242,6 +255,8 @@ try {
   assert.deepEqual(await referralAudit(tx),stats)
   await checkReferralIsolation(db)
   assert.deepEqual(await referralAudit(tx),stats)
+  await tx(s => Object.assign(person(s,'200001'),{sex:'w',referralVerifiedAt:Date.now()}))
+  assert.deepEqual(await referralAudit(tx),{...stats,verified:1})
   // Two independently measured sources in one Moscow day for the same employee.
   const now=Date.now
   try {

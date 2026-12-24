@@ -8,7 +8,7 @@ import { createHmac, timingSafeEqual, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { normalizeMedia, savePhoto, dropPhoto } from "./media.mjs";
 import { fileURLToPath } from "node:url";
-import { storage } from "./store.mjs";
+import { storage, upgradeWomenPlan } from "./store.mjs";
 import { parseBotToken, verifyTelegramSignature } from "./telegram-auth.mjs";
 import {
   startBot,
@@ -161,8 +161,9 @@ function owner(s, uid) {
   else if (u.role === "owner") u.role = "user";
   return u;
 }
-await tx((s) => {
+const womenPlan = await tx((s) => {
   upgradeBaseTariffs(s.settings);
+  const plan = upgradeWomenPlan(s);
   initializeEntryReminders(s);
   ADMIN_IDS.split(",").forEach((uid) => owner(s, uid));
   const used = new Set(s.users.map((p) => p.paymentCode));
@@ -171,7 +172,9 @@ await tx((s) => {
     p.refCode ||= randomUUID();
     delete p.illustratedDemo;
   }
+  return plan;
 });
+console.info("You Found women plan", JSON.stringify(womenPlan));
 await expireIPs(tx);
 setInterval(() => expireIPs(tx).catch(() => console.warn("IP expiry failed")), 3600000).unref();
 const locks = new Map();

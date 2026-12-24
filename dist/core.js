@@ -180,14 +180,20 @@ const num = (v, min = 0, max = 100000) => {
   return v
 }
 const id = () => crypto.randomUUID()
-const baseTariffs = { base: 70, baseQuarter: 120 }
+const baseTariffs = { base: 70, baseQuarter: 120, womenBase: 30 }
 
 export function upgradeBaseTariffs(settings) {
-  if (settings.baseQuarter === undefined) Object.assign(settings, baseTariffs)
+  if (settings.baseQuarter === undefined) {
+    settings.base = baseTariffs.base
+    settings.baseQuarter = baseTariffs.baseQuarter
+  }
+  settings.womenBase ??= baseTariffs.womenBase
 }
-export function baseOptions(settings) {
+export function baseOptions(settings, sex) {
   const price = (key) =>
-    Math.round((settings[key] ?? baseTariffs[key]) * (100 - settings.discount)) / 100
+    Math.round((settings[key] ?? baseTariffs[key]) *
+      (100 - (settings.discount ?? 0))) / 100
+  if (sex === 'w') return [{ months: 1, days: 30, price: price('womenBase') }]
   return [
     { months: 1, days: 30, price: price('base') },
     { months: 3, days: 90, price: price('baseQuarter') },
@@ -311,7 +317,8 @@ export function entryStep(u) {
   if (!u.firstEntry || staffAccess(u)) return ''
   if (u.sex === 'm') return u.base > Date.now() ? 'details' : 'payment'
   if (u.status === 'pending') return 'pending'
-  if (u.status === 'approved' && u.photo) return 'details'
+  if (u.sex === 'w' && u.status === 'approved' && u.photo)
+    return u.base > Date.now() ? 'details' : 'payment'
   return u.draft?.ticket && u.privacyAt ? 'media' : 'consent'
 }
 
@@ -321,10 +328,37 @@ export const active = (u) =>
   (staffAccess(u) ||
     (!u.firstEntry &&
       u.status === 'approved' &&
-      (u.sex === 'w'
-        ? !!u.photo || u.illustratedDemo === true
-        : u.sex === 'm' && u.base > Date.now())))
+      u.base > Date.now() &&
+      (u.sex === 'm' || (u.sex === 'w' && (!!u.photo || u.illustratedDemo === true)))))
+
+export const canRequestBase = (u) =>
+  !!u && !u.banned && !staffAccess(u) &&
+  ((u.sex === 'm' && (u.status === 'approved' || entryStep(u) === 'payment')) ||
+    (u.sex === 'w' && u.status === 'approved' && !!u.photo))
 const trialCodes = ['СТАРТ', 'START']
+// Same zero-price grant for redemption and the one-time launch migration.
+export function activateTrial(s, u, code, days, now) {
+  u.base = Math.max(u.base || 0, now + days * day)
+  for (const key of [
+    'entryReminderAt', 'accessRequestedAt', 'managerRequest',
+    'autoAccessRequested', 'browserRequest', 'managerMessage',
+  ]) delete u[key]
+  // A trial is not a payment and must not qualify for referral rewards.
+  s.orders.unshift({
+    id: id().replaceAll('-', ''),
+    uid: u.uid,
+    trialAccount: u.id,
+    plan: 'base',
+    code,
+    amount: 0,
+    days,
+    created: now,
+    paid: now,
+    status: 'paid',
+    review: 'granted',
+    reviewedAt: now,
+  })
+}
 const referralTarget = 5
 const referralDays = 30
 function referralCount(s, inviter) {
@@ -483,8 +517,8 @@ export const paymentReviewNotice = 'staff-payment-review'
 export const accessRequestNotice = 'staff-access-request'
 export const listingReviewNotice = 'staff-listing-review'
 const accessRequestAt = (u) => u?.accessRequestedAt || u?.managerRequest || 0
-const isAccessRequest = (u) =>
-  u?.role === 'user' && u.sex === 'm' && !u.banned && accessRequestAt(u) > 0
+export const isAccessRequest = (u) =>
+  u?.role === 'user' && canRequestBase(u) && accessRequestAt(u) > 0
 // Account IDs and payment codes must never become public Telegram links.
 export function applicantTelegram(p) {
   if (!p || p.banned || !/^[1-9]\d{0,15}$/.test(p.uid) || !Number.isSafeInteger(Number(p.uid)))
@@ -749,24 +783,25 @@ export function run(s, u, x, web = true) {
     ])
       delete u[key]
   } else if (op === 'redeemTrial') {
-    allowed(
-      u.role === 'user' && u.sex === 'm' &&
-        (u.status === 'approved' || (u.status === 'new' && entryStep(u) === 'payment')),
-    )
+    allowed(u.role === 'user' && canRequestBase(u))
     const code = typeof x.code === 'string' && x.code.length <= 32
       ? x.code.trim().toUpperCase()
       : ''
-    const c = trialCodes.includes(code)
-      ? s.codes.find((p) => p.code === code) ||
-        s.codes.find((p) => trialCodes.includes(p.code))
-      : null
+    const woman = u.sex === 'w'
+    const c = woman
+      ? s.codes.find((p) => p.code === code && p.womenTrial === true)
+      : trialCodes.includes(code)
+        ? s.codes.find((p) => p.code === code) ||
+          s.codes.find((p) => trialCodes.includes(p.code))
+        : null
+    const days = woman ? 90 : 1
     const used = s.orders.filter(
-      (o) => trialCodes.includes(o.code) &&
+      (o) => (woman ? o.code === code : trialCodes.includes(o.code)) &&
         ['paid', 'new', 'pending', 'hold'].includes(o.status),
     )
     check(
-      c?.enabled && c.until > now &&
-        (!c.sex || c.sex === 'm') &&
+      c?.enabled && ((woman && c.until == null) || c.until > now) &&
+        (!c.sex || c.sex === u.sex) &&
         (!c.plan || c.plan === 'base') &&
         (!c.uid || c.uid === u.uid) &&
         (!c.newOnly || now - u.created < 7 * day),
@@ -774,34 +809,13 @@ export function run(s, u, x, web = true) {
     )
     check(!used.some((o) => o.uid === u.uid || o.trialAccount === u.id),
       'Промокод уже использован')
-    check(used.filter((o) => o.code === c.code).length < c.max, 'Промокод недоступен')
+    check((woman && c.max == null) || used.filter((o) => o.code === c.code).length < c.max, 'Промокод недоступен')
     check(!(u.base > now), 'У вас уже есть активный доступ')
-    u.base = now + day
-    for (const key of [
-      'entryReminderAt', 'accessRequestedAt', 'managerRequest',
-      'autoAccessRequested', 'browserRequest', 'managerMessage',
-    ]) delete u[key]
-    // A trial is not a payment and must not qualify for referral rewards.
-    s.orders.unshift({
-      id: id().replaceAll('-', ''),
-      uid: u.uid,
-      trialAccount: u.id,
-      plan: 'base',
-      code: c.code,
-      amount: 0,
-      days: 1,
-      created: now,
-      paid: now,
-      status: 'paid',
-      review: 'granted',
-      reviewedAt: now,
-    })
+    activateTrial(s, u, c.code, days, now)
   } else if (op === 'requestManager' || op === 'paymentOpened') {
     const automatic = op === 'paymentOpened'
     allowed(
-      !staffAccess(u) &&
-        u.sex === 'm' &&
-        (u.status === 'approved' || entryStep(u) === 'payment') &&
+      canRequestBase(u) &&
         (!automatic || (u.role === 'user' && !(u.base > now))),
     )
     const already = accessRequestAt(u) || (u.managerReply && now - u.managerReply <= 3600000)
@@ -819,12 +833,13 @@ export function run(s, u, x, web = true) {
         (active(u)
           ? 'Новая заявка на продление подписки You Found.'
           : automatic
-            ? 'Мужчина открыл страницу оплаты You Found. Оплата ещё не подтверждена.'
-            : 'Новая заявка мужчины на одобрение доступа в You Found.') +
+            ? 'Открыта страница оплаты You Found. Оплата ещё не подтверждена.'
+            : 'Новая заявка на одобрение доступа в You Found.') +
+          (u.sex === 'w' ? ' Женский тариф, $' + baseOptions(s.settings, 'w')[0].price + ' за 30 дней.' : '') +
           ' Код оплаты: ' + code + '. ' +
           (m.role === 'mod'
             ? 'Оплату проверяет администратор.'
-            : 'Проверьте оплату: «Управление» → «Проверки» → «Заявки мужчин».'),
+            : 'Проверьте оплату в разделе «Управление» → «Проверки» → «Заявки на подписку».'),
         accessRequestNotice,
         accessRequestNotice + ':' + u.id + ':' + now + ':' + m.id,
         { accessRequestId: u.id, accessRequestAt: now },
@@ -837,7 +852,7 @@ export function run(s, u, x, web = true) {
     )
     check(x.paymentConfirmed === true, 'Подтвердите получение оплаты.')
     const days = Number(x.days)
-    check([30, 90].includes(days), 'Выберите срок подписки.')
+    check(baseOptions(s.settings, v.sex).some((term) => term.days === days), 'Выберите срок подписки.')
     run(s, u, { op: 'grant', id: v.id, plan: 'base', days, paymentConfirmed: true }, web)
     log()
   } else if (op === 'manager' || op === 'conciergeContact') {
@@ -1021,9 +1036,11 @@ export function run(s, u, x, web = true) {
       s,
       v,
       x.accept
-        ? v.firstEntry
-          ? 'Верификация пройдена. Заполните анкету в You Found, чтобы создать объявление.'
-          : 'Анкета одобрена. Проверьте доступ в You Found.'
+        ? v.sex === 'w' && canRequestBase(v) && !(v.base > now)
+          ? 'Верификация пройдена. Откройте You Found и оплатите подписку или введите промокод.'
+          : v.firstEntry
+            ? 'Верификация пройдена. Заполните анкету в You Found, чтобы создать объявление.'
+            : 'Анкета одобрена. Проверьте доступ в You Found.'
         : v.firstEntry
           ? 'Верификацию нужно пройти ещё раз. Причина указана в приложении.'
           : 'Исправьте анкету. Причина в приложении.',
@@ -1359,6 +1376,7 @@ export function run(s, u, x, web = true) {
     s.settings = {
       base: num(x.base),
       baseQuarter: num(x.baseQuarter ?? s.settings.baseQuarter ?? baseTariffs.baseQuarter),
+      womenBase: num(x.womenBase ?? s.settings.womenBase ?? baseTariffs.womenBase, 1),
       premium: num(x.premium),
       discount: num(x.discount, 0, 100),
       w: validLimits(x.w),
@@ -1425,6 +1443,10 @@ export function run(s, u, x, web = true) {
     if (op === 'grant') {
       allowed(['base', 'premium'].includes(x.plan))
       if (x.plan === 'base') {
+        if (v.sex === 'w' && x.paymentConfirmed === true) {
+          allowed(canRequestBase(v))
+          check(Number(x.days) === 30, 'Выберите срок подписки.')
+        }
         delete v.entryReminderAt
         delete v.accessRequestedAt
         delete v.autoAccessRequested
@@ -1441,7 +1463,7 @@ export function run(s, u, x, web = true) {
       notify(
         s,
         v,
-        v.firstEntry && v.sex === 'm' && x.plan === 'base'
+        v.firstEntry && entryStep(v) === 'details' && x.plan === 'base'
           ? 'Подписка активирована. Заполните анкету в You Found, чтобы создать объявление.'
           : 'Подписка активирована. Срок указан в профиле You Found.',
       )
@@ -1594,6 +1616,7 @@ export function snapshot(s, u, web) {
   if (staffAccess(u)) {
     if (staffProfile) Object.assign(me, staffProfile)
   }
+  const options = baseOptions(s.settings, u.sex)
   const admin = {}
   if (R.manage)
     admin.totals = {
@@ -1631,6 +1654,8 @@ export function snapshot(s, u, web) {
       .map((p) => ({
         id: p.id,
         name: p.name || '',
+        sex: p.sex,
+        ...(R.manage ? { options: baseOptions(s.settings, p.sex) } : {}),
         paymentCode: ensurePaymentCode(s, p),
         at: accessRequestAt(p),
         fromWeb: p.browserRequest === true,
@@ -1712,8 +1737,9 @@ export function snapshot(s, u, web) {
         )
       : null,
     entryStep: entryStep(u),
-    basePrice: baseOptions(s.settings)[0].price,
-    baseOptions: baseOptions(s.settings),
+    basePrice: options[0].price,
+    baseOptions: options,
+    womenPrice: baseOptions(s.settings, 'w')[0].price,
     manager: subscriptionSupport(s),
     premiumPrice:
       Math.round(s.settings.premium * (100 - s.settings.discount)) / 100,
@@ -1762,7 +1788,8 @@ export function order(s, u, x) {
     code = String(x.code || '')
       .trim()
       .toUpperCase()
-  check(!trialCodes.includes(code), 'Введите этот промокод на странице оплаты')
+  check(!trialCodes.includes(code) && !s.codes.some((c) => c.womenTrial && c.code === code),
+    'Введите этот промокод на странице оплаты')
   check(!staffAccess(u), 'Служебный доступ не требует подписки')
   check(
     !u.firstEntry && u.status === 'approved' && !u.banned,
